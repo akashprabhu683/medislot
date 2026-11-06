@@ -72,7 +72,13 @@ function App() {
     setAuthMessage('')
     setAuthError('')
     try {
-      if (authMode === 'signup') {
+      if (authMode === 'reset') {
+        const { error } = await supabase.auth.resetPasswordForEmail(authEmail.trim(), {
+          redirectTo: window.location.origin,
+        })
+        if (error) throw error
+        setAuthMessage('If an account exists for this email, a password-reset link will be sent. Check your inbox.')
+      } else if (authMode === 'signup') {
         const { data, error } = await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword })
         if (error) throw error
         if (data.session) {
@@ -148,24 +154,30 @@ function App() {
           <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <button className="auth-close" type="button" aria-label="Close" onClick={() => setAuthMode('')} disabled={authLoading}>×</button>
             <span className="section-kicker">MEDISLOT ACCOUNT</span>
-            <h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
-            <p>{authMode === 'signup' ? 'Sign up with your email to get started.' : 'Sign in to continue to MEDISLOT.'}</p>
+            <h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'reset' ? 'Reset your password' : 'Welcome back'}</h2>
+            <p>{authMode === 'signup' ? 'Sign up with your email to get started.' : authMode === 'reset' ? 'Enter your account email and we will send a password-reset link.' : 'Sign in to continue to MEDISLOT.'}</p>
             {!isSupabaseConfigured && <p className="auth-notice" role="status">Authentication is not configured yet. Add the Supabase URL and publishable key to client/.env, then restart Vite.</p>}
             <form onSubmit={handleAuthSubmit}>
               <label htmlFor="auth-email">Email address</label>
               <input id="auth-email" type="email" autoComplete="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} />
-              <label htmlFor="auth-password">Password</label>
-              <input id="auth-password" type="password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} />
+              {authMode !== 'reset' && (
+                <>
+                  <label htmlFor="auth-password">Password</label>
+                  <input id="auth-password" type="password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} />
+                </>
+              )}
               <button className="button button-primary auth-submit" type="submit" disabled={!isSupabaseConfigured || authLoading}>
-                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : 'Sign in'}
+                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Send reset link' : 'Sign in'}
               </button>
             </form>
             {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
             {authError && <p className="auth-error" role="alert">{authError}</p>}
-            <p className="auth-switch">
+            {authMode === 'login' && <p className="auth-switch"><button type="button" onClick={() => openAuth('reset')}>Forgot password?</button></p>}
+            {authMode !== 'reset' && <p className="auth-switch">
               {authMode === 'signup' ? 'Already have an account?' : "Don't have an account?"}
               {' '}<button type="button" onClick={() => openAuth(authMode === 'signup' ? 'login' : 'signup')}>{authMode === 'signup' ? 'Sign in' : 'Create one'}</button>
-            </p>
+            </p>}
+            {authMode === 'reset' && <p className="auth-switch"><button type="button" onClick={() => openAuth('login')}>Back to sign in</button></p>}
           </section>
         </div>
       )}
