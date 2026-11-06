@@ -58,7 +58,7 @@ Copy `client/.env.example` to `client/.env` when configuring browser-side Supaba
 - Node built-in HTTP tests for the API foundation.
 - GitHub Actions checks for server tests and client production build.
 
-See [backend documentation](docs/backend/README.md).
+See [backend documentation](docs/backend/README.md) and the [Supabase authentication setup guide](docs/authentication.md).
 
 ## Database documentation
 
@@ -71,6 +71,7 @@ The 44-table inventory records columns explicitly confirmed by the ERDs. It is n
 - [x] React/Vite project setup and patient-facing landing page.
 - [x] Express API foundation and Supabase Auth token verification.
 - [x] Authenticated client API helper.
+- [x] Email/password sign-up, sign-in, sign-out and password recovery UI.
 - [x] API tests and CI workflow.
 - [x] Multi-clinic database relationship design and review documentation.
 - [ ] Complete approved physical column specification and SQL migrations.
