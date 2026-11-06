@@ -5,11 +5,12 @@ Status: **Implemented foundation; feature APIs are not yet enabled**
 ## Runtime architecture
 
 - Express 5 API, versioned under `/api/v1`.
-- Environment parsing and validation through Zod.
+- Zod environment parsing and validation. Supabase URL and publishable key must be supplied together.
 - Helmet security headers, explicit CORS allowlist, JSON body-size limit and global rate limit.
-- Supabase Auth access-token verification using the Supabase project URL and browser-safe publishable/anon key.
+- Supabase Auth access-token verification using the Supabase project URL and publishable/anon key.
 - Consistent JSON error responses and a not-found handler.
 - Graceful HTTP server shutdown on SIGINT/SIGTERM.
+- Client API helper that obtains the current Supabase access token and attaches it to API requests.
 
 ## Available endpoints
 
@@ -23,7 +24,7 @@ Requires `Authorization: Bearer <supabase_access_token>`. The API verifies the t
 
 ## Environment
 
-Copy `server/.env.example` to `server/.env` and configure the Supabase URL and publishable key. The server key is intentionally not used for ordinary identity verification.
+Copy `server/env.example` to `server/.env` and configure the Supabase URL and publishable key. The server key is intentionally not used for ordinary identity verification.
 
 Copy `client/.env.example` to `client/.env` when configuring browser-side Supabase features. Browser variables must never contain a Supabase service-role key.
 
