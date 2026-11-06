@@ -2,7 +2,10 @@ erDiagram
   CLINICS {
     uuid id PK
   }
-  DOCTORS {\n    uuid id PK\n  }\n  DOCTOR_CLINICS {
+  DOCTORS {
+    uuid id PK
+  }
+  DOCTOR_CLINICS {
     uuid id PK
     uuid doctor_id FK
     uuid clinic_id FK
