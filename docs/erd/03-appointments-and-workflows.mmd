@@ -1,0 +1,115 @@
+erDiagram
+  PROFILES {
+    uuid id PK
+  }
+  PATIENTS {
+    uuid id PK
+    uuid profile_id FK
+  }
+  DOCTORS {
+    uuid id PK
+    uuid profile_id FK
+  }
+  CLINICS {
+    uuid id PK
+  }
+  ORGANIZATIONS {
+    uuid id PK
+  }
+  DOCTOR_CLINIC_SERVICES {
+    uuid id PK
+    uuid doctor_clinic_id FK
+  }
+  APPOINTMENTS {
+    uuid id PK
+    uuid patient_id FK
+    uuid doctor_clinic_service_id FK
+  }
+  APPOINTMENT_HISTORY {
+    uuid id PK
+    uuid appointment_id FK
+    uuid actor_profile_id FK
+  }
+  APPOINTMENT_CANCELLATIONS {
+    uuid id PK
+    uuid appointment_id FK
+    uuid cancelled_by_profile_id FK
+  }
+  SLOT_RESERVATIONS {
+    uuid id PK
+    uuid patient_id FK
+    uuid doctor_clinic_service_id FK
+    uuid waitlist_offer_id FK
+  }
+  CLINIC_BOOKING_POLICIES {
+    uuid id PK
+    uuid clinic_id FK
+  }
+  NOTIFICATIONS {
+    uuid id PK
+    uuid recipient_profile_id FK
+    uuid appointment_id FK
+  }
+  NOTIFICATION_LOGS {
+    uuid id PK
+    uuid notification_id FK
+  }
+  CLINIC_REMINDER_SETTINGS {
+    uuid id PK
+    uuid clinic_id FK
+  }
+  CLINIC_REMINDER_INTERVALS {
+    uuid id PK
+    uuid reminder_settings_id FK
+  }
+  APPOINTMENT_WAITLIST {
+    uuid id PK
+    uuid patient_id FK
+    uuid doctor_clinic_service_id FK
+  }
+  WAITLIST_OFFERS {
+    uuid id PK
+    uuid waitlist_entry_id FK
+  }
+  DOCTOR_REVIEWS {
+    uuid id PK
+    uuid appointment_id FK
+    uuid doctor_id FK
+  }
+  CLINIC_REVIEWS {
+    uuid id PK
+    uuid appointment_id FK
+    uuid clinic_id FK
+  }
+  AUDIT_LOGS {
+    uuid id PK
+    uuid actor_profile_id FK
+    uuid organization_id FK
+    uuid clinic_id FK
+  }
+
+  PATIENTS ||--o{ APPOINTMENTS : books
+  DOCTOR_CLINIC_SERVICES ||--o{ APPOINTMENTS : schedules
+  APPOINTMENTS ||--o{ APPOINTMENT_HISTORY : records
+  PROFILES o|--o{ APPOINTMENT_HISTORY : acts
+  APPOINTMENTS ||--o| APPOINTMENT_CANCELLATIONS : cancellation
+  PROFILES o|--o{ APPOINTMENT_CANCELLATIONS : cancels
+  PATIENTS ||--o{ SLOT_RESERVATIONS : owns
+  DOCTOR_CLINIC_SERVICES ||--o{ SLOT_RESERVATIONS : reserves
+  WAITLIST_OFFERS o|--o| SLOT_RESERVATIONS : protects
+  CLINICS ||--o| CLINIC_BOOKING_POLICIES : configures
+  PROFILES ||--o{ NOTIFICATIONS : receives
+  APPOINTMENTS o|--o{ NOTIFICATIONS : triggers
+  NOTIFICATIONS ||--o{ NOTIFICATION_LOGS : attempts
+  CLINICS ||--o| CLINIC_REMINDER_SETTINGS : configures
+  CLINIC_REMINDER_SETTINGS ||--o{ CLINIC_REMINDER_INTERVALS : defines
+  PATIENTS ||--o{ APPOINTMENT_WAITLIST : joins
+  DOCTOR_CLINIC_SERVICES ||--o{ APPOINTMENT_WAITLIST : requested_for
+  APPOINTMENT_WAITLIST ||--o{ WAITLIST_OFFERS : receives
+  APPOINTMENTS ||--o| DOCTOR_REVIEWS : reviewed
+  DOCTORS ||--o{ DOCTOR_REVIEWS : receives
+  APPOINTMENTS ||--o| CLINIC_REVIEWS : reviewed
+  CLINICS ||--o{ CLINIC_REVIEWS : receives
+  PROFILES o|--o{ AUDIT_LOGS : acts
+  ORGANIZATIONS o|--o{ AUDIT_LOGS : scopes
+  CLINICS o|--o{ AUDIT_LOGS : scopes
