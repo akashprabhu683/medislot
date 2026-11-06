@@ -1,0 +1,116 @@
+erDiagram
+  PROFILES {
+    uuid id PK
+  }
+  ROLES {
+    uuid id PK
+  }
+  USER_ROLES {
+    uuid id PK
+    uuid profile_id FK
+    uuid role_id FK
+  }
+  PATIENTS {
+    uuid id PK
+    uuid profile_id FK
+  }
+  DOCTORS {
+    uuid id PK
+    uuid profile_id FK
+  }
+  ORGANIZATIONS {
+    uuid id PK
+  }
+  ORGANIZATION_ADMINS {
+    uuid id PK
+    uuid profile_id FK
+    uuid organization_id FK
+  }
+  CLINICS {
+    uuid id PK
+    uuid organization_id FK
+  }
+  CLINIC_ADMINS {
+    uuid id PK
+    uuid profile_id FK
+    uuid clinic_id FK
+  }
+  ORGANIZATION_REGISTRATION_REQUESTS {
+    uuid id PK
+    uuid requested_by_profile_id FK
+    uuid reviewed_by_profile_id FK
+  }
+  CLINIC_REGISTRATION_REQUESTS {
+    uuid id PK
+    uuid organization_id FK
+    uuid requested_by_profile_id FK
+    uuid reviewed_by_profile_id FK
+  }
+  CLINIC_CONTACTS {
+    uuid id PK
+    uuid clinic_id FK
+  }
+  CLINIC_FACILITIES {
+    uuid id PK
+    uuid clinic_id FK
+  }
+  SPECIALIZATIONS {
+    uuid id PK
+  }
+  CLINIC_SPECIALIZATIONS {
+    uuid id PK
+    uuid clinic_id FK
+    uuid specialization_id FK
+  }
+  DOCTOR_SPECIALIZATIONS {
+    uuid id PK
+    uuid doctor_id FK
+    uuid specialization_id FK
+  }
+  DOCTOR_CLINICS {
+    uuid id PK
+    uuid doctor_id FK
+    uuid clinic_id FK
+  }
+  DOCTOR_CLINIC_SERVICES {
+    uuid id PK
+    uuid doctor_clinic_id FK
+    uuid specialization_id FK
+  }
+  DOCTOR_DOCUMENTS {
+    uuid id PK
+    uuid doctor_id FK
+    uuid verification_request_id FK
+  }
+  DOCTOR_VERIFICATION_REQUESTS {
+    uuid id PK
+    uuid doctor_id FK
+  }
+
+  PROFILES ||--o| PATIENTS : has
+  PROFILES ||--o| DOCTORS : has
+  PROFILES ||--o{ USER_ROLES : assigned
+  ROLES ||--o{ USER_ROLES : grants
+  PROFILES ||--o{ ORGANIZATION_ADMINS : administers
+  ORGANIZATIONS ||--o{ ORGANIZATION_ADMINS : has
+  ORGANIZATIONS o|--o{ CLINICS : contains
+  PROFILES ||--o{ CLINIC_ADMINS : administers
+  CLINICS ||--o{ CLINIC_ADMINS : has
+  PROFILES ||--o{ ORGANIZATION_REGISTRATION_REQUESTS : submits
+  PROFILES o|--o{ ORGANIZATION_REGISTRATION_REQUESTS : reviews
+  ORGANIZATIONS ||--o{ CLINIC_REGISTRATION_REQUESTS : receives
+  PROFILES ||--o{ CLINIC_REGISTRATION_REQUESTS : submits
+  PROFILES o|--o{ CLINIC_REGISTRATION_REQUESTS : reviews
+  CLINICS ||--o{ CLINIC_CONTACTS : has
+  CLINICS ||--o{ CLINIC_FACILITIES : offers
+  CLINICS ||--o{ CLINIC_SPECIALIZATIONS : lists
+  SPECIALIZATIONS ||--o{ CLINIC_SPECIALIZATIONS : categorizes
+  DOCTORS ||--o{ DOCTOR_SPECIALIZATIONS : has
+  SPECIALIZATIONS ||--o{ DOCTOR_SPECIALIZATIONS : classifies
+  DOCTORS ||--o{ DOCTOR_CLINICS : assigned
+  CLINICS ||--o{ DOCTOR_CLINICS : engages
+  DOCTOR_CLINICS ||--o{ DOCTOR_CLINIC_SERVICES : offers
+  SPECIALIZATIONS ||--o{ DOCTOR_CLINIC_SERVICES : categorizes
+  DOCTORS ||--o{ DOCTOR_DOCUMENTS : uploads
+  DOCTORS ||--o{ DOCTOR_VERIFICATION_REQUESTS : submits
+  DOCTOR_VERIFICATION_REQUESTS o|--o{ DOCTOR_DOCUMENTS : supports
