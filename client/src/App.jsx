@@ -274,6 +274,7 @@ function App() {
           <a className="button button-light" href="#specialties">Explore specialities <ArrowRight size={18} /></a>
         </section>
       </main>
+      </>
 
       <footer className="site-footer">
         <a className="brand footer-brand" href="#"><span className="brand-mark"><Heartbeat size={21} weight="bold" /></span><span>medi<span>slot</span></span></a>
