@@ -3,15 +3,32 @@ import { z } from "zod";
 
 dotenv.config();
 
+const optionalUrl = z.preprocess(
+  (value) => value === "" ? undefined : value,
+  z.string().url().optional(),
+);
+const optionalKey = z.preprocess(
+  (value) => value === "" ? undefined : value,
+  z.string().min(1).optional(),
+);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   CLIENT_URL: z.string().url().default("http://localhost:5173"),
   CORS_ORIGINS: z.string().optional(),
-  SUPABASE_URL: z.string().url().optional(),
-  SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
+  SUPABASE_URL: optionalUrl,
+  SUPABASE_PUBLISHABLE_KEY: optionalKey,
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+}).superRefine((values, context) => {
+  if (Boolean(values.SUPABASE_URL) !== Boolean(values.SUPABASE_PUBLISHABLE_KEY)) {
+    context.addIssue({
+      code: "custom",
+      path: ["SUPABASE_URL"],
+      message: "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be configured together.",
+    });
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);
