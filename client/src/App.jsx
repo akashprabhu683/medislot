@@ -36,6 +36,7 @@ function App() {
   const [authMode, setAuthMode] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
+  const [authPasswordConfirm, setAuthPasswordConfirm] = useState('')
   const [authMessage, setAuthMessage] = useState('')
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
@@ -49,8 +50,16 @@ function App() {
       if (error) setAuthError(error.message)
       setUser(data.session?.user ?? null)
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null)
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthMode('update-password')
+        setAuthEmail(session?.user?.email ?? '')
+        setAuthPassword('')
+        setAuthPasswordConfirm('')
+        setAuthMessage('')
+        setAuthError('')
+      }
     })
     return () => {
       active = false
@@ -63,6 +72,7 @@ function App() {
     setAuthMessage('')
     setAuthError('')
     setAuthPassword('')
+    setAuthPasswordConfirm('')
   }
 
   async function handleAuthSubmit(event) {
@@ -72,7 +82,16 @@ function App() {
     setAuthMessage('')
     setAuthError('')
     try {
-      if (authMode === 'reset') {
+      if (authMode === 'update-password') {
+        if (authPassword !== authPasswordConfirm) {
+          throw new Error('The passwords do not match.')
+        }
+        const { error } = await supabase.auth.updateUser({ password: authPassword })
+        if (error) throw error
+        setAuthMessage('Your password has been updated successfully. You can close this window.')
+        setAuthPassword('')
+        setAuthPasswordConfirm('')
+      } else if (authMode === 'reset') {
         const { error } = await supabase.auth.resetPasswordForEmail(authEmail.trim(), {
           redirectTo: window.location.origin,
         })
@@ -154,22 +173,26 @@ function App() {
           <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <button className="auth-close" type="button" aria-label="Close" onClick={() => setAuthMode('')} disabled={authLoading}>×</button>
             <span className="section-kicker">MEDISLOT ACCOUNT</span>
-            <h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'reset' ? 'Reset your password' : 'Welcome back'}</h2>
-            <p>{authMode === 'signup' ? 'Sign up with your email to get started.' : authMode === 'reset' ? 'Enter your account email and we will send a password-reset link.' : 'Sign in to continue to MEDISLOT.'}</p>
+            <h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'reset' ? 'Reset your password' : authMode === 'update-password' ? 'Choose a new password' : 'Welcome back'}</h2>
+            <p>{authMode === 'signup' ? 'Sign up with your email to get started.' : authMode === 'reset' ? 'Enter your account email and we will send a password-reset link.' : authMode === 'update-password' ? 'Enter and confirm your new password.' : 'Sign in to continue to MEDISLOT.'}</p>
             {!isSupabaseConfigured && <p className="auth-notice" role="status">Authentication is not configured yet. Add the Supabase URL and publishable key to client/.env, then restart Vite.</p>}
-            <form onSubmit={handleAuthSubmit}>
+            {!authMessage && <form onSubmit={handleAuthSubmit}>
               <label htmlFor="auth-email">Email address</label>
               <input id="auth-email" type="email" autoComplete="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} />
               {authMode !== 'reset' && (
                 <>
                   <label htmlFor="auth-password">Password</label>
-                  <input id="auth-password" type="password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} />
+                  <input id="auth-password" type="password" autoComplete={authMode === 'signup' || authMode === 'update-password' ? 'new-password' : 'current-password'} minLength={8} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} />
+                  {authMode === 'update-password' && <>
+                    <label htmlFor="auth-password-confirm">Confirm new password</label>
+                    <input id="auth-password-confirm" type="password" autoComplete="new-password" minLength={8} required value={authPasswordConfirm} onChange={(event) => setAuthPasswordConfirm(event.target.value)} />
+                  </>}
                 </>
               )}
               <button className="button button-primary auth-submit" type="submit" disabled={!isSupabaseConfigured || authLoading}>
-                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Send reset link' : 'Sign in'}
+                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Send reset link' : authMode === 'update-password' ? 'Update password' : 'Sign in'}
               </button>
-            </form>
+            </form>}
             {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
             {authError && <p className="auth-error" role="alert">{authError}</p>}
             {authMode === 'login' && <p className="auth-switch"><button type="button" onClick={() => openAuth('reset')}>Forgot password?</button></p>}
