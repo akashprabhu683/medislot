@@ -1,6 +1,6 @@
 # MEDISLOT
 
-MEDISLOT is a multi-clinic healthcare discovery and appointment-booking application. The project is being developed with a React/Vite client, an Express API and Supabase (PostgreSQL, Auth and Storage).
+MEDISLOT is a multi-clinic healthcare discovery and appointment-booking application. The project uses a React/Vite client, an Express API and Supabase (PostgreSQL, Auth and Storage).
 
 ## Repository layout
 
@@ -8,8 +8,10 @@ MEDISLOT is a multi-clinic healthcare discovery and appointment-booking applicat
 client/                 React + Vite application
 server/                 Express API
 docs/
+  backend/              API architecture and setup
   database/             Approved schema reviews and migration planning
   erd/                  Approved Mermaid relationship diagrams
+.github/workflows/      Continuous integration
 ```
 
 ## Prerequisites
@@ -20,73 +22,63 @@ docs/
 
 ## Local development
 
-Install dependencies in each application directory:
+Terminal 1 — client:
 
 ```powershell
 cd client
-npm install
+npm ci
 npm run dev
 ```
 
-In a second terminal:
+Terminal 2 — API:
 
 ```powershell
 cd server
-npm install
+npm ci
 npm run dev
 ```
 
-The API health endpoint is:
+The Vite development server proxies `/api/*` to `http://localhost:5000`.
 
-```text
-GET http://localhost:5000/api/v1/health
-```
-
-The Vite client runs on its default development port (normally `5173`). Configure the API's allowed client origin using the server environment variable described below.
+API health endpoint: `GET http://localhost:5000/api/v1/health`.
 
 ## Environment configuration
 
-Create a local `.env` file in `server/`:
+Copy `server/env.example` to `server/.env`. Configure both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to enable Auth token verification.
 
-```dotenv
-PORT=5000
-CLIENT_URL=http://localhost:5173
-```
+Copy `client/.env.example` to `client/.env` when configuring browser-side Supabase features.
 
-Create a local `.env` file in `client/` only when client-side Supabase integration is being configured:
+**Never expose a Supabase service-role key through a `VITE_*` variable or commit secrets to Git.** Browser code must use only the publishable/anon key. The server Auth verifier also uses the publishable/anon key and validates user tokens through Supabase Auth.
 
-```dotenv
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
-```
+## Implemented API foundation
 
-Use the publishable/anon key only in the browser. **Never expose a Supabase service-role key through a `VITE_*` variable or commit secrets to Git.** Keep privileged credentials exclusively in a trusted server environment.
+- `GET /api/v1/health` — API status and non-secret configuration status.
+- `GET /api/v1/auth/me` — verifies a Supabase bearer token and returns the authenticated Auth user ID and email.
+- Zod environment validation, Helmet, explicit CORS allowlist, JSON body limit, rate limiting and consistent errors.
+- Node built-in HTTP tests for the API foundation.
+- GitHub Actions checks for server tests and client production build.
 
-## Current implementation status
+See [backend documentation](docs/backend/README.md).
 
-- [x] React/Vite project setup
-- [x] Express API health endpoint
-- [x] Initial responsive MEDISLOT patient-facing landing and discovery interface
-- [x] Multi-clinic database relationship design and review documentation
-- [ ] Supabase schema migrations (blocked until the complete approved physical column specification is available)
-- [ ] Authentication and role-based access
-- [ ] Live clinic, doctor and speciality search
-- [ ] Availability calculation and transactional appointment booking
-- [ ] Patient and clinic dashboards
-- [ ] Database RLS, Storage policies and security test suite
-
-The landing-page search currently collects criteria in the UI and clearly reports that live search is not connected yet. It does not create bookings or display fabricated clinic results.
-
-## Database design documentation
+## Database documentation
 
 Start with [the database documentation index](docs/database/README.md). The approved ERDs are in `docs/erd/`.
 
-The 44-table inventory records columns explicitly confirmed by the ERDs. It is not a complete physical schema and must not be treated as executable SQL. Do not generate or apply migrations by guessing missing business attributes, constraints or lifecycle values.
+The 44-table inventory records columns explicitly confirmed by the ERDs. It is not a complete physical schema and must not be treated as executable SQL. Missing business attributes, constraints, lifecycle values and authorization details must not be guessed.
 
-## Security baseline
+## Implementation status
 
-- Keep secrets out of source control and browser bundles.
-- Enforce authorization on the server/database; hiding UI controls is not authorization.
-- Use Supabase Row Level Security for tenant-scoped data.
-- Use database transactions and concurrency-safe constraints for appointment booking.
-- Test migrations and policies against a disposable/staging Supabase project before production.
+- [x] React/Vite project setup and patient-facing landing page.
+- [x] Express API foundation and Supabase Auth token verification.
+- [x] Authenticated client API helper.
+- [x] API tests and CI workflow.
+- [x] Multi-clinic database relationship design and review documentation.
+- [ ] Complete approved physical column specification and SQL migrations.
+- [ ] Authenticated profile bootstrap and approved role catalogue.
+- [ ] Tenant-aware RLS policies and authorization tests.
+- [ ] Clinic/doctor discovery backed by real database records.
+- [ ] Availability calculation and transactional appointment booking.
+- [ ] Patient and clinic dashboards.
+- [ ] Storage, verification, notification, review and audit workflows.
+
+The current landing-page search is a UI prototype. It does not create bookings or display fabricated clinic results.
