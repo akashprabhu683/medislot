@@ -1,0 +1,66 @@
+erDiagram
+  CLINICS {
+    uuid id PK
+  }
+  DOCTOR_CLINICS {
+    uuid id PK
+    uuid doctor_id FK
+    uuid clinic_id FK
+  }
+  DOCTOR_CLINIC_SERVICES {
+    uuid id PK
+    uuid doctor_clinic_id FK
+  }
+  CLINIC_OPERATING_SESSIONS {
+    uuid id PK
+    uuid clinic_id FK
+  }
+  CLINIC_OPERATING_EXCEPTIONS {
+    uuid id PK
+    uuid clinic_id FK
+  }
+  CLINIC_OPERATING_EXCEPTION_SESSIONS {
+    uuid id PK
+    uuid exception_id FK
+  }
+  DOCTOR_SCHEDULES {
+    uuid id PK
+    uuid doctor_clinic_id FK
+  }
+  DOCTOR_SCHEDULE_BREAKS {
+    uuid id PK
+    uuid doctor_schedule_id FK
+  }
+  DOCTOR_SCHEDULE_EXCEPTIONS {
+    uuid id PK
+    uuid doctor_clinic_id FK
+  }
+  DOCTOR_SCHEDULE_EXCEPTION_SESSIONS {
+    uuid id PK
+    uuid exception_id FK
+  }
+  DOCTOR_SCHEDULE_EXCEPTION_BREAKS {
+    uuid id PK
+    uuid exception_session_id FK
+  }
+  DOCTOR_UNAVAILABILITY {
+    uuid id PK
+    uuid doctor_id FK
+    uuid doctor_clinic_id FK
+  }
+  DOCTOR_CLINIC_SERVICE_SCHEDULES {
+    uuid id PK
+    uuid doctor_clinic_service_id FK
+  }
+
+  CLINICS ||--o{ CLINIC_OPERATING_SESSIONS : defines
+  CLINICS ||--o{ CLINIC_OPERATING_EXCEPTIONS : overrides
+  CLINIC_OPERATING_EXCEPTIONS ||--o{ CLINIC_OPERATING_EXCEPTION_SESSIONS : contains
+  DOCTOR_CLINICS ||--o{ DOCTOR_SCHEDULES : has
+  DOCTOR_SCHEDULES ||--o{ DOCTOR_SCHEDULE_BREAKS : contains
+  DOCTOR_CLINICS ||--o{ DOCTOR_SCHEDULE_EXCEPTIONS : overrides
+  DOCTOR_SCHEDULE_EXCEPTIONS ||--o{ DOCTOR_SCHEDULE_EXCEPTION_SESSIONS : contains
+  DOCTOR_SCHEDULE_EXCEPTION_SESSIONS ||--o{ DOCTOR_SCHEDULE_EXCEPTION_BREAKS : contains
+  DOCTORS ||--o{ DOCTOR_UNAVAILABILITY : has
+  DOCTOR_CLINICS o|--o{ DOCTOR_UNAVAILABILITY : scopes
+  DOCTOR_CLINIC_SERVICES ||--o{ DOCTOR_CLINIC_SERVICE_SCHEDULES : overrides
