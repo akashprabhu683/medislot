@@ -1,41 +1,33 @@
-import express from "express";
-import cors from "cors";
-import helmet from "helmet";
-import dotenv from "dotenv";
-import rateLimit from "express-rate-limit";
+import { env } from "./config/env.js";
+import { createApp } from "./app.js";
+import { createSupabaseAuthVerifier } from "./lib/supabase.js";
 
-dotenv.config();
-
-const app = express();
-
-app.use(helmet());
-
-app.use(
-    cors({
-        origin: process.env.CLIENT_URL || "http://localhost:5173",
-    })
-);
-
-app.use(express.json({ limit: "10kb" }));
-
-app.use(
-    rateLimit({
-        windowMs: 15 * 60 * 1000,
-        limit: 100,
-        standardHeaders: "draft-8",
-        legacyHeaders: false,
-    })
-);
-
-app.get("/api/v1/health", (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: "MEDISLOT API is running",
-    });
+const verifyAccessToken = createSupabaseAuthVerifier({
+  url: env.SUPABASE_URL,
+  publishableKey: env.SUPABASE_PUBLISHABLE_KEY,
 });
 
-const PORT = process.env.PORT || 5000;
-
-app.listen(PORT, () => {
-    console.log(`MEDISLOT API running on port ${PORT}`);
+const app = createApp({
+  corsOrigins: env.corsOrigins,
+  rateLimitWindowMs: env.RATE_LIMIT_WINDOW_MS,
+  rateLimitMax: env.RATE_LIMIT_MAX,
+  supabaseConfigured: env.supabaseConfigured,
+  verifyAccessToken,
 });
+
+const server = app.listen(env.PORT, () => {
+  console.log(`MEDISLOT API listening on port ${env.PORT} (${env.NODE_ENV})`);
+});
+
+function shutdown(signal) {
+  console.log(`${signal} received; closing HTTP server.`);
+  server.close((error) => {
+    if (error) {
+      console.error("Error while closing HTTP server:", error);
+      process.exitCode = 1;
+    }
+  });
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
