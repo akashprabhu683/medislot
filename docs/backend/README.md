@@ -11,6 +11,7 @@ Status: **Implemented foundation; feature APIs are not yet enabled**
 - Consistent JSON error responses and a not-found handler.
 - Graceful HTTP server shutdown on SIGINT/SIGTERM.
 - Client API helper that obtains the current Supabase access token and attaches it to API requests.
+- Browser email/password sign-up, sign-in, session persistence, sign-out and password recovery, including the recovery-session password update screen. See [authentication setup](../authentication.md).
 
 ## Available endpoints
 
@@ -56,7 +57,7 @@ The Vite development server proxies `/api` to `http://localhost:5000`.
 
 The server test suite uses Node's built-in test runner and real ephemeral HTTP servers. It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response and rejected CORS origins.
 
-GitHub Actions runs server tests and a client production build for pushes and pull requests targeting `main`.
+GitHub Actions runs server tests, frontend ESLint and a client production build for pushes and pull requests targeting `main`.
 
 ## Security boundaries and outstanding work
 
