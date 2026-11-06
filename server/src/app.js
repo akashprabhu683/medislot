@@ -38,18 +38,7 @@ export function createApp({
     },
   }));
 
-  app.get("/api/v1/health", (req, res) => {
-    res.status(200).json({
-      success: true,
-      data: {
-        service: "medislot-api",
-        status: "ok",
-        timestamp: new Date().toISOString(),
-        dependencies: { supabaseAuthConfigured: Boolean(supabaseConfigured) },
-      },
-    });
-  });
-
+  app.use("/api/v1/health", createHealthRouter({ supabaseConfigured }));
   app.use("/api/v1/auth", createAuthRouter({ verifyAccessToken }));
   app.use(notFoundHandler);
   app.use(errorHandler);
