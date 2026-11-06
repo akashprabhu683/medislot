@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { isSupabaseConfigured, supabase } from './lib/supabase.js'
 import {
   ArrowRight,
   CalendarCheck,
@@ -32,6 +33,75 @@ function App() {
   const [specialty, setSpecialty] = useState('')
   const [location, setLocation] = useState('')
   const [searchMessage, setSearchMessage] = useState('')
+  const [authMode, setAuthMode] = useState('')
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [user, setUser] = useState(null)
+
+  useEffect(() => {
+    if (!supabase) return undefined
+    let active = true
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return
+      if (error) setAuthError(error.message)
+      setUser(data.session?.user ?? null)
+    })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  function openAuth(mode) {
+    setAuthMode(mode)
+    setAuthMessage('')
+    setAuthError('')
+    setAuthPassword('')
+  }
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault()
+    if (!supabase || authLoading) return
+    setAuthLoading(true)
+    setAuthMessage('')
+    setAuthError('')
+    try {
+      if (authMode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword })
+        if (error) throw error
+        if (data.session) {
+          setAuthMessage('Your account has been created and you are signed in.')
+          setAuthMode('')
+        } else {
+          setAuthMessage('Account request received. Check your email for the verification link before signing in.')
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
+        if (error) throw error
+        setAuthMessage('You are signed in.')
+        setAuthMode('')
+      }
+      setAuthPassword('')
+    } catch (error) {
+      setAuthError(error.message || 'Authentication failed. Please try again.')
+    } finally {
+      setAuthLoading(false)
+    }
+  }
+
+  async function handleSignOut() {
+    if (!supabase) return
+    setAuthError('')
+    const { error } = await supabase.auth.signOut()
+    if (error) setAuthError(error.message)
+    else setAuthMessage('You have been signed out.')
+  }
 
   function handleSearch(event) {
     event.preventDefault()
@@ -56,11 +126,49 @@ function App() {
           <a href="#why-medIslot">Why MEDISLOT</a>
         </nav>
         <div className="header-actions">
-          <a className="login-link" href="#get-started">Log in</a>
-          <a className="button button-dark button-small" href="#get-started">Get started <ArrowRight size={16} /></a>
+          {user ? (
+            <>
+              <span className="account-label">{user.email}</span>
+              <button className="login-link account-button" type="button" onClick={handleSignOut}>Log out</button>
+            </>
+          ) : (
+            <>
+              <button className="login-link account-button" type="button" onClick={() => openAuth('login')}>Log in</button>
+              <button className="button button-dark button-small" type="button" onClick={() => openAuth('signup')}>Get started <ArrowRight size={16} /></button>
+            </>
+          )}
         </div>
       </header>
 
+      <>
+      {authMode && (
+        <div className="auth-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !authLoading) setAuthMode('')
+        }}>
+          <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+            <button className="auth-close" type="button" aria-label="Close" onClick={() => setAuthMode('')} disabled={authLoading}>×</button>
+            <span className="section-kicker">MEDISLOT ACCOUNT</span>
+            <h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
+            <p>{authMode === 'signup' ? 'Sign up with your email to get started.' : 'Sign in to continue to MEDISLOT.'}</p>
+            {!isSupabaseConfigured && <p className="auth-notice" role="status">Authentication is not configured yet. Add the Supabase URL and publishable key to client/.env, then restart Vite.</p>}
+            <form onSubmit={handleAuthSubmit}>
+              <label htmlFor="auth-email">Email address</label>
+              <input id="auth-email" type="email" autoComplete="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} />
+              <label htmlFor="auth-password">Password</label>
+              <input id="auth-password" type="password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} />
+              <button className="button button-primary auth-submit" type="submit" disabled={!isSupabaseConfigured || authLoading}>
+                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : 'Sign in'}
+              </button>
+            </form>
+            {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
+            {authError && <p className="auth-error" role="alert">{authError}</p>}
+            <p className="auth-switch">
+              {authMode === 'signup' ? 'Already have an account?' : "Don't have an account?"}
+              {' '}<button type="button" onClick={() => openAuth(authMode === 'signup' ? 'login' : 'signup')}>{authMode === 'signup' ? 'Sign in' : 'Create one'}</button>
+            </p>
+          </section>
+        </div>
+      )}
       <main>
         <section className="hero-section">
           <div className="hero-copy">
