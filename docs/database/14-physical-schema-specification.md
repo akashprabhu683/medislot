@@ -92,6 +92,6 @@ Apply the migration chain to an empty disposable database; assert schema, constr
 
 ## Verified implementation status — 2026-11-07
 - This file is a design specification only.
-- No executable SQL migrations have been created or validated on main.
+- One initial core-schema SQL migration has now been committed, but it has not been executed or validated.
 - RLS policies, trusted database command functions and database CI tests are not implemented.
 - The connected Supabase project has not been modified.
