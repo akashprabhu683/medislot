@@ -1,6 +1,6 @@
 # Backend foundation
 
-Status: **Authentication, availability, appointment lifecycle API foundation and trusted expiry runner implemented**
+Status: **Authentication, availability, appointment lifecycle, schedule-management API and trusted expiry runner implemented**
 
 ## Runtime architecture
 
@@ -109,4 +109,4 @@ The database command layer now implements authenticated patient booking, idempot
 
 The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
 
-The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. The schedule management database/API layer is implemented; the schedule editor UI remains to be built. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
+The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. The weekly schedule editor is available to clinic administrators and approved doctors. It supports recurring weekly sessions; exception-date editing and recurring break editing remain deferred. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
