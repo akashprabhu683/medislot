@@ -177,3 +177,74 @@ test("schedule mutation maps database authorization and validation failures safe
     assert.equal(invalidBody.error.message.includes("raw SQL validation detail"), false);
   });
 });
+
+
+test("clinic booking policy route forwards validated policy values to the trusted RPC", async () => {
+  let call;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "clinic-admin" }, error: null }),
+    createRpcClient: (accessToken) => ({
+      rpc: async (name, args) => {
+        call = { accessToken, name, args };
+        return {
+          data: {
+            clinic_id: clinicId,
+            confirmation_mode: "doctor_approval",
+            patient_cancellation_cutoff_minutes: 180,
+            policy_version: 2,
+          },
+          error: null,
+        };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/clinics/${clinicId}/booking-policy`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        confirmationMode: "doctor_approval",
+        patientCancellationCutoffMinutes: 180,
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.policy_version, 2);
+    assert.equal(call.name, "update_clinic_booking_policy");
+    assert.equal(call.accessToken, "admin-token");
+    assert.deepEqual(call.args, {
+      p_clinic_id: clinicId,
+      p_confirmation_mode: "doctor_approval",
+      p_patient_cancellation_cutoff_minutes: 180,
+    });
+  });
+});
+
+test("clinic booking policy route rejects unsupported confirmation modes and cutoff values", async () => {
+  let rpcCalled = false;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "user" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async () => {
+        rpcCalled = true;
+        return { data: {}, error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/clinics/${clinicId}/booking-policy`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer user-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        confirmationMode: "automatic",
+        patientCancellationCutoffMinutes: 999999,
+      }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(rpcCalled, false);
+  });
+});
