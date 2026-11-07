@@ -43,7 +43,7 @@ This directory contains the database design and migration-readiness artifacts fo
 | Week 01 core/deferred migration scope | Finalized in document 17 |
 | Dependency order, test gates and rollback plan | Defined in documents 09 and 17 |
 | DDL engineering decisions | Finalized in document 18 |
-| SQL migrations | Core schema, RLS/public views, onboarding, availability, atomic booking and approval/rejection migrations passed PostgreSQL 17 CI; synthetic schedule, idempotency, expiry and approval/rejection tests passed |
+| SQL migrations | 16 ordered migration files are authored; latest PostgreSQL 17 migration workflow failed because the CI Auth fixture lacked auth.uid(); fixture corrected, rerun pending |
 | Supabase database | Not modified |
 
 ## Implementation boundary
@@ -52,4 +52,4 @@ The 46-entity model is the complete documented architecture catalogue, not the r
 
 Patient booking is authenticated-only. Every patient row links to exactly one authenticated profile. Clinic is the Week 01 authorization boundary; only patient, doctor and clinic_admin are application roles. Doctor-wide buffered overlap across clinics, idempotency, pending holds and atomic appointment history are core integrity requirements.
 
-Engineering defaults are finalized in document 18. The core schema, RLS/public discovery and authenticated patient-bootstrap migrations have passed PostgreSQL 17 CI checks against a disposable database. Doctor/admin onboarding, schedule-aware availability, atomic patient booking, and approval/rejection commands are now authored; cancellation, rescheduling, completion/no-show, full authorization/concurrency tests and full local Supabase validation remain. Supabase has not been modified. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
+Engineering defaults are finalized in document 18. Sixteen SQL migrations currently define the core schema, RLS/public discovery, patient and doctor onboarding, availability, atomic booking, approval/rejection, cancellation, rescheduling, completion/no-show, pending expiry, affiliation review, schedule and policy management, and clinic-admin analytics. A duplicate core-schema migration was removed. The latest PostgreSQL 17 migration workflow failed before reaching the end of the chain because its test fixture lacked auth.uid(); the fixture has been corrected, but the rerun must pass before claiming database validation. Parallel booking/concurrency and full tenant-negative tests also remain outstanding. Supabase has not been modified. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
