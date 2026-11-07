@@ -39,11 +39,11 @@ This directory contains the database design and migration-readiness artifacts fo
 | ERD relationship inventory | 44 original conceptual tables + 2 technical-support additions (46 total) documented |
 | Assignment requirements and business decisions | Mapped; decisions 01–16 approved |
 | Physical column/type proposal | Document 14; technical review gates remain |
-| RLS and privileged operations | Documents 15–16; executable policies and negative tests pending |
+| RLS and privileged operations | Base RLS policies and public discovery views migrated; lifecycle commands and full tenant-negative tests pending |
 | Week 01 core/deferred migration scope | Finalized in document 17 |
 | Dependency order, test gates and rollback plan | Defined in documents 09 and 17 |
 | DDL engineering decisions | Finalized in document 18 |
-| SQL migrations | First 29-table core migration authored; PostgreSQL 17 CI schema check passed; security/command migrations pending |
+| SQL migrations | Core schema, RLS/public views and patient bootstrap migrations authored; PostgreSQL 17 CI verification passed |
 | Supabase database | Not modified |
 
 ## Implementation boundary
@@ -52,4 +52,4 @@ The 46-entity model is the complete documented architecture catalogue, not the r
 
 Patient booking is authenticated-only. Every patient row links to exactly one authenticated profile. Clinic is the Week 01 authorization boundary; only patient, doctor and clinic_admin are application roles. Doctor-wide buffered overlap across clinics, idempotency, pending holds and atomic appointment history are core integrity requirements.
 
-Engineering defaults are finalized in document 18. The first schema migration has passed the PostgreSQL 17 CI schema check against a disposable database. RLS policies, trusted commands and authorization/concurrency tests remain. Supabase has not been modified. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
+Engineering defaults are finalized in document 18. The core schema, RLS/public discovery and authenticated patient-bootstrap migrations have passed PostgreSQL 17 CI checks against a disposable database. Booking lifecycle commands and full authorization/concurrency tests remain. Supabase has not been modified. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
