@@ -1,0 +1,155 @@
+import { Router } from "express";
+import { z } from "zod";
+import { createAuthenticate } from "../middleware/authenticate.js";
+
+const bookingSchema = z.object({
+  serviceId: z.string().uuid(),
+  startAt: z.iso.datetime({ offset: true }),
+  idempotencyKey: z.string().min(16).max(128).regex(/^\S+$/),
+});
+
+const rejectSchema = z.object({
+  reason: z.string().max(1000).optional(),
+});
+
+function sendRpcError(error, res, next) {
+  const code = error?.code;
+  if (code === "23505" && String(error.message).includes("IDEMPOTENCY_KEY_REUSED")) {
+    return res.status(409).json({
+      success: false,
+      error: { code: "IDEMPOTENCY_KEY_REUSED", message: "This idempotency key was already used for a different booking request." },
+    });
+  }
+  if (code === "23P01") {
+    return res.status(409).json({
+      success: false,
+      error: { code: "SLOT_UNAVAILABLE", message: "The requested appointment slot is no longer available." },
+    });
+  }
+  if (code === "42501") {
+    return res.status(403).json({
+      success: false,
+      error: { code: "FORBIDDEN", message: "You are not authorized to perform this appointment action." },
+    });
+  }
+  if (code === "28000") {
+    return res.status(401).json({
+      success: false,
+      error: { code: "AUTH_REQUIRED", message: "Authentication is required." },
+    });
+  }
+  if (code === "22023") {
+    return res.status(400).json({
+      success: false,
+      error: { code: "INVALID_REQUEST", message: "The appointment request is invalid." },
+    });
+  }
+  if (code === "P0002") {
+    return res.status(404).json({
+      success: false,
+      error: { code: "APPOINTMENT_NOT_FOUND", message: "The appointment was not found." },
+    });
+  }
+  if (code === "55000") {
+    return res.status(409).json({
+      success: false,
+      error: { code: "INVALID_APPOINTMENT_STATE", message: "The appointment is not in a state that permits this action." },
+    });
+  }
+  return next(error);
+}
+
+export function createAppointmentsRouter({ verifyAccessToken, createRpcClient }) {
+  const router = Router();
+  const authenticate = createAuthenticate({ verifyAccessToken });
+
+  router.post("/", authenticate, async (req, res, next) => {
+    const parsed = bookingSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_BODY", message: "serviceId, an ISO startAt with timezone offset, and an idempotencyKey are required." },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("create_appointment", {
+        p_service_id: parsed.data.serviceId,
+        p_requested_start_at: new Date(parsed.data.startAt).toISOString(),
+        p_idempotency_key: parsed.data.idempotencyKey,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(201).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/:appointmentId/approve", authenticate, async (req, res, next) => {
+    const id = z.string().uuid().safeParse(req.params.appointmentId);
+    if (!id.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_APPOINTMENT_ID", message: "A valid appointment ID is required." },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("approve_appointment", {
+        p_appointment_id: id.data,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/:appointmentId/reject", authenticate, async (req, res, next) => {
+    const id = z.string().uuid().safeParse(req.params.appointmentId);
+    const parsed = rejectSchema.safeParse(req.body ?? {});
+    if (!id.success || !parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_REQUEST", message: "A valid appointment ID and optional reason (up to 1000 characters) are required." },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("reject_appointment", {
+        p_appointment_id: id.data,
+        p_reason: parsed.data.reason ?? null,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  return router;
+}
