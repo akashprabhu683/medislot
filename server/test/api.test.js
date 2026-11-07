@@ -193,3 +193,39 @@ test("appointment creation rejects timestamps without an explicit timezone offse
     assert.equal(body.error.code, "INVALID_BODY");
   });
 });
+
+
+test("appointment cancellation forwards idempotency and optional reason to the trusted RPC", async () => {
+  let rpcCall;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-1" }, error: null }),
+    createRpcClient: (accessToken) => ({
+      rpc: async (name, args) => {
+        rpcCall = { accessToken, name, args };
+        return {
+          data: [{ appointment_id: args.p_appointment_id, appointment_status: "cancelled" }],
+          error: null,
+        };
+      },
+    }),
+  }), async (baseUrl) => {
+    const appointmentId = "27000000-0000-4000-8000-000000000001";
+    const response = await fetch(`${baseUrl}/api/v1/appointments/${appointmentId}/cancel`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer patient-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        idempotencyKey: "patient-cancel-request-0001",
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.appointment_status, "cancelled");
+    assert.equal(rpcCall.name, "cancel_appointment");
+    assert.equal(rpcCall.accessToken, "patient-token");
+    assert.equal(rpcCall.args.p_idempotency_key, "patient-cancel-request-0001");
+    assert.equal(rpcCall.args.p_reason, null);
+  });
+});
