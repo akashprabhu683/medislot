@@ -1,6 +1,6 @@
 # MEDISLOT — DDL Implementation Baseline and Final Technical Decisions
 
-Status: **Engineering defaults selected; core schema, RLS and patient bootstrap migrations authored**
+Status: **Core schema, RLS, patient bootstrap, and doctor/admin onboarding migrations authored; booking lifecycle commands remain**
 Scope: Week 01 core database only (29 tables/entities listed in document 17).
 This document resolves technical implementation choices without changing the approved business decisions.
 
@@ -71,7 +71,7 @@ All service intervals must be positive. The command validates that the interval/
 - Patient profile creation is an authenticated, idempotent database command that derives the user from auth.uid(); it accepts full_name and phone_e164 but never a profile_id/patient_id.
 - The command reads email from auth.users, normalizes it, creates/updates the caller's profile, creates exactly one patients row with required profile_id/full_name/email/phone, and assigns only the patient role.
 - The patient cannot invoke the command for another user or assign doctor/clinic_admin.
-- Doctor and clinic-admin records/roles/clinic assignments are provisioned through trusted administrative workflows; self-service role escalation is impossible.
+- Doctor onboarding is authenticated and caller-bound: the command creates/updates the caller profile and doctor, assigns only the doctor role, and creates a pending inactive clinic affiliation plus its service. Clinic and specialization must already be active, and the specialization must be offered by that clinic. The clinic must approve the affiliation before discovery or booking.\n- Clinic-admin provisioning is a separate SECURITY DEFINER command executable only by `service_role`; the target must be an existing active profile and the clinic must be active. Browser roles cannot grant clinic_admin or create clinic-admin memberships.\n- Doctor onboarding never approves an affiliation, and a doctor cannot self-assign clinic-admin.
 - If the profile bootstrap command fails, no partial patient row is committed. The caller can safely retry after correcting input.
 
 This avoids a signup trigger that could fail the Supabase Auth signup transaction and avoids accepting a client-supplied owner ID.
@@ -113,7 +113,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Reservation/claim ownership | Resolved |
 | Doctor-wide overlap strategy | Resolved: transaction advisory lock + deterministic overlap query |
 | Idempotency retention/scope | Resolved: patient+operation+key, 24 hours |
-| Profile/patient bootstrap | Resolved: auth.uid()-derived trusted command |
+| Profile/patient bootstrap | Implemented: auth.uid()-derived trusted patient command |\n| Doctor onboarding | Implemented: caller-bound doctor profile + pending clinic affiliation; migration CI pending |\n| Clinic-admin provisioning | Implemented: service_role-only trusted provisioning command; migration CI pending |
 | Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
 | Disposable DB harness | Supabase CLI + Docker; execution still required |
