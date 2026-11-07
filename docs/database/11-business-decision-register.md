@@ -141,6 +141,21 @@ Rejection is a terminal appointment status `rejected`, not a separate booking-re
 
 Use both an idempotency key and database-level overlap protection. The idempotency key is scoped to the authenticated patient and booking operation; retries with the same key and same payload return the original result, while key reuse with a different payload is rejected. Enforce active appointment/reservation conflicts for the doctor across clinics, including configured buffers, inside a database transaction with a PostgreSQL-native constraint or a rigorously tested lock strategy.
 
+## Decision 16 — Patient booking identity
+
+**Status: APPROVED**
+
+**Decision:** Week 01 supports authenticated patient accounts only. A patient must register/sign in before creating an appointment; guest booking is not supported.
+
+**Required behavior:**
+- Every patient record is linked to exactly one authenticated profile. The patient-to-profile link is required and unique.
+- Patient identity is derived from the verified Supabase Auth user and trusted profile-to-patient mapping. Never accept a patient_id or profile_id from the client as proof of ownership.
+- Patient registration/profile bootstrap creates or links the patient record through trusted server-side logic. Users cannot change the ownership link themselves.
+- Booking, appointment history, cancellation and rescheduling are scoped to the authenticated patient's own patient record.
+- Guest appointment creation, guest verification and appointment-claim/recovery workflows are out of Week 01 scope.
+
+**Database impact:** Make patients.profile_id NOT NULL and UNIQUE. Remove provisional/guest patient semantics from the Week 01 physical schema and RLS design. Seeded/demo patient records must still be linked to authenticated test accounts.
+
 ## Canonical implementation artifacts
 
 All approved decisions are reconciled in:
