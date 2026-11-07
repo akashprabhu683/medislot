@@ -141,7 +141,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Idempotency retention/scope | Resolved: patient+operation+key, 24 hours |
 | Profile/patient bootstrap | Implemented and synthetic identity test passed |
 | Doctor onboarding | Implemented; migration CI passed, behavioral onboarding tests pending |
-| Doctor affiliation review | Implemented; clinic-admin scope, self-approval prevention, audit and authenticated-only RPC grants validated in PostgreSQL CI |
+| Doctor affiliation review | Implemented; clinic-scoped listing, clinic-admin approval, patient-denial and audit behavior tests passed in PostgreSQL CI; self-approval guard is implemented |
 | Clinic-admin provisioning | Implemented; service_role-only permission assertion passed in CI |
 | Availability query | Implemented; PostgreSQL 17 migration and schedule/claim behavior tests passed |
 | Atomic booking | Implemented; migration, idempotency replay/mismatch and stale-hold tests passed in CI |
@@ -154,7 +154,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | API availability/booking/review routes | Implemented; server route tests passed in CI |
 | Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
-| Disposable DB harness | PostgreSQL 17 CI applies migrations; full local Supabase/Docker validation still required |
+| Disposable DB harness | PostgreSQL 17 CI applies migrations and passes targeted two-client double-booking race test; full local Supabase/Docker validation still required |
 | RLS/grants/privileged function implementation | Base RLS and function grants verified; full tenant-negative tests remain |
 | Live database changes | Not authorized; remain prohibited |
 
