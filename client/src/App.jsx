@@ -299,7 +299,7 @@ function App() {
     try {
       const result = await apiRequest(`/api/v1/appointments/${appointmentId}/cancel`, {
         method: 'POST',
-        body: JSON.stringify({ idempotencyKey: globalThis.crypto.randomUUID() }),
+        body: JSON.stringify({\n          idempotencyKey: globalThis.crypto.randomUUID(),\n          ...(appointmentActor.isClinicAdmin ? { reason: 'Cancelled by clinic administrator' } : {}),\n        }),
       })
       setAppointmentActionMessage(
         result.appointment_status === 'cancelled'
@@ -593,6 +593,9 @@ function App() {
                   <div>
                     <span className={`appointment-status status-${appointment.status}`}>{appointment.status.replaceAll('_', ' ')}</span>
                     <strong>{appointment.booking_reference}</strong>
+                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.patient?.full_name && (
+                      <small>Patient: {appointment.patient.full_name}{appointment.patient.phone_e164 ? ` · ${appointment.patient.phone_e164}` : ''}</small>
+                    )}
                     <small>{new Intl.DateTimeFormat('en-IN', {
                       timeZone: appointment.clinic_timezone,
                       dateStyle: 'medium',
@@ -672,7 +675,7 @@ function App() {
                         )}
                       </>
                     )}
-                    {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
+                    {(canCancelAppointments || appointmentActor.isClinicAdmin) && ['pending', 'confirmed'].includes(appointment.status) && (
                       <button
                         className="button button-outline"
                         type="button"
