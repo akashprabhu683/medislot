@@ -46,7 +46,7 @@ All tables below use UUID id primary keys unless noted. NN means NOT NULL; FK me
 | profiles | id uuid PK (Auth user ID); full_name text NN; email text NN; phone_e164 text NULL; avatar_path text NULL; is_active boolean NN DEFAULT true; created_at, updated_at timestamptz NN. |
 | roles | id uuid PK; name text NN UQ; description text NULL; created_at timestamptz NN. Seed patient, doctor, clinic_admin only. |
 | user_roles | id uuid PK; profile_id uuid NN FK profiles; role_id uuid NN FK roles; created_at timestamptz NN. Unique profile_id + role_id. |
-| patients | id uuid PK; profile_id uuid NULL FK profiles; full_name text NN; email text NN; phone_e164 text NN; is_active boolean NN DEFAULT true; timestamps. Partial unique profile_id when non-null. Optional link preserves the ERD's provisional-record model; registered users are linked by trusted bootstrap logic. |
+| patients | id uuid PK; profile_id uuid NN UQ FK profiles; full_name text NN; email text NN; phone_e164 text NN; is_active boolean NN DEFAULT true; timestamps. Every patient is linked to exactly one authenticated profile; patient creation/linking is trusted-only. |
 | doctors | id uuid PK; profile_id uuid NN UQ FK profiles; professional_title text NULL; bio text NULL; is_active boolean NN DEFAULT true; timestamps. Profile is the source of truth for email/phone. |
 
 ### 3.2 Clinics, specializations and affiliations
@@ -95,14 +95,14 @@ For recurring schedule rows, weekday is 1–7; effective_to is null or on/after 
 | slot_reservations | id uuid PK; patient_id uuid NN FK patients; doctor_clinic_service_id uuid NN FK doctor_clinic_services; slot_start_at, slot_end_at, expires_at timestamptz NN; status text NN (active/consumed/released/expired); idempotency_key text NN; request_hash text NN; appointment_id uuid NULL FK appointments; created_at timestamptz NN; consumed_at timestamptz NULL. End after start; unique idempotency scope; expiry stops blocking before cleanup. |
 | audit_logs | id uuid PK; actor_profile_id uuid NULL FK profiles; clinic_id uuid NULL FK clinics; action text NN; entity_type text NN; entity_id uuid NULL; outcome text NN; reason text NULL; metadata jsonb NN DEFAULT '{}'; request_id text NULL; created_at timestamptz NN DEFAULT now(). Append-only; organization scope deferred. |
 
-The current ERD includes optional slot_reservations.waitlist_offer_id for a deferred feature. It may remain nullable for compatibility, but Week 01 booking must not depend on waitlist tables. The proposed appointment_id reservation link is an implementation addition and must be reconciled with the chosen reservation lifecycle before DDL.
+The current ERD includes optional slot_reservations.waitlist_offer_id for a deferred feature. It may remain nullable for compatibility, but Week 01 booking must not depend on waitlist tables. The proposed appointment_id reservation link is an implementation addition and must be reconciled with the chosen reservation lifecycle before DDL. Guest/provisional patient rows are not supported: patients.profile_id is required and unique.
 
 ## 4. Constraint and uniqueness catalogue
 
 - profiles: unique normalized email if one profile per email is a product invariant; Auth remains credential authority.
 - roles: unique name; seed only supported roles.
 - user_roles: unique profile_id + role_id; privileged role assignment is trusted-only.
-- patients: partial unique profile_id where non-null.
+- patients: profile_id NOT NULL and UNIQUE; one patient record per authenticated profile.
 - doctors: unique profile_id.
 - clinic_admins: unique active profile_id + clinic_id.
 - clinic_specializations and doctor_specializations: unique owner + specialization pairs.
