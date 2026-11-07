@@ -140,6 +140,11 @@ begin
     raise exception 'Service availability must be callable by anon and authenticated users';
   end if;
 
+  if has_function_privilege('anon', 'public.create_appointment(uuid,timestamptz,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.create_appointment(uuid,timestamptz,text)', 'EXECUTE') then
+    raise exception 'Appointment creation must be callable only by authenticated users';
+  end if;
+
   if has_function_privilege('anon', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or not has_function_privilege('service_role', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE') then
@@ -208,6 +213,9 @@ declare
   v_after_claim integer;
   v_after_closure integer;
   v_schedule_id uuid;
+  v_booking_id uuid;
+  v_replay_id uuid;
+  v_different_payload_rejected boolean := false;
 begin
   v_weekday := extract(isodow from v_date)::smallint;
 
@@ -282,6 +290,52 @@ begin
     raise exception 'Expected 5 slots after subtracting one 30-minute break, found %', v_before;
   end if;
 
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000002',
+    true
+  );
+
+  select b.appointment_id into v_booking_id
+  from public.create_appointment(
+    '25000000-0000-4000-8000-000000000001',
+    (v_date + time '09:00') at time zone 'Asia/Kolkata',
+    'ci-booking-idempotency-0001'
+  ) b;
+
+  select b.appointment_id into v_replay_id
+  from public.create_appointment(
+    '25000000-0000-4000-8000-000000000001',
+    (v_date + time '09:00') at time zone 'Asia/Kolkata',
+    'ci-booking-idempotency-0001'
+  ) b;
+
+  if v_booking_id is null or v_replay_id is distinct from v_booking_id then
+    raise exception 'Same-payload booking retry must return the original appointment';
+  end if;
+
+  begin
+    perform * from public.create_appointment(
+      '25000000-0000-4000-8000-000000000001',
+      (v_date + time '09:30') at time zone 'Asia/Kolkata',
+      'ci-booking-idempotency-0001'
+    );
+  exception when unique_violation then
+    v_different_payload_rejected := true;
+  end;
+
+  if not v_different_payload_rejected then
+    raise exception 'Reusing a booking idempotency key with a different payload must fail';
+  end if;
+
+  select count(*) into v_after_claim
+  from public.get_service_availability(
+    '25000000-0000-4000-8000-000000000001', v_date
+  );
+  if v_after_claim <> 4 then
+    raise exception 'New booking claim must remove one slot; found %', v_after_claim;
+  end if;
+
   insert into public.appointments (
     id, patient_id, doctor_clinic_service_id, booking_reference,
     scheduled_start_at, scheduled_end_at, clinic_timezone, status,
@@ -312,8 +366,8 @@ begin
   from public.get_service_availability(
     '25000000-0000-4000-8000-000000000001', v_date
   );
-  if v_after_claim <> 4 then
-    raise exception 'Expected cross-clinic doctor claim to remove one slot; found %', v_after_claim;
+  if v_after_claim <> 3 then
+    raise exception 'Expected booking plus cross-clinic doctor claim to remove two slots; found %', v_after_claim;
   end if;
 
   insert into public.clinic_operating_exceptions (
