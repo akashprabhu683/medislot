@@ -46,6 +46,11 @@ function App() {
   const [availabilityLoading, setAvailabilityLoading] = useState('')
   const [bookingLoading, setBookingLoading] = useState('')
   const [bookingMessage, setBookingMessage] = useState('')
+  const [myAppointments, setMyAppointments] = useState([])
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false)
+  const [appointmentsError, setAppointmentsError] = useState('')
+  const [appointmentActionLoading, setAppointmentActionLoading] = useState('')
+  const [appointmentActionMessage, setAppointmentActionMessage] = useState('')
   const [authMode, setAuthMode] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authFullName, setAuthFullName] = useState('')
@@ -81,6 +86,31 @@ function App() {
       subscription.unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    if (!user) {
+      setMyAppointments([])
+      setAppointmentsError('')
+      setAppointmentsLoading(false)
+      return () => { active = false }
+    }
+
+    setAppointmentsLoading(true)
+    setAppointmentsError('')
+    apiRequest('/api/v1/appointments/mine')
+      .then((result) => {
+        if (active) setMyAppointments(result.appointments ?? [])
+      })
+      .catch((error) => {
+        if (active) setAppointmentsError(error.message || 'Appointments could not be loaded.')
+      })
+      .finally(() => {
+        if (active) setAppointmentsLoading(false)
+      })
+
+    return () => { active = false }
+  }, [user])
 
   function openAuth(mode) {
     setAuthMode(mode)
@@ -230,6 +260,29 @@ function App() {
       setBookingMessage(error.message || 'Availability could not be loaded.')
     } finally {
       setAvailabilityLoading('')
+    }
+  }
+
+  async function handleCancelAppointment(appointmentId) {
+    if (appointmentActionLoading) return
+    setAppointmentActionLoading(appointmentId)
+    setAppointmentActionMessage('')
+    try {
+      const result = await apiRequest(`/api/v1/appointments/${appointmentId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ idempotencyKey: globalThis.crypto.randomUUID() }),
+      })
+      setAppointmentActionMessage(
+        result.appointment_status === 'cancelled'
+          ? 'Appointment cancelled successfully.'
+          : `Appointment status: ${result.appointment_status}.`,
+      )
+      const refreshed = await apiRequest('/api/v1/appointments/mine')
+      setMyAppointments(refreshed.appointments ?? [])
+    } catch (error) {
+      setAppointmentActionMessage(error.message || 'The appointment could not be cancelled.')
+    } finally {
+      setAppointmentActionLoading('')
     }
   }
 
@@ -456,6 +509,46 @@ function App() {
                         </div>
                       ))}
                     </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {user && (
+          <section className="content-section appointments-section" aria-labelledby="my-appointments-title">
+            <div className="section-heading">
+              <div><span className="section-kicker">YOUR MEDISLOT ACTIVITY</span><h2 id="my-appointments-title">Your appointments</h2></div>
+              <p>Appointment access is restricted by your authenticated account and clinic role.</p>
+            </div>
+            {appointmentsLoading && <p className="appointment-state">Loading your appointments…</p>}
+            {appointmentsError && <p className="booking-feedback" role="alert">{appointmentsError}</p>}
+            {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
+            {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
+              <p className="appointment-state">No appointments are linked to this account yet.</p>
+            )}
+            <div className="appointment-list">
+              {myAppointments.map((appointment) => (
+                <article className="appointment-card" key={appointment.id}>
+                  <div>
+                    <span className={`appointment-status status-${appointment.status}`}>{appointment.status.replaceAll('_', ' ')}</span>
+                    <strong>{appointment.booking_reference}</strong>
+                    <small>{new Intl.DateTimeFormat('en-IN', {
+                      timeZone: appointment.clinic_timezone,
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }).format(new Date(appointment.scheduled_start_at))}</small>
+                  </div>
+                  {['pending', 'confirmed'].includes(appointment.status) && (
+                    <button
+                      className="button button-outline"
+                      type="button"
+                      onClick={() => handleCancelAppointment(appointment.id)}
+                      disabled={appointmentActionLoading === appointment.id}
+                    >
+                      {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
+                    </button>
                   )}
                 </article>
               ))}
