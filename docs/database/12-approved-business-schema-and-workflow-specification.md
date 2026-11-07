@@ -1,7 +1,7 @@
 # MEDISLOT — Approved Business Schema and Workflow Specification
 
 Status: **Approved business rules; physical column proposals for review; not executable DDL**
-Authority: `FULLSTACK_TASK1.pdf` plus approved decisions 01–15 in `11-business-decision-register.md`
+Authority: `FULLSTACK_TASK1.pdf` plus approved decisions 01–16 in `11-business-decision-register.md`
 Database: Supabase PostgreSQL
 Tenant model: Multiple clinics; optional organization grouping remains an architectural extension.
 Scope: Reconcile the assignment-critical business rules with the existing 44-table ERD without changing the live database.
@@ -188,6 +188,13 @@ These are minimum application fields, not a request to collect clinical/medical 
 | Clinic | Clinic name, address, contact phone, contact email, IANA timezone | Address should support street/locality, city, state, postal code and country |
 
 Do not collect patient symptoms, diagnosis, prescriptions, medical history, government identity numbers or real patient records for this educational prototype. Use synthetic demo data only.
+
+### Patient account ownership (approved Decision 16)
+
+- Patient booking requires an authenticated Supabase Auth account; guest booking is not supported in Week 01.
+- Each patient row has a required, unique `profile_id` linked to the authenticated profile.
+- Patient row creation/linking occurs through trusted registration/bootstrap logic. The client cannot supply or modify the ownership link to claim another patient record.
+- All patient appointment operations derive ownership from the verified auth identity and trusted patient mapping.
 
 ## 10. Doctor verification — Week 01 scope
 
