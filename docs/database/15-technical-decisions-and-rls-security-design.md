@@ -36,33 +36,32 @@ Add one implementation table, `doctor_booking_claims`, as a database integrity p
 - `id uuid PK`
 - `doctor_id uuid NN FK doctors`
 - `clinic_id uuid NN FK clinics`
-- `appointment_id uuid NULL FK appointments`
-- `slot_reservation_id uuid NULL FK slot_reservations`
+- `appointment_id uuid NN UQ FK appointments`
 - `claim_start_at timestamptz NN`
 - `claim_end_at timestamptz NN`
 - `claim_status text NN` — active, released, consumed, expired
 - `created_at timestamptz NN`
 - `released_at timestamptz NULL`
 
-A claim is active while a confirmed appointment occupies the slot or while a pending approval request's 30-minute hold remains valid. The claim interval is calculated as:
+A claim is created for every appointment and always belongs to that appointment, whether it is pending or confirmed. The claim interval is calculated as:
 
 - start = appointment start − buffer_before
 - end = appointment end + buffer_after
 
-Only rows with claim_status = active participate in overlap exclusion. Use a partial PostgreSQL GiST exclusion constraint on doctor equality plus range overlap, after confirming the required GiST operator class/extension in a disposable database. Do not use expires_at > now() in an index predicate: time-dependent predicates are not immutable. Expiry is a transactional state transition.
+Only rows with claim_status = active participate in overlap exclusion. The appointment_id is required and unique, so a claim never switches between appointment and reservation ownership. A pending doctor-approval appointment has one separate slot_reservations row; instant-confirmed appointments have no reservation row. Use a partial PostgreSQL GiST exclusion constraint on doctor equality plus range overlap, after confirming the required GiST operator class/extension in a disposable database. Do not use expires_at > now() in an index predicate: time-dependent predicates are not immutable. Expiry is a transactional state transition.
 
 The claim table is not an independently editable user-facing resource. It is inserted, consumed, released and expired only within trusted booking lifecycle transactions.
 
 ### 2.3 Transaction rules
 
-- Booking creates appointment, claim, idempotency result and history atomically.
-- Approval changes a pending claim into the confirmed appointment claim without opening a race window.
-- Rejection/expiry releases the pending claim atomically.
+- Booking creates appointment, claim, idempotency result and history atomically. Instant mode creates no reservation; doctor-approval mode creates one slot_reservations row linked one-to-one to the pending appointment.
+- Approval marks the reservation consumed and confirms the appointment; the appointment's claim remains active throughout.
+- Rejection/expiry marks the reservation released/expired and releases the appointment's claim atomically.
 - Cancellation releases the claim only after cancellation authorization succeeds.
-- Approval-mode rescheduling retains the original confirmed claim until the replacement is approved; both claims must coexist only if their buffered intervals do not overlap.
-- Instant-mode rescheduling creates the replacement and switches claim ownership in one transaction.
+- Approval-mode rescheduling retains the original confirmed appointment and claim until the replacement is approved; the pending replacement has its own claim and one-to-one reservation. Both claims must coexist only if their buffered intervals do not overlap.
+- Instant-mode rescheduling creates the replacement and switches claim state in one transaction.
 - Completion/no-show do not release a claim early; the claim represents a scheduled time interval, not the appointment's later administrative status.
-- Before inserting a claim, the booking transaction acquires the canonical doctor-scoped transaction lock, marks that doctor's expired pending claims released, then inserts the new claim. The cleanup worker performs the same transition; it is not the correctness mechanism.
+- Before inserting a claim, the booking transaction acquires the canonical doctor-scoped transaction lock, expires stale pending appointments and their reservations, releases their claims, then inserts the new claim. The cleanup worker performs the same transition; it is not the correctness mechanism.
 
 **Required tests:** parallel conflicting inserts for one doctor across clinics; buffer-edge conflicts; pending expiry racing with a new booking; approval racing with cancellation; reschedule approval/rejection; transaction rollback after claim insertion.
 
@@ -88,7 +87,7 @@ Add an `idempotency_requests` table:
 Unique key: patient + operation + idempotency_key.
 
 Behavior:
-1. First request claims the key within the same transaction as the operation.
+1. First request claims the key within the same transaction as the operation. The idempotency_requests row is independent of slot_reservations and is required for both instant and approval bookings.
 2. Same key and same request hash returns the stored original outcome/resource.
 3. Same key with a different request hash returns a conflict; it never silently replays a different operation.
 4. Concurrent identical requests serialize on the unique key and return one logical result.
@@ -167,7 +166,7 @@ Recommended default:
 
 - Composite foreign keys or trusted validation must ensure a service belongs to the appointment's resolved doctor-clinic affiliation.
 - doctor_unavailability.doctor_clinic_id, when present, must belong to the same doctor_id.
-- doctor_booking_claims.doctor_id and clinic_id must match the appointment/reservation's resolved service affiliation.
+- doctor_booking_claims.doctor_id and clinic_id must match the appointment's resolved service affiliation; every claim has exactly one appointment owner.
 - An audit row's clinic_id must match the entity's actual tenant where the entity is clinic-owned.
 - Revoke broad table privileges from anon/authenticated by default. Grant only the columns/operations needed by explicitly supported flows.
 - Tables used only by server-side workflows should not be exposed in PostgREST schemas unnecessarily.
