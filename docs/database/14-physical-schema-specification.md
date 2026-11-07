@@ -92,10 +92,10 @@ For recurring schedule rows, weekday is 1–7; effective_to is null or on/after 
 | appointments | id uuid PK; patient_id uuid NN FK patients; doctor_clinic_service_id uuid NN FK doctor_clinic_services; rescheduled_from_appointment_id uuid NULL FK appointments; booking_reference text NN UQ; scheduled_start_at, scheduled_end_at timestamptz NN; clinic_timezone text NN; status text NN; confirmation_mode_snapshot text NN; booking_policy_version integer NN; pending_expires_at timestamptz NULL; completed_at, no_show_at, cancelled_at timestamptz NULL; timestamps. Status: pending/confirmed/cancelled/rejected/expired/rescheduled/completed/no_show. End after start; pending requires expiry; snapshots immutable after creation. |
 | appointment_history | id uuid PK; appointment_id uuid NN FK appointments; actor_profile_id uuid NULL FK profiles; actor_role text NULL; event_type text NN; from_status, to_status text NULL; reason text NULL; metadata jsonb NN DEFAULT '{}'; created_at timestamptz NN DEFAULT now(). Append-only; null actor only for trusted system events. |
 | appointment_cancellations | id uuid PK; appointment_id uuid NN UQ FK appointments; cancelled_by_profile_id uuid NULL FK profiles; actor_role text NN; reason text NULL; cancellation_source text NN; cutoff_minutes_snapshot integer NN; cancelled_at timestamptz NN DEFAULT now(). Staff override requires a non-empty reason. |
-| slot_reservations | id uuid PK; patient_id uuid NN FK patients; doctor_clinic_service_id uuid NN FK doctor_clinic_services; slot_start_at, slot_end_at, expires_at timestamptz NN; status text NN (active/consumed/released/expired); idempotency_key text NN; request_hash text NN; appointment_id uuid NULL FK appointments; created_at timestamptz NN; consumed_at timestamptz NULL. End after start; unique idempotency scope; expiry stops blocking before cleanup. |
+| slot_reservations | id uuid PK; appointment_id uuid NN UQ FK appointments; slot_start_at, slot_end_at, expires_at timestamptz NN; status text NN (active/consumed/released/expired); created_at timestamptz NN; consumed_at timestamptz NULL. One reservation belongs to exactly one pending appointment; patient and service are derived through that appointment. End after start; only pending approval bookings create a reservation. |
 | audit_logs | id uuid PK; actor_profile_id uuid NULL FK profiles; clinic_id uuid NULL FK clinics; action text NN; entity_type text NN; entity_id uuid NULL; outcome text NN; reason text NULL; metadata jsonb NN DEFAULT '{}'; request_id text NULL; created_at timestamptz NN DEFAULT now(). Append-only; organization scope deferred. |
 
-The current ERD includes optional slot_reservations.waitlist_offer_id for a deferred feature. It may remain nullable for compatibility, but Week 01 booking must not depend on waitlist tables. The proposed appointment_id reservation link is an implementation addition and must be reconciled with the chosen reservation lifecycle before DDL. Guest/provisional patient rows are not supported: patients.profile_id is required and unique.
+Week 01 removes the optional slot_reservations.waitlist_offer_id relationship because waitlist tables are deferred. A slot_reservations row is created only for a pending appointment in doctor-approval mode and has a required unique appointment_id. Patient and service ownership are derived through the appointment; they are not duplicated in the reservation. Instant-confirmed appointments do not create reservation rows. Guest/provisional patient rows are not supported: patients.profile_id is required and unique.
 
 ## 4. Constraint and uniqueness catalogue
 
@@ -115,7 +115,7 @@ The current ERD includes optional slot_reservations.waitlist_offer_id for a defe
 - clinic_booking_policies: one row per clinic; allowed mode; non-negative cutoff; positive hold and policy version.
 - appointments: unique booking reference; end after start; constrained status/mode; pending expiry consistency; valid self-reference and no self-link.
 - appointment_cancellations: one row per appointment; actor/reason requirements enforced by cancellation source.
-- slot_reservations: end after start; constrained status; reservation lifecycle is independent of request replay metadata. Idempotency uniqueness is enforced in the dedicated idempotency_requests table.
+- slot_reservations: end after start; constrained status; appointment_id is required and unique; reservation must resolve to the same patient/service through its appointment. Reservation lifecycle is independent of request replay metadata. Idempotency uniqueness is enforced only in idempotency_requests.
 - audit_logs: constrained outcome; no update/delete by application roles.
 
 Cross-row rules such as matching doctor ownership, break containment, catalogue consistency, valid reschedule lineage and tenant-consistent audit scope need composite FKs where practical or narrow trusted functions/triggers. A simple CHECK or RLS policy is not sufficient for these invariants.
@@ -148,14 +148,14 @@ Hard deletion of clinics, doctors, patients or appointments is not a Week 01 fea
 - doctor_unavailability(doctor_id, starts_at, ends_at); add affiliation-scoped index if query plans require it.
 - appointments(patient_id, scheduled_start_at DESC); appointments(doctor_clinic_service_id, scheduled_start_at); partial appointments(status, pending_expires_at) for pending rows.
 - appointments(rescheduled_from_appointment_id) partial where non-null; active replacement uniqueness must still permit failed historical attempts.
-- slot_reservations(expires_at) partial for active holds. Idempotency lookup/uniqueness belongs to the dedicated idempotency_requests table.
+- slot_reservations(appointment_id) unique; partial slot_reservations(expires_at) for active holds. Idempotency lookup/uniqueness belongs only to idempotency_requests.
 - appointment_history(appointment_id, created_at); audit_logs(clinic_id, created_at DESC) and audit_logs(actor_profile_id, created_at DESC).
 
 Validate indexes against actual query plans and write overhead; do not index every column by default.
 
 ## 7. Booking concurrency and transaction contract
 
-The recommended implementation uses the dedicated doctor-wide claim and idempotency tables specified in document 15. These are two implementation-support tables added to the original 44-table conceptual ERD; the ERD and canonical inventory must be updated together. The claim table enforces buffered overlap across clinics, while idempotency_requests covers instant bookings and reschedules without overloading slot_reservations.
+The recommended implementation uses the dedicated doctor-wide claim and idempotency tables specified in document 15. These are two implementation-support tables added to the original 44-table conceptual ERD. A claim always references its appointment; a pending approval appointment additionally has one slot_reservations row. Instant appointments have a claim but no reservation. The claim table enforces buffered overlap across clinics, while idempotency_requests covers instant bookings and reschedules without overloading slot_reservations.
 
 This is release-blocking.
 
@@ -166,8 +166,8 @@ This is release-blocking.
 5. Recompute clinic hours/exceptions, doctor schedule/exceptions, breaks, unavailability and service narrowing inside the transaction.
 6. Acquire a doctor-wide conflict lock or database-native range claim covering appointment duration and configured buffers. Lock identity must not be clinic-specific.
 7. Enforce idempotency: same patient + operation + key + same canonical payload returns original result; same key with different payload is rejected.
-8. Instant mode inserts confirmed appointment + history atomically. Approval mode inserts pending appointment + 30-minute reservation/claim atomically.
-9. Approval, rejection, expiry, cancellation, reschedule, completion and no-show verify current state/actor scope, mutate state and reservation claims, and append history/audit in one transaction.
+8. Instant mode inserts a confirmed appointment + active doctor claim + history atomically, with no slot_reservations row. Approval mode inserts a pending appointment + active doctor claim + one-to-one 30-minute slot_reservations row + history atomically.
+9. Approval consumes the reservation while retaining the appointment's active claim. Rejection/expiry/cancellation release the reservation and claim as applicable. Reschedule, completion and no-show verify current state/actor scope and append history/audit in the same transaction.
 10. Expired pending holds stop blocking availability based on expiry timestamp even if cleanup is delayed.
 11. Approval-mode reschedule preserves original confirmed claim until replacement approval; instant mode switches claims atomically.
 12. Test parallel bookings for the same doctor/time across clinics and services. Read-then-insert without a shared lock/constraint is unsafe.
