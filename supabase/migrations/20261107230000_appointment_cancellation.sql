@@ -143,6 +143,17 @@ begin
   where a.id = p_appointment_id
   for update;
 
+  if (v_actor_role = 'clinic_admin' and not public.is_clinic_admin_for(v_clinic_id))
+     or (v_actor_role = 'patient' and not exists (
+       select 1 from public.patients p
+       join public.profiles pr on pr.id = p.profile_id
+       where p.id = v_patient_id and p.profile_id = v_actor_profile_id
+         and p.is_active and pr.is_active
+     )) then
+    raise exception 'Cancellation authorization changed during the request'
+      using errcode = '42501';
+  end if;
+
   if v_status not in ('pending', 'confirmed') then
     raise exception 'Only pending or confirmed appointments may be cancelled'
       using errcode = '55000';
