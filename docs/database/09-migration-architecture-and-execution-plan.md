@@ -2,7 +2,7 @@
 
 Status: Implementation plan; no SQL in this document.
 Target: Supabase PostgreSQL with Supabase Auth and private Storage.
-Schema sources: `docs/database/08-canonical-schema-column-inventory.md`, `docs/database/12-approved-business-schema-and-workflow-specification.md`, and `docs/database/13-role-tenant-authorization-matrix.md`.
+Schema sources: `docs/database/08-canonical-schema-column-inventory.md`, `docs/database/12-approved-business-schema-and-workflow-specification.md`, `docs/database/13-role-tenant-authorization-matrix.md`, `docs/database/14-physical-schema-specification.md`, and `docs/database/15-technical-decisions-and-rls-security-design.md`.
 
 ## 1. Migration principles
 
@@ -130,19 +130,9 @@ The core booking, approval, cancellation, rescheduling, completion, no-show and 
 
 ## 6. Booking concurrency strategy
 
-The final implementation must choose a database-enforced slot model. An application-level “check availability then insert” is insufficient.
+Document 15 recommends a dedicated `doctor_booking_claims` table with doctor-wide buffered time ranges and a PostgreSQL GiST exclusion constraint combining doctor equality and range overlap. The claim namespace spans all clinics for a doctor. Validate the required extension and exact constraint behavior in a disposable Supabase-compatible database before generating DDL. If the chosen exclusion-constraint approach cannot represent active claims safely, use a rigorously tested doctor-scoped transactional lock; never use an unprotected check-then-insert flow.
 
-Evaluate and document:
-- A canonical slot key or normalized time range.
-- A PostgreSQL exclusion constraint for overlapping active time ranges where appropriate, or a locked slot/claim row model.
-- Reservation expiry and cleanup behavior.
-- Idempotency key scope and uniqueness.
-- Transaction isolation/locking behavior.
-- Atomic reservation-to-appointment transition.
-- Treatment of cancelled, expired, and rescheduled appointments.
-- Consistent clinic-local timezone conversion to stored instants.
-
-The final mechanism must be covered by concurrent integration tests that attempt to claim the same slot simultaneously.
+A dedicated `idempotency_requests` table handles booking and mutation retries independently of slot reservations. Unique scope is patient + operation + idempotency key; canonical payload hashes reject key reuse with different content. Pending expiry, approval, cancellation and rescheduling must update appointment state, claims and history atomically. See document 15 for transaction and test requirements.
 
 ## 7. Supabase Auth and Storage boundaries
 
