@@ -108,17 +108,6 @@ begin
   v_weekday := extract(isodow from v_date)::smallint;
 
   begin
-    perform public.update_clinic_booking_policy(
-      '42000000-0000-4000-8000-000000000001',
-      'instant',
-      120
-    );
-    raise exception 'A patient must not update clinic booking policy';
-  exception when insufficient_privilege then
-    null;
-  end;
-
-  begin
     perform public.replace_clinic_operating_sessions(
       '42000000-0000-4000-8000-000000000001',
       jsonb_build_array(
@@ -221,10 +210,21 @@ reset role;
 set local request.jwt.claim.sub = '41000000-0000-4000-8000-000000000003';
 set local role authenticated;
 
-do $$
+do $
 declare
   v_denied boolean := false;
 begin
+  begin
+    perform public.update_clinic_booking_policy(
+      '42000000-0000-4000-8000-000000000001',
+      'instant',
+      120
+    );
+    raise exception 'A patient must not update clinic booking policy';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   begin
     perform public.replace_clinic_operating_sessions(
       '42000000-0000-4000-8000-000000000001',
