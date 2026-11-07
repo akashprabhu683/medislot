@@ -14,7 +14,9 @@ begin
      or has_function_privilege('anon', 'public.replace_clinic_operating_sessions(uuid,jsonb)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.replace_clinic_operating_sessions(uuid,jsonb)', 'EXECUTE')
      or has_function_privilege('anon', 'public.replace_doctor_schedules(uuid,jsonb)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.replace_doctor_schedules(uuid,jsonb)', 'EXECUTE') then
+     or not has_function_privilege('authenticated', 'public.replace_doctor_schedules(uuid,jsonb)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.update_clinic_booking_policy(uuid,text,integer)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.update_clinic_booking_policy(uuid,text,integer)', 'EXECUTE') then
     raise exception 'Schedule context and mutation RPCs must be authenticated-only';
   end if;
 end
@@ -101,8 +103,20 @@ declare
   v_weekday smallint;
   v_result jsonb;
   v_targets jsonb;
+  v_policy jsonb;
 begin
   v_weekday := extract(isodow from v_date)::smallint;
+
+  begin
+    perform public.update_clinic_booking_policy(
+      '42000000-0000-4000-8000-000000000001',
+      'instant',
+      120
+    );
+    raise exception 'A patient must not update clinic booking policy';
+  exception when insufficient_privilege then
+    null;
+  end;
 
   begin
     perform public.replace_clinic_operating_sessions(
@@ -150,6 +164,32 @@ begin
   if jsonb_array_length(v_targets->'clinics') <> 1
      or jsonb_array_length(v_targets->'doctor_affiliations') <> 1 then
     raise exception 'Schedule context must return only the clinic and approved affiliation managed by this caller';
+  end if;
+
+  v_policy := public.update_clinic_booking_policy(
+    '42000000-0000-4000-8000-000000000001',
+    'doctor_approval',
+    180
+  );
+  if v_policy->>'confirmation_mode' <> 'doctor_approval'
+     or (v_policy->>'patient_cancellation_cutoff_minutes')::integer <> 180
+     or (v_policy->>'policy_version')::integer <> 1 then
+    raise exception 'Clinic admin policy update must persist values and start at version 1';
+  end if;
+
+  v_policy := public.update_clinic_booking_policy(
+    '42000000-0000-4000-8000-000000000001',
+    'instant',
+    240
+  );
+  if (v_policy->>'policy_version')::integer <> 2
+     or not exists (
+       select 1 from public.appointments
+       where id = '47000000-0000-4000-8000-000000000001'
+         and confirmation_mode_snapshot = 'instant'
+         and booking_policy_version = 1
+     ) then
+    raise exception 'Policy changes must version forward without rewriting existing appointment snapshots';
   end if;
 
   -- The doctor can manage their own approved clinic affiliation without admin membership.
