@@ -94,6 +94,7 @@ RLS policies should be specified per table, not by a single generic "authenticat
 ## 8. Required authorization and integration tests
 
 1. Patient A cannot read/update Patient B's profile, appointments, history or reservations.
+0. An unauthenticated visitor cannot create an appointment or patient record; patient bootstrap links the authenticated profile exactly once, and a patient cannot reassign that link.
 2. Doctor A cannot read or mutate Doctor B's appointments or schedules.
 3. A doctor cannot approve/reject an appointment for another doctor's service.
 4. Clinic admin A cannot read or mutate clinic B data.
