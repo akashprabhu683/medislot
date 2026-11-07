@@ -31,7 +31,11 @@ Public database-backed availability. The date is interpreted in the selected cli
 
 Authenticated patient booking. Requires `serviceId`, ISO `startAt` including an explicit timezone offset, and a 16–128 character `idempotencyKey`. The API forwards the verified user's access token to the database RPC; patient identity is derived from `auth.uid()`.
 
-### `GET /api/v1/appointments/mine`\n\nAuthenticated appointment history. Patient records are filtered by the patient row resolved from the verified token; doctor/clinic-admin visibility remains constrained by database RLS.\n\n### Appointment actions
+### `GET /api/v1/appointments/mine`
+
+Authenticated appointment history. Patient records are filtered by the patient row resolved from the verified token; doctor/clinic-admin visibility remains constrained by database RLS.
+
+### Appointment actions
 
 All require a verified Supabase bearer token:
 
