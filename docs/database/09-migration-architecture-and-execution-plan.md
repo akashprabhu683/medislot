@@ -2,7 +2,7 @@
 
 Status: Implementation plan; no SQL in this document.
 Target: Supabase PostgreSQL with Supabase Auth and private Storage.
-Schema source: `docs/database/08-canonical-schema-column-inventory.md`.
+Schema sources: `docs/database/08-canonical-schema-column-inventory.md`, `docs/database/12-approved-business-schema-and-workflow-specification.md`, and `docs/database/13-role-tenant-authorization-matrix.md`.
 
 ## 1. Migration principles
 
@@ -89,22 +89,22 @@ This is an ordering proposal, not a statement that these files or all required t
 
 Every table must have an explicit policy decision. “Enable RLS” without policies is not a complete implementation. The final matrix must identify SELECT, INSERT, UPDATE and DELETE separately.
 
-| Data group | Patient | Doctor | Clinic admin | Organization admin | Platform reviewer | Server worker |
+| Data group | Patient | Doctor | Clinic admin | Server worker |
 |---|---|---|---|---|---|---|
-| profiles | own profile | own profile | limited authorized view | limited authorized view | policy-defined | minimum required |
-| patients | own record | only if care relationship permits | clinic-scoped operational access | only through authorized clinics | policy-defined | booking/notification scope |
-| doctors | public approved fields; own private fields | own record | affiliated-clinic scope | clinics in organization | verification scope | scheduling scope |
-| roles/assignments | no self-grant | no self-grant | clinic-scoped assignment only if permitted | organization-scoped assignment only if permitted | privileged | no unrestricted browser use |
-| organizations/clinics | public/booking fields | affiliated clinic fields | own clinic | clinics in assigned organization | registration review | operational scope |
-| doctor documents/verification | no access | own documents/status | only if explicitly authorized | only if explicitly authorized | verification scope | narrow document-processing scope |
+| profiles | own profile | own profile | limited authorized view | minimum required |
+| patients | own record | only if care relationship permits | clinic-scoped operational access | booking/notification scope |
+| doctors | public approved fields; own private fields | own record | affiliated-clinic scope | scheduling scope |
+| roles/assignments | no self-grant | no self-grant | no self-grant; clinic assignment via trusted onboarding | no unrestricted browser use |
+| organizations/clinics | public/booking fields | affiliated clinic fields | own clinic | operational scope |
+| doctor documents/verification | no access | own status; documents deferred | basic clinic approval only | no document processing in Week 01 |
 | schedules/services | bookable availability | own schedules | authorized clinic | authorized organization clinics | administrative | availability/booking |
-| appointments/reservations | own appointments | assigned service appointments | authorized clinic | authorized organization clinics | policy-defined | transactional booking |
-| waitlist | own entries/offers | only operationally necessary | authorized clinic | authorized organization clinics | policy-defined | offer generation |
-| notifications | own recipient records | own recipient records | only authorized clinic notifications | only authorized scope | policy-defined | dispatch |
-| reviews | own submitted reviews | own received reviews | clinic reviews for own clinic | authorized organization scope | moderation scope | aggregation only if needed |
-| audit logs | no access | no access | narrowly scoped events | organization scope | privileged audit access | append-only writer |
+| appointments/reservations | own appointments | assigned service appointments | authorized clinic | transactional booking |
+| waitlist | deferred | deferred | deferred | deferred |
+| notifications | own recipient records | own recipient records | only authorized clinic notifications | dispatch |
+| reviews | deferred | deferred | deferred | deferred |
+| audit logs | no access | no access | narrowly scoped events | append-only writer |
 
-This matrix is a design baseline, not a set of ready-to-apply policies. Final policies must be written against actual columns, role names, and authorization helper functions.
+The Week 01 application exposes only patient, doctor and clinic administrator roles. Organization administration, platform reviewer workflows, waitlist and reviews are deferred; they must not receive user-facing permissions by implication. This matrix is a design baseline, not ready-to-apply policies. Final policies must be written against actual columns, role names and authorization helper functions.
 
 ## 5. Security-definer function requirements
 
@@ -126,7 +126,7 @@ Candidate transactional operations:
 - Record a verification decision and audit event.
 - Create notification/outbox records alongside business state changes.
 
-Do not implement these functions until the exact lifecycle and state transitions are specified.
+The core booking, approval, cancellation, rescheduling, completion, no-show and expiry transitions are now specified in document 12. Do not implement functions until exact PostgreSQL columns, locking and RLS boundaries are reviewed.
 
 ## 6. Booking concurrency strategy
 
@@ -170,8 +170,8 @@ Before applying a migration set to any shared environment:
 9. Run application integration tests against the migrated database.
 10. Record migration version and test evidence in CI artifacts.
 
-## 9. Current blocker
+## 9. Current implementation gate
 
-The ERDs confirm the 44-table relationship inventory and the key/FK columns, but many application-critical attributes and lifecycle rules are still not specified in the committed physical reviews. In particular, appointment timestamps/status, schedule recurrence, slot boundaries/expiry, and state transitions are required to implement useful booking functions and database constraints.
+Business decisions for the Week 01 core workflow are approved and reconciled in documents 11–13. The remaining blocker is technical: exact PostgreSQL types/nullability/defaults, bounds, FK actions, index definitions, idempotency retention, doctor-wide overlap enforcement, DST edge handling, RLS expressions, privileged function hardening and schedule versioning still require implementation review.
 
-Therefore, this plan intentionally does not generate placeholder DDL or unsafe RLS policies. The next executable artifact must be based on a completed, authoritative column-level specification for those fields. This is a specification dependency, not a request for repeated approval.
+Do not generate placeholder DDL or unsafe RLS policies. Once the technical design is reviewed, generate migrations in a separate explicitly authorized phase and test them against a disposable Supabase project first. No SQL is included here.
