@@ -64,7 +64,7 @@ See [backend documentation](docs/backend/README.md) and the [Supabase authentica
 
 Start with [the database documentation index](docs/database/README.md). The approved ERDs are in `docs/erd/`.
 
-The canonical database inventory and implementation baseline are documented in docs/database/. The first Week 01 migration creates 29 core tables with RLS enabled and browser table privileges revoked by default. The migration is not ready for application workflows until trusted commands and least-privilege RLS policies are added and verified.
+The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap. Booking lifecycle commands and full tenant/concurrency tests are still in progress.
 
 ## Implementation status
 
@@ -74,10 +74,10 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Email/password sign-up, sign-in, sign-out and password recovery UI.
 - [x] API tests and CI workflow.
 - [x] Multi-clinic database relationship design and review documentation.
-- [x] Week 01 core physical schema migration authored and checked by PostgreSQL 17 CI (fail-closed).
-- [ ] Least-privilege RLS policies and trusted database commands.
-- [ ] Authenticated patient bootstrap and trusted doctor/clinic-admin provisioning.
-- [ ] Authorization and booking-concurrency tests.
+- [x] Week 01 core schema migration checked by PostgreSQL 17 CI.
+- [x] Least-privilege RLS baseline and public discovery views checked by CI.
+- [x] Authenticated patient bootstrap function checked with a synthetic Auth identity.
+- [ ] Booking lifecycle commands, trusted doctor/clinic-admin provisioning and full authorization/concurrency tests.
 - [ ] Clinic/doctor discovery backed by real database records.
 - [ ] Availability calculation and transactional appointment booking.
 - [ ] Patient and clinic dashboards.
@@ -95,6 +95,6 @@ supabase start
 supabase db reset
 ```
 
-The current first migration creates the Week 01 core relational schema in a fail-closed state. It deliberately grants no direct browser table access. RLS policies and trusted booking/profile commands are the next database implementation layer. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
+The core schema migration starts fail-closed; the next migration adds scoped reads and safe public discovery views while keeping direct lifecycle writes denied. The patient bootstrap function is available to authenticated users. Booking/approval/reschedule/cancellation commands are not yet implemented. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
 
 GitHub Actions also runs a PostgreSQL 17 schema verification job against a disposable CI database.
