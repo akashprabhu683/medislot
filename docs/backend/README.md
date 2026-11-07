@@ -19,6 +19,10 @@ Status: **Authentication, availability, appointment lifecycle API foundation and
 
 Returns API status, timestamp and whether Supabase Auth configuration is present. It does not return environment values, credentials or database contents. This is a process/configuration health endpoint, not a full database readiness check.
 
+### `GET /api/v1/discovery?specialty=<text>&city=<text>`
+
+Public directory backed by the safe discovery views. Returns active clinics, approved doctor affiliations and active services matching the optional filters. It does not fabricate results.
+
 ### `GET /api/v1/availability?serviceId=<uuid>&date=YYYY-MM-DD`
 
 Public database-backed availability. The date is interpreted in the selected clinic's IANA timezone. The RPC applies clinic/doctor schedules, exceptions, breaks, unavailability, service duration/interval/buffers and cross-clinic doctor claims.
