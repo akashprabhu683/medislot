@@ -444,7 +444,7 @@ function App() {
                                         onClick={() => handleBookSlot(service.id, slot)}
                                         disabled={bookingLoading === `${service.id}:${slot.slot_start_at}`}
                                       >
-                                        {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(slot.slot_start_at))}
+                                        {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}
                                         {bookingLoading === `${service.id}:${slot.slot_start_at}` ? ' · Booking…' : ' · Book'}
                                       </button>
                                     ))}
