@@ -18,6 +18,7 @@ declare
   v_local_today date;
   v_conflicts jsonb;
   v_count integer;
+  v_doctor_id uuid;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode = '42501';
@@ -106,6 +107,20 @@ begin
     raise exception 'Clinic sessions must not overlap for the same weekday and effective date range'
       using errcode = '22023';
   end if;
+
+  -- Serialize this edit with booking writers for every doctor at this clinic.
+  -- Lock doctors in stable UUID order to avoid deadlocks.
+  for v_doctor_id in
+    select distinct dc.doctor_id
+    from public.doctor_clinics dc
+    where dc.clinic_id = p_clinic_id
+    order by dc.doctor_id
+  loop
+    perform pg_catalog.pg_advisory_xact_lock(
+      1296387405,
+      pg_catalog.hashtext(v_doctor_id::text)
+    );
+  end loop;
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'appointment_id', a.id,
@@ -248,6 +263,12 @@ begin
   end if;
 
   v_local_today := (now() at time zone v_timezone)::date;
+
+  -- Use the exact doctor-wide lock shared by booking transactions.
+  perform pg_catalog.pg_advisory_xact_lock(
+    1296387405,
+    pg_catalog.hashtext(v_doctor_id::text)
+  );
 
   select count(*) into v_count
   from jsonb_to_recordset(p_sessions) as s(
