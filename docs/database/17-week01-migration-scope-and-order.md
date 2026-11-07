@@ -1,6 +1,6 @@
 # MEDISLOT — Week 01 Migration Scope, Dependency Order and Verification Plan
 
-Status: **Scope and engineering defaults finalized; core schema migration authored; security/command layer pending**
+Status: **Core schema, RLS/public discovery and patient bootstrap migrations authored; booking command layer pending**
 Authority: FULLSTACK_TASK1.pdf, approved decisions 01–16, documents 08–16 and the three ERDs.
 Target: Supabase PostgreSQL with Supabase Auth.
 Delivery boundary: Week 01 patient, doctor and clinic-administrator workflows. Multiple clinics remain supported.
@@ -167,7 +167,7 @@ Use separate authenticated identities for at least two patients, two doctors and
 
 ## 7. Go/no-go criteria before enabling application workflows
 
-The initial schema-only migration is authored and has passed PostgreSQL 17 CI schema validation. The following gates must pass before enabling patient/doctor/admin application workflows:
+The core schema, least-privilege RLS/public discovery and authenticated patient-bootstrap migrations are authored and have passed PostgreSQL 17 CI validation against a disposable PostgreSQL 17 database. The following gates must pass before enabling patient/doctor/admin application workflows:
 1. Exact DDL for included tables, optional fields and FK delete actions.
 2. Verify command DDL implements the resolved ownership lifecycle: each claim has one required unique appointment_id; a pending approval appointment has one required unique slot_reservations row; instant appointments have no reservation; idempotency metadata exists only in idempotency_requests.
 3. Implement and concurrency-test the doctor-scoped advisory lock and deterministic buffered-overlap query.
@@ -186,8 +186,10 @@ Continue authoring ordered SQL migrations and test each against a disposable dat
 - Core/deferred migration scope: defined.
 - Dependency order and verification/rollback gates: defined.
 - DDL engineering defaults: finalized in document 18.
-- Core schema migration: authored at supabase/migrations/20261107170000_week01_core_schema.sql; PostgreSQL 17 CI schema check passed.
-- RLS, trusted command and workflow migrations: pending.
+- Core schema migration: supabase/migrations/20261107170000_week01_core_schema.sql — CI passed.
+- RLS/public discovery migration: supabase/migrations/20261107173000_week01_rls_and_public_discovery.sql — CI passed.
+- Patient bootstrap migration: supabase/migrations/20261107180000_patient_bootstrap.sql — CI passed with synthetic Auth identity.
+- Booking lifecycle command functions, tenant-negative tests and concurrency tests: pending.
 - Supabase database: **not modified**.
 - Supabase database: **not modified**.
 
