@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./lib/api.js";
 
 const WEEKDAYS = [
@@ -51,7 +51,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
   );
   const selectedTarget = activeTab === "clinic" ? clinic : affiliation;
 
-  async function loadTargets() {
+  const loadTargets = useCallback(async () => {
     setLoading(true);
     try {
       const data = await apiRequest("/api/v1/schedules/targets");
@@ -67,11 +67,15 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void loadTargets();
-  }, []);
+  }, [loadTargets]);
+
+  useEffect(() => {
+    if (!loading && activeTab === "clinic" && !canEditClinic && canEditDoctor) setActiveTab("doctor");
+  }, [loading, activeTab, canEditClinic, canEditDoctor]);
 
   useEffect(() => {
     if (!selectedTarget) {
