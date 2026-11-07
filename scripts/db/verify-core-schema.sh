@@ -224,7 +224,9 @@ declare
   v_booking_id uuid;
   v_replay_id uuid;
   v_rebook_id uuid;
+  v_reject_id uuid;
   v_initial_status text;
+  v_review_status text;
   v_different_payload_rejected boolean := false;
 begin
   v_weekday := extract(isodow from v_date)::smallint;
@@ -371,6 +373,88 @@ begin
      or not exists (select 1 from public.slot_reservations where appointment_id = v_booking_id and status = 'expired') then
     raise exception 'A stale pending hold must expire and release its reservation and claim before rebooking';
   end if;
+
+  -- Assigned doctor approves the replacement; the reservation is consumed.
+  insert into public.user_roles (profile_id, role_id)
+  select '20000000-0000-4000-8000-000000000001', r.id
+  from public.roles r where r.name = 'doctor'
+  on conflict (profile_id, role_id) do nothing;
+
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000001',
+    true
+  );
+
+  select a.appointment_status into v_review_status
+  from public.approve_appointment(v_rebook_id) a;
+
+  if v_review_status <> 'confirmed'
+     or not exists (
+       select 1 from public.slot_reservations
+       where appointment_id = v_rebook_id and status = 'consumed'
+         and consumed_at is not null
+     )
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = v_rebook_id and claim_status = 'active'
+     ) then
+    raise exception 'Assigned doctor approval must confirm the appointment and consume its hold';
+  end if;
+
+  -- Clinic administrator rejects a different pending booking with a reason.
+  insert into public.user_roles (profile_id, role_id)
+  select '20000000-0000-4000-8000-000000000002', r.id
+  from public.roles r where r.name = 'clinic_admin'
+  on conflict (profile_id, role_id) do nothing;
+
+  insert into public.clinic_admins (profile_id, clinic_id, is_active)
+  values (
+    '20000000-0000-4000-8000-000000000002',
+    '21000000-0000-4000-8000-000000000001',
+    true
+  );
+
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000002',
+    true
+  );
+
+  select b.appointment_id into v_reject_id
+  from public.create_appointment(
+    '25000000-0000-4000-8000-000000000001',
+    (v_date + time '09:30') at time zone 'Asia/Kolkata',
+    'ci-booking-reject-0000001'
+  ) b;
+
+  select a.appointment_status into v_review_status
+  from public.reject_appointment(v_reject_id, 'CI synthetic rejection') a;
+
+  if v_review_status <> 'rejected'
+     or not exists (
+       select 1 from public.slot_reservations
+       where appointment_id = v_reject_id and status = 'released'
+     )
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = v_reject_id and claim_status = 'released'
+     )
+     or not exists (
+       select 1 from public.appointment_history
+       where appointment_id = v_reject_id
+         and event_type = 'appointment_rejected'
+         and reason = 'CI synthetic rejection'
+     ) then
+    raise exception 'Clinic-admin rejection must release the slot and record the reason';
+  end if;
+
+  -- Restore the patient identity for subsequent fixture assertions.
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000002',
+    true
+  );
 
   select count(*) into v_after_claim
   from public.get_service_availability(
