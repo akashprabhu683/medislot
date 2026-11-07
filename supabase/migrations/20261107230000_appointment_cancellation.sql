@@ -194,6 +194,13 @@ begin
       'approval_expired', 'pending', 'expired', 'Approval hold elapsed'
     );
 
+    insert into public.audit_logs (
+      actor_profile_id, clinic_id, action, entity_type, entity_id, outcome, reason
+    ) values (
+      v_actor_profile_id, v_clinic_id, 'appointment.expired',
+      'appointment', p_appointment_id, 'success', 'Approval hold elapsed'
+    );
+
     update public.idempotency_requests
        set resource_id = p_appointment_id, response_status = 200
      where patient_id = v_patient_id
