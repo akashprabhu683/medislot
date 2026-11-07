@@ -85,7 +85,16 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - Pending claims are considered occupied only while their 30-minute approval hold remains valid. Booking commands must still expire stale holds and repeat the overlap check under the doctor advisory lock; availability is advisory, never the booking integrity boundary.
 - PostgreSQL resolves local wall-clock timestamps using its timezone rules. The booking command/API must explicitly validate DST gaps and ambiguous local times and require an explicit offset/fold where needed; this is not yet implemented in the booking layer.
 
-## 8. Cancellation, completion and no-show commands
+## 8. Linked rescheduling
+
+- `reschedule_appointment(original_appointment_id, requested_start_at, idempotency_key, reason)` supports the owning patient or an administrator of the original appointment's clinic. Administrator-initiated reschedules require an audit reason.
+- Week 01 rescheduling retains the original service and doctor; the replacement slot must be available for that same service. Patient requests obey the clinic cancellation cutoff; clinic administrators may perform operational reschedules with a reason.
+- A partial unique index permits at most one active pending/confirmed replacement per original appointment. Rejected/expired replacement attempts remain historical and do not block another attempt.
+- Instant mode creates a confirmed replacement and marks the original rescheduled while releasing the original claim in the same transaction.
+- Doctor-approval mode creates a pending replacement with a 30-minute hold while the original remains confirmed and keeps its original claim. Approving the replacement atomically marks the original rescheduled and releases its claim; rejecting/expiring the replacement leaves the original confirmed.
+- The approval trigger verifies original status and patient identity. Both paths share the doctor advisory lock and idempotency table.
+
+## 9. Cancellation, completion and no-show commands
 
 - `cancel_appointment(appointment_id, idempotency_key, reason)` supports the owning patient subject to the clinic's cancellation cutoff (default 120 minutes) and an assigned clinic administrator with a mandatory reason and cutoff override.
 - Cancellation idempotency is scoped to the appointment's patient and operation for 24 hours. Same-key/same-payload retries return the original appointment; same-key/different-payload requests are rejected.
@@ -93,7 +102,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - `complete_appointment` is assigned-doctor-only and cannot run before the scheduled start. `mark_appointment_no_show` is available to the assigned doctor or clinic administrator only from 15 minutes after the scheduled start.
 - Completed/no-show appointments retain their doctor claim as historical occupancy. These terminal outcomes cannot be changed through ordinary lifecycle commands.
 
-## 9. Schedule mutation behavior
+## 10. Schedule mutation behavior
 
 - Existing appointment UTC instants and clinic timezone snapshots are immutable.
 - A schedule change affects future availability and new bookings only.
@@ -103,7 +112,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - Timezone names are validated against pg_timezone_names in a trigger/command, not a CHECK constraint that relies on a non-immutable catalog lookup.
 - Ambiguous/nonexistent daylight-saving local times are resolved/rejected in the server command using the clinic IANA timezone; persisted appointment instants are unambiguous.
 
-## 10. Naming, FK and integrity conventions
+## 11. Naming, FK and integrity conventions
 
 - Use singular semantic table names already established in the ERDs/docs (plural table names as currently specified).
 - All application-owned IDs are uuid with gen_random_uuid(); profiles.id is the Auth UUID.
@@ -114,7 +123,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - One service per affiliation+specialization is unique. Multiple named variants for the same specialization are deferred until the business model needs them.
 - Audit/history rows are append-only. No application role receives UPDATE/DELETE.
 
-## 11. Migration and test execution defaults
+## 12. Migration and test execution defaults
 
 - Supabase CLI migration layout: `supabase/config.toml`, ordered timestamped SQL in `supabase/migrations/`, synthetic seed data in `supabase/seed.sql`.
 - Use Supabase local development stack (Docker) for validation, not the connected project. CI starts a disposable local Supabase/Postgres instance and runs `supabase db reset`.
@@ -122,7 +131,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - If the local Supabase CLI/Docker runtime is unavailable in the current environment, SQL remains committed but is explicitly marked unexecuted; do not claim database tests passed.
 - Live Supabase migration requires a separate explicit user approval.
 
-## 12. Resolved gate status
+## 13. Resolved gate status
 
 | Gate | Result |
 |---|---|
@@ -137,7 +146,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Atomic booking | Implemented; migration, idempotency replay/mismatch and stale-hold tests passed in CI |
 | Approval/rejection | Implemented; doctor approval and clinic-admin rejection behavior tests passed in CI |
 | Cancellation | Implemented; patient cancellation and idempotent retry tests passed in CI |
-| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |
+| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |\n| Rescheduling | Implemented; approval-mode preserve/reject/retry/atomic-switch tests passed in CI |
 | API availability/booking/review routes | Implemented; server route tests running |
 | Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
