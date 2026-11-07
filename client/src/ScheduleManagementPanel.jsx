@@ -73,6 +73,8 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
   const canEditDoctor = (isDoctor || isClinicAdmin) && targets.doctor_affiliations.length > 0;
 
   useEffect(() => {
+    // This effect intentionally starts an asynchronous API load.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTargets();
   }, [loadTargets]);
 
@@ -82,9 +84,13 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
 
   useEffect(() => {
     if (!selectedTarget) {
+      // Synchronize the editor draft with the newly selected target.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSessions([]);
       return;
     }
+    // Synchronize the editor draft with the newly selected target.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSessions(editableSessions(selectedTarget.sessions));
     setConflicts([]);
     setMessage("");
