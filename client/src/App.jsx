@@ -53,6 +53,11 @@ function App() {
   const [affiliationsLoading, setAffiliationsLoading] = useState(false)
   const [affiliationActionLoading, setAffiliationActionLoading] = useState('')
   const [affiliationMessage, setAffiliationMessage] = useState('')
+  const [doctorApplyOpen, setDoctorApplyOpen] = useState(false)
+  const [doctorApplyLoading, setDoctorApplyLoading] = useState(false)
+  const [doctorApplyMessage, setDoctorApplyMessage] = useState('')
+  const [doctorDirectoryOptions, setDoctorDirectoryOptions] = useState({ clinics: [], specializations: [] })
+  const [doctorApplyForm, setDoctorApplyForm] = useState({ fullName: '', phoneE164: '', professionalTitle: '', bio: '', clinicId: '', specializationId: '', serviceName: 'General Consultation' })
   const [appointmentsLoading, setAppointmentsLoading] = useState(false)
   const [appointmentsError, setAppointmentsError] = useState('')
   const [appointmentActionLoading, setAppointmentActionLoading] = useState('')
@@ -286,6 +291,47 @@ function App() {
       setBookingMessage(error.message || 'Availability could not be loaded.')
     } finally {
       setAvailabilityLoading('')
+    }
+  }
+
+  async function openDoctorApplication() {
+    setDoctorApplyOpen(true)
+    setDoctorApplyMessage('')
+    setDoctorApplyForm((current) => ({
+      ...current,
+      fullName: current.fullName || user?.user_metadata?.full_name || '',
+      phoneE164: current.phoneE164 || user?.user_metadata?.phone_e164 || '',
+    }))
+    if (doctorDirectoryOptions.clinics.length > 0) return
+    try {
+      const result = await publicApiRequest('/api/v1/discovery')
+      setDoctorDirectoryOptions({
+        clinics: result.clinics ?? [],
+        specializations: result.specializations ?? [],
+      })
+    } catch (error) {
+      setDoctorApplyMessage(error.message || 'Clinic options could not be loaded.')
+    }
+  }
+
+  async function handleDoctorApplicationSubmit(event) {
+    event.preventDefault()
+    if (doctorApplyLoading) return
+    setDoctorApplyLoading(true)
+    setDoctorApplyMessage('')
+    try {
+      await apiRequest('/api/v1/doctors/onboard', {
+        method: 'POST',
+        body: JSON.stringify(doctorApplyForm),
+      })
+      setDoctorApplyOpen(false)
+      setDoctorApplyMessage('Doctor profile submitted. The selected clinic must approve the affiliation before the profile appears in public search.')
+      const refreshed = await apiRequest('/api/v1/appointments/mine')
+      setAppointmentActor(refreshed.actor ?? { isPatient: false, isDoctor: false, isClinicAdmin: false })
+    } catch (error) {
+      setDoctorApplyMessage(error.message || 'Doctor onboarding could not be submitted.')
+    } finally {
+      setDoctorApplyLoading(false)
     }
   }
 
@@ -631,6 +677,31 @@ function App() {
             </div>
             {appointmentsLoading && <p className="appointment-state">Loading your appointments…</p>}
             {appointmentsError && <p className="booking-feedback" role="alert">{appointmentsError}</p>}
+            {!appointmentActor.isDoctor && (
+              <div className="doctor-onboarding-panel">
+                <div className="affiliation-review-heading">
+                  <div><span className="section-kicker">PROVIDER ACCESS</span><h3>Join MEDISLOT as a doctor</h3></div>
+                  {!doctorApplyOpen && <button className="button button-outline" type="button" onClick={openDoctorApplication}>Apply as doctor</button>}
+                </div>
+                {doctorApplyMessage && <p className="booking-feedback" role="status">{doctorApplyMessage}</p>}
+                {doctorApplyOpen && (
+                  <form className="doctor-onboarding-form" onSubmit={handleDoctorApplicationSubmit}>
+                    <label>Full name<input required maxLength="120" value={doctorApplyForm.fullName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
+                    <label>Phone number (E.164)<input required pattern="[+][1-9][0-9]{7,14}" placeholder="+919876543210" value={doctorApplyForm.phoneE164} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, phoneE164: event.target.value }))} /></label>
+                    <label>Professional title<input maxLength="160" placeholder="Consultant" value={doctorApplyForm.professionalTitle} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, professionalTitle: event.target.value }))} /></label>
+                    <label>Clinic<select required value={doctorApplyForm.clinicId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, clinicId: event.target.value }))}><option value="">Choose a clinic</option>{doctorDirectoryOptions.clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name} · {clinic.city}</option>)}</select></label>
+                    <label>Specialization<select required value={doctorApplyForm.specializationId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, specializationId: event.target.value }))}><option value="">Choose a specialization</option>{doctorDirectoryOptions.specializations.map((specialization) => <option key={specialization.id} value={specialization.id}>{specialization.name}</option>)}</select></label>
+                    <label>Service name<input required minLength="2" maxLength="160" value={doctorApplyForm.serviceName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, serviceName: event.target.value }))} /></label>
+                    <label className="doctor-bio-field">Short professional bio<textarea maxLength="4000" rows="3" value={doctorApplyForm.bio} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, bio: event.target.value }))} /></label>
+                    <div className="doctor-onboarding-actions">
+                      <button className="button button-outline" type="button" onClick={() => setDoctorApplyOpen(false)}>Close</button>
+                      <button className="button button-primary" type="submit" disabled={doctorApplyLoading || doctorDirectoryOptions.clinics.length === 0 || doctorDirectoryOptions.specializations.length === 0}>{doctorApplyLoading ? 'Submitting…' : 'Submit application'}</button>
+                    </div>
+                    {doctorDirectoryOptions.clinics.length === 0 && <p className="appointment-state">No active clinics are configured yet. Clinic options will appear when an administrator adds clinics.</p>}
+                  </form>
+                )}
+              </div>
+            )}
             {appointmentActor.isClinicAdmin && (
               <div className="affiliation-review-panel">
                 <div className="affiliation-review-heading">
