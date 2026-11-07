@@ -123,6 +123,13 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - `list_my_schedule_targets` returns only clinic and approved doctor-affiliation schedules the authenticated caller is authorized to manage.
 - Week 01 schedule editor supports recurring weekly sessions. Exception-date editing, recurring break editing, and service-specific hours remain available in the schema/availability engine but are not exposed in the editor UI yet.
 
+### 10.2 Implemented clinic booking policy command
+
+- `update_clinic_booking_policy` is restricted to an active clinic administrator membership for the target clinic.
+- Confirmation mode is `instant` or `doctor_approval`; patient cancellation cutoff is bounded from 0 to 10,080 minutes. Pending approval hold remains fixed at 30 minutes.
+- Every policy update increments `policy_version`, stores the updating profile and appends an audit event. New appointments snapshot the mode and policy version; existing appointments are never rewritten.
+- The caller-scoped schedule context returns the current clinic policy, defaulting to instant confirmation, 120-minute patient cancellation cutoff and policy version 1 when no explicit row exists.
+
 ## 11. Naming, FK and integrity conventions
 
 - Use singular semantic table names already established in the ERDs/docs (plural table names as currently specified).
