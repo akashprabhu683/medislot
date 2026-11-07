@@ -115,7 +115,7 @@ The current ERD includes optional slot_reservations.waitlist_offer_id for a defe
 - clinic_booking_policies: one row per clinic; allowed mode; non-negative cutoff; positive hold and policy version.
 - appointments: unique booking reference; end after start; constrained status/mode; pending expiry consistency; valid self-reference and no self-link.
 - appointment_cancellations: one row per appointment; actor/reason requirements enforced by cancellation source.
-- slot_reservations: end after start; constrained status; unique idempotency scope and required request hash.
+- slot_reservations: end after start; constrained status; reservation lifecycle is independent of request replay metadata. Idempotency uniqueness is enforced in the dedicated idempotency_requests table.
 - audit_logs: constrained outcome; no update/delete by application roles.
 
 Cross-row rules such as matching doctor ownership, break containment, catalogue consistency, valid reschedule lineage and tenant-consistent audit scope need composite FKs where practical or narrow trusted functions/triggers. A simple CHECK or RLS policy is not sufficient for these invariants.
@@ -148,12 +148,14 @@ Hard deletion of clinics, doctors, patients or appointments is not a Week 01 fea
 - doctor_unavailability(doctor_id, starts_at, ends_at); add affiliation-scoped index if query plans require it.
 - appointments(patient_id, scheduled_start_at DESC); appointments(doctor_clinic_service_id, scheduled_start_at); partial appointments(status, pending_expires_at) for pending rows.
 - appointments(rescheduled_from_appointment_id) partial where non-null; active replacement uniqueness must still permit failed historical attempts.
-- slot_reservations(expires_at) partial for active holds; unique patient + operation + idempotency key. If multiple operation types share this table, operation must be an explicit column.
+- slot_reservations(expires_at) partial for active holds. Idempotency lookup/uniqueness belongs to the dedicated idempotency_requests table.
 - appointment_history(appointment_id, created_at); audit_logs(clinic_id, created_at DESC) and audit_logs(actor_profile_id, created_at DESC).
 
 Validate indexes against actual query plans and write overhead; do not index every column by default.
 
 ## 7. Booking concurrency and transaction contract
+
+The recommended implementation uses the dedicated doctor-wide claim and idempotency tables specified in document 15. These are two implementation-support tables added to the original 44-table conceptual ERD; the ERD and canonical inventory must be updated together. The claim table enforces buffered overlap across clinics, while idempotency_requests covers instant bookings and reschedules without overloading slot_reservations.
 
 This is release-blocking.
 
