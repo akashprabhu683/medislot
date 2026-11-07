@@ -45,6 +45,7 @@ as $$
         'clinic_name', c.name,
         'doctor_name', p.full_name,
         'timezone', c.timezone,
+        'local_today', (now() at time zone c.timezone)::date,
         'sessions', coalesce((
           select jsonb_agg(jsonb_build_object(
             'id', s.id,
