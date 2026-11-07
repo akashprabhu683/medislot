@@ -1,6 +1,6 @@
 # MEDISLOT — Week 01 Migration Scope, Dependency Order and Verification Plan
 
-Status: **Scope finalized for review; documentation only; no SQL generated**
+Status: **Scope and engineering defaults finalized; SQL authoring follows this contract**
 Authority: FULLSTACK_TASK1.pdf, approved decisions 01–16, documents 08–16 and the three ERDs.
 Target: Supabase PostgreSQL with Supabase Auth.
 Delivery boundary: Week 01 patient, doctor and clinic-administrator workflows. Multiple clinics remain supported.
@@ -103,7 +103,7 @@ The following order is authoritative. Files may be split further, but dependency
 5. Clinic hours: operating sessions, dated exceptions and exception sessions. Validate timezone identifiers and local-time/effective-date rules.
 6. Doctor hours: recurring schedules, breaks, exceptions, exception sessions/breaks and unavailability. Enforce parent containment and doctor/affiliation consistency.
 7. Booking policy and records: clinic policies; appointments; appointment history; cancellation records. Add state checks, reference uniqueness, reschedule lineage and FK actions.
-8. Reservation and concurrency support: slot reservations, doctor booking claims and idempotency requests. Add doctor-wide overlap protection and canonical locking. Prove behavior before enabling booking APIs.
+8. Reservation and concurrency support: slot reservations, doctor booking claims and idempotency requests. Add doctor-wide overlap protection using the canonical advisory-lock plus deterministic-query protocol in document 18. Prove behavior before enabling booking APIs.
 9. Integrity completion: remaining unique/check/composite constraints, indexes, immutable history/audit protections and query indexes.
 10. Authorization: enable RLS on every exposed core table; revoke broad table/function privileges; add explicit per-command policies/grants and narrowly scoped helper/transaction functions. Public discovery uses safe projections.
 11. Audit and operational functions: append-only audit path; booking, approval, rejection, expiry, cancellation, reschedule, completion and no-show commands; policy/schedule admin commands and expiry maintenance.
@@ -185,5 +185,11 @@ After review, generate SQL in a separate phase and apply it first to a disposabl
 - Assignment requirements: mapped.
 - Core/deferred migration scope: defined.
 - Dependency order and verification/rollback gates: defined.
-- SQL migrations: **not generated**.
+- DDL engineering defaults: finalized in document 18.
+- SQL migrations: authoring is the next implementation task; none applied.
 - Supabase database: **not modified**.
+
+
+## 9. Final engineering baseline
+
+Document [18 — DDL Implementation Baseline](18-ddl-implementation-baseline.md) resolves the remaining engineering choices: doctor-scoped advisory-lock concurrency, deterministic overlap checks, 24-hour idempotency retention, auth.uid()-derived patient bootstrap, numeric bounds, schedule conflict reporting and Supabase CLI/Docker validation. It supersedes earlier open questions in documents 14 and 15.
