@@ -87,7 +87,7 @@ erDiagram
     uuid doctor_id FK
   }
 
-  PROFILES ||--o| PATIENTS : has
+  PROFILES ||--|| PATIENTS : has
   PROFILES ||--o| DOCTORS : has
   PROFILES ||--o{ USER_ROLES : assigned
   ROLES ||--o{ USER_ROLES : grants
