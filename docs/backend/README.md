@@ -36,6 +36,14 @@ Authenticated doctor onboarding. Requires full name, E.164 phone, clinic, specia
 - `GET /api/v1/doctor-affiliations/pending` — clinic-admin-only list of pending doctor affiliations for clinics administered by the caller. Uses a privileged, clinic-scoped RPC so doctor profile details do not need broader profile-table read access.
 - `POST /api/v1/doctor-affiliations/:id/review` — approve or reject a pending affiliation. The database checks clinic membership, prevents self-approval, and records an audit event.
 
+### Schedule management
+
+- `GET /api/v1/schedules/targets` — authenticated, caller-scoped list of clinic hours and approved doctor affiliations the user is allowed to manage.
+- `PUT /api/v1/schedules/clinics/:clinicId/operating-hours` — clinic-admin-only weekly operating sessions.
+- `PUT /api/v1/schedules/doctor-affiliations/:affiliationId/weekly-schedule` — assigned-doctor or clinic-admin weekly schedule sessions.
+
+Both write endpoints accept a `sessions` array containing `weekday` (1–7), `starts_at_local`, `ends_at_local`, `effective_from` and optional `effective_to`. Sessions cannot overlap for the same weekday/effective range. The database uses the clinic IANA timezone, checks future confirmed/pending appointments against the proposed weekly schedule, and returns a conflict list. Existing appointments are not cancelled or rewritten. Schedule edits acquire the same doctor advisory locks as booking commands, preventing a booking from racing past a schedule change. Successful edits are audited.
+
 ### `POST /api/v1/appointments`
 
 Authenticated patient booking. Requires `serviceId`, ISO `startAt` including an explicit timezone offset, and a 16–128 character `idempotencyKey`. The API forwards the verified user's access token to the database RPC; patient identity is derived from `auth.uid()`.
@@ -101,4 +109,4 @@ The database command layer now implements authenticated patient booking, idempot
 
 The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
 
-The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
+The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. The schedule management database/API layer is implemented; the schedule editor UI remains to be built. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
