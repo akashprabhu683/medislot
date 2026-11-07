@@ -235,7 +235,7 @@ function App() {
                 <label htmlFor="auth-full-name">Full name</label>
                 <input id="auth-full-name" type="text" autoComplete="name" minLength={1} maxLength={120} required value={authFullName} onChange={(event) => setAuthFullName(event.target.value)} />
                 <label htmlFor="auth-phone">Phone number (E.164 format)</label>
-                <input id="auth-phone" type="tel" autoComplete="tel" placeholder="+919876543210" pattern="\\+[1-9][0-9]{7,14}" required value={authPhone} onChange={(event) => setAuthPhone(event.target.value)} />
+                <input id="auth-phone" type="tel" autoComplete="tel" placeholder="+919876543210" pattern="[+][1-9][0-9]{7,14}" required value={authPhone} onChange={(event) => setAuthPhone(event.target.value)} />
               </>}
               {(authMode === 'signup' || authMode === 'login' || authMode === 'update-password') && (
                 <>
