@@ -1,6 +1,6 @@
 # MEDISLOT — DDL Implementation Baseline and Final Technical Decisions
 
-Status: **Core schema, RLS, onboarding, availability and complete appointment lifecycle migrations authored; PostgreSQL 17 CI checks pass**
+Status: **Core schema, RLS, onboarding, availability, appointment lifecycle and trusted schedule-management migrations authored; PostgreSQL 17 CI checks scheduled/under verification**
 Scope: Week 01 core database only (29 tables/entities listed in document 17).
 This document resolves technical implementation choices without changing the approved business decisions.
 
@@ -111,6 +111,17 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - Schedule rows use inclusive effective_from/effective_to local dates. Overnight windows are split into same-day rows. Breaks must be contained in parent sessions.
 - Timezone names are validated against pg_timezone_names in a trigger/command, not a CHECK constraint that relies on a non-immutable catalog lookup.
 - Ambiguous/nonexistent daylight-saving local times are resolved/rejected in the server command using the clinic IANA timezone; persisted appointment instants are unambiguous.
+
+### 10.1 Implemented schedule mutation commands
+
+- `replace_clinic_operating_sessions` is restricted to an active clinic administrator membership for the target clinic.
+- `replace_doctor_schedules` is restricted to the assigned doctor or an active administrator of that clinic; only active, approved affiliations can be edited.
+- Both accept up to 70 weekly sessions, require valid weekday/local times and effective dates beginning no earlier than the clinic-local current date, and reject overlapping sessions for intersecting effective ranges.
+- Future schedule rows are deactivated while historical rows are retained; new rows are inserted as a complete replacement for future recurring availability.
+- Before mutation, commands acquire the same transaction-scoped doctor advisory lock used by booking writers. Clinic-wide edits lock every affiliated doctor in stable UUID order; doctor edits lock that doctor. This prevents schedule changes from racing with new bookings.
+- Commands return future pending/confirmed appointments that fall outside the proposed weekly sessions and write an audit event. Exceptions continue to take precedence over weekly schedules. Existing appointments and their UTC instants are never changed automatically.
+- `list_my_schedule_targets` returns only clinic and approved doctor-affiliation schedules the authenticated caller is authorized to manage.
+- Week 01 schedule editor supports recurring weekly sessions. Exception dates, recurring breaks, and service-specific hours remain available in the schema/availability engine but are not yet exposed in the schedule editor UI.
 
 ## 11. Naming, FK and integrity conventions
 
