@@ -54,30 +54,21 @@ The assignment does not specify a platform-wide super-administrator or organizat
 | Responsive UI, loading/empty/error states | Production requirements | React client | Required frontend quality gates |
 | Persistent cloud data | Production requirements | Supabase PostgreSQL/Auth | Required; browser storage must not be the primary data store |
 
-## 3. Appointment lifecycle: confirmed requirements and unresolved choices
+## 3. Appointment lifecycle — approved decisions
 
-The assignment lists these as **suggested** statuses:
+The appointment lifecycle is now finalized in [12 — Approved Business Schema and Workflow Specification](12-approved-business-schema-and-workflow-specification.md) and [11 — Business Decision Register](11-business-decision-register.md).
 
-- Pending
-- Confirmed
-- Cancelled
-- Rescheduled
-- Completed
-- No-show
+Canonical statuses: `pending`, `confirmed`, `cancelled`, `rejected`, `expired`, `rescheduled`, `completed`, `no_show`.
 
-The assignment also says doctor approval/rejection is supported **if approval is enabled**. It does not say whether approval is enabled by default or whether it is configurable per clinic.
-
-Therefore, do not finalize the appointment state machine until the following are decided:
-
-1. Default booking mode: instant confirmation or pending doctor/clinic approval.
-2. Whether approval mode is configurable per clinic.
-3. Whether rejection is a terminal appointment status or a separate request outcome.
-4. Whether rescheduling updates the existing appointment and appends history, or creates a linked replacement appointment. The suggested Rescheduled status alone does not resolve this.
-5. Who may cancel and reschedule, and the policy cutoff/fees if any.
-6. Whether a no-show can be marked only by a doctor or also by clinic administrators, and at what point.
-7. Whether completed/cancelled/no-show appointments may be edited, restored or reopened.
-
-The database must preserve a complete history of state changes and actors. A status change and its history event must be committed in one transaction.
+- Each clinic chooses `instant` or `doctor_approval` for new bookings.
+- Assigned doctor or assigned-clinic administrator may approve/reject; clinic administrator has override authority.
+- Rejection is terminal `rejected`; optional reason is retained.
+- Pending approval holds the requested slot for 30 minutes, then expires and releases it.
+- Rescheduling creates a linked replacement. In approval mode, the original remains confirmed until replacement approval; the approval transaction switches both records atomically.
+- Patient cancellation cutoff defaults to 120 minutes and is clinic-configurable. Assigned-clinic administrators may override with a required reason.
+- Assigned doctor or assigned-clinic administrator may mark no-show at least 15 minutes after start.
+- Assigned doctor marks completion. Terminal states cannot be reopened through ordinary workflows.
+- Every transition and corresponding history event commit atomically.
 
 ## 4. Booking and concurrency requirements
 
@@ -170,29 +161,18 @@ The project is an educational software prototype, not a certified clinical syste
 
 The internship deadline supplied in the brief is **Sunday, 8 November 2026**. The schedule is therefore a compressed delivery plan; prioritize a secure, demonstrable core booking workflow over optional advanced features.
 
-## 9. Decisions still required before executable schema
+## 9. Decision closure and remaining engineering work
 
-The brief does not specify the following. These must be explicitly decided or recorded as implementation defaults before migrations:
+All business decisions required to scope the Week 01 database and core appointment workflows have been approved. The final answers are recorded in [11 — Business Decision Register](11-business-decision-register.md), reconciled in [12 — Approved Business Schema and Workflow Specification](12-approved-business-schema-and-workflow-specification.md), and mapped to authorization in [13 — Role, Tenant Authorization and Workflow Matrix](13-role-tenant-authorization-matrix.md).
 
-1. Whether clinic appointment approval is enabled by default and whether it is configurable.
-2. Rescheduling data model and appointment reference behavior.
-3. Cancellation cutoff and who can cancel.
-4. No-show marking authority and timing.
-5. Consultation duration, slot interval, buffer and timezone/DST rules.
-6. Doctor schedule recurrence and effective-date rules.
-7. Clinic and doctor exception precedence.
-8. Whether a temporary slot reservation is needed, its expiry, and idempotency scope.
-9. Whether doctors can work at multiple clinics simultaneously and how overlapping schedules are treated.
-10. Minimum profile and clinic fields required for the demo.
-11. Whether doctor verification is in scope for the internship demonstration.
-12. Which optional advanced domains (waitlist, reviews, notifications, organizations) will be deferred.
+The approved defaults include 30-minute consultation duration, 30-minute slot interval, zero buffer, 120-minute patient cancellation cutoff, 30-minute pending hold and no-show eligibility 15 minutes after appointment start. Per-doctor/service configuration, clinic IANA timezone, weekly recurrence/effective dates, exception precedence, doctor-wide cross-clinic appointment exclusivity, minimum profile fields, basic admin doctor approval and advanced-module deferrals are specified in document 12.
 
-Do not invent answers from the suggested status list or suggested minimum table list.
+No business-policy decision remains open for the Week 01 core workflow. Exact SQL types, constraints, indexes, lock/exclusion strategy, RLS expressions, FK delete actions, retention and schedule versioning remain engineering design/review tasks. Do not generate migrations until those are reviewed.
 
 ## 10. Audit conclusion and next artifact
 
 The assignment confirms the required application capabilities but does not provide a complete physical database schema or all workflow policies. The existing 44-table relationship model covers many required domains and several optional extensions.
 
-**Next artifact:** a decision register for the unresolved items in Section 9, followed by a final column-level schema specification and role/tenant authorization matrix. Only after those artifacts are reviewed should SQL migrations, RLS policies and booking functions be generated.
+**Completed artifacts:** decision register, approved business schema/workflow specification and role/tenant authorization matrix. The next phase is technical physical-design review, then separately authorized migrations, RLS policies, transactional functions and integration tests.
 
 No SQL was generated and no Supabase database was modified for this audit.
