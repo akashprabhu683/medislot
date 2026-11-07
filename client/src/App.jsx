@@ -47,6 +47,7 @@ function App() {
   const [bookingLoading, setBookingLoading] = useState('')
   const [bookingMessage, setBookingMessage] = useState('')
   const [myAppointments, setMyAppointments] = useState([])
+  const [canCancelAppointments, setCanCancelAppointments] = useState(false)
   const [appointmentsLoading, setAppointmentsLoading] = useState(false)
   const [appointmentsError, setAppointmentsError] = useState('')
   const [appointmentActionLoading, setAppointmentActionLoading] = useState('')
@@ -91,6 +92,7 @@ function App() {
     let active = true
     if (!user) {
       setMyAppointments([])
+      setCanCancelAppointments(false)
       setAppointmentsError('')
       setAppointmentsLoading(false)
       return () => { active = false }
@@ -100,7 +102,10 @@ function App() {
     setAppointmentsError('')
     apiRequest('/api/v1/appointments/mine')
       .then((result) => {
-        if (active) setMyAppointments(result.appointments ?? [])
+        if (active) {
+          setMyAppointments(result.appointments ?? [])
+          setCanCancelAppointments(Boolean(result.canCancel))
+        }
       })
       .catch((error) => {
         if (active) setAppointmentsError(error.message || 'Appointments could not be loaded.')
@@ -279,6 +284,7 @@ function App() {
       )
       const refreshed = await apiRequest('/api/v1/appointments/mine')
       setMyAppointments(refreshed.appointments ?? [])
+      setCanCancelAppointments(Boolean(refreshed.canCancel))
     } catch (error) {
       setAppointmentActionMessage(error.message || 'The appointment could not be cancelled.')
     } finally {
@@ -540,7 +546,7 @@ function App() {
                       timeStyle: 'short',
                     }).format(new Date(appointment.scheduled_start_at))}</small>
                   </div>
-                  {['pending', 'confirmed'].includes(appointment.status) && (
+                  {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
                     <button
                       className="button button-outline"
                       type="button"
