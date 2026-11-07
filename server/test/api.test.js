@@ -436,24 +436,23 @@ test("clinic admin can list pending affiliations and review one through the trus
           assert.equal(args.p_role, "clinic_admin");
           return { data: true, error: null };
         }
+        if (name === "list_pending_doctor_affiliations") {
+          return { data: [{
+            affiliation_id: affiliationId,
+            doctor_id: "29000000-0000-4000-8000-000000000002",
+            clinic_id: "29000000-0000-4000-8000-000000000003",
+            clinic_name: "Synthetic Clinic",
+            doctor_full_name: "Synthetic Doctor",
+            professional_title: "Consultant",
+            bio: null,
+            requested_at: "2026-11-07T10:00:00.000Z",
+          }], error: null };
+        }
         if (name === "review_doctor_affiliation") {
           reviewArgs = args;
           return { data: affiliationId, error: null };
         }
         throw new Error(`Unexpected RPC: ${name}`);
-      },
-      from: (table) => {
-        assert.equal(table, "doctor_clinics");
-        const query = {
-          select() { return this; },
-          eq() { return this; },
-          order() { return this; },
-          limit() { return this; },
-          then(resolve, reject) {
-            return Promise.resolve({ data: [affiliation], error: null }).then(resolve, reject);
-          },
-        };
-        return query;
       },
     }),
   }), async (baseUrl) => {
@@ -462,7 +461,8 @@ test("clinic admin can list pending affiliations and review one through the trus
     });
     const listBody = await listResponse.json();
     assert.equal(listResponse.status, 200);
-    assert.deepEqual(listBody.data.affiliations, [affiliation]);
+    assert.equal(listBody.data.affiliations[0].doctor_full_name, "Synthetic Doctor");
+    assert.equal(listBody.data.affiliations[0].clinic_name, "Synthetic Clinic");
 
     const reviewResponse = await fetch(`${baseUrl}/api/v1/doctor-affiliations/${affiliationId}/review`, {
       method: "POST",
