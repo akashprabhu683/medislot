@@ -165,3 +165,16 @@ Before applying a migration set to any shared environment:
 Business decisions for the Week 01 core workflow are approved and reconciled in documents 11–13. The remaining blocker is technical: exact PostgreSQL types/nullability/defaults, bounds, FK actions, index definitions, idempotency retention, doctor-wide overlap enforcement, DST edge handling, RLS expressions, privileged function hardening and schedule versioning still require implementation review.
 
 Do not generate placeholder DDL or unsafe RLS policies. Once the technical design is reviewed, generate migrations in a separate explicitly authorized phase and test them against a disposable Supabase project first. No SQL is included here.
+
+
+## 10. Week 01 migration scope — authoritative refinement
+
+Document [17 — Week 01 Migration Scope, Dependency Order and Verification Plan](17-week01-migration-scope-and-order.md) now supersedes the broad illustrative file layout and workflow grouping above wherever they imply that deferred modules must be migrated for the first release.
+
+The Week 01 core set includes identity/roles/patients/doctors; clinics and clinic-scoped administrators; specialization and doctor-clinic service catalogue; clinic and doctor schedules/exceptions/unavailability; booking policy; appointments/history/cancellations; slot reservations; doctor-wide booking claims; idempotency requests; and audit logs.
+
+Organization administration and registration, separate clinic contacts/facilities, credential documents and verification-request workflow, service-specific schedule windows, notifications/delivery logs/reminders, waitlists/offers and reviews are deferred. Basic doctor approval is stored on the doctor-clinic affiliation. No deferred table should be introduced merely to satisfy an optional FK in the conceptual ERD.
+
+Follow document 17 for the dependency order, explicit core/deferred table list, negative authorization tests, concurrency tests, rollback/recovery gates and go/no-go criteria. In particular, slot_reservations and doctor_booking_claims are both retained because they represent different guarantees. The optional waitlist_offer_id relationship must not force waitlist tables into Week 01.
+
+This refinement remains documentation-only. SQL migrations have not been generated and no Supabase schema has been changed.
