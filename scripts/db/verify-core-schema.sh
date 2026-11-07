@@ -158,6 +158,11 @@ begin
     raise exception 'Appointment cancellation must be callable only by authenticated users';
   end if;
 
+  if has_function_privilege('anon', 'public.reschedule_appointment(uuid,timestamptz,text,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.reschedule_appointment(uuid,timestamptz,text,text)', 'EXECUTE') then
+    raise exception 'Appointment rescheduling must be callable only by authenticated users';
+  end if;
+
   if has_function_privilege('anon', 'public.complete_appointment(uuid)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.complete_appointment(uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public._mark_appointment_outcome(uuid,text)', 'EXECUTE')
