@@ -78,3 +78,118 @@ test("unapproved browser origins do not receive CORS permission", async () => {
     assert.equal(response.headers.get("access-control-allow-origin"), null);
   });
 });
+
+
+test("public availability endpoint calls the database RPC without a user token", async () => {
+  let captured;
+  await withServer(createApp({
+    createRpcClient: (accessToken) => {
+      captured = { accessToken };
+      return {
+        rpc: async (name, args) => ({
+          data: [{ slot_start_at: "2026-11-09T03:30:00.000Z", slot_end_at: "2026-11-09T04:00:00.000Z" }],
+          error: null,
+        }),
+      };
+    },
+  }), async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/api/v1/availability?serviceId=25000000-0000-4000-8000-000000000001&date=2026-11-09`,
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.slots.length, 1);
+    assert.equal(captured.accessToken, null);
+  });
+});
+
+test("appointment creation requires a verified token and forwards it to the scoped RPC client", async () => {
+  let captured;
+  await withServer(createApp({
+    verifyAccessToken: async (token) => ({
+      user: token === "valid-user-token" ? { id: "patient-1", email: "patient@example.test" } : null,
+      error: token === "valid-user-token" ? null : new Error("invalid"),
+    }),
+    createRpcClient: (accessToken) => {
+      captured = accessToken;
+      return {
+        rpc: async (name, args) => ({
+          data: [{
+            appointment_id: "27000000-0000-4000-8000-000000000001",
+            booking_reference: "MED-TESTREFERENCE",
+            appointment_status: "confirmed",
+          }],
+          error: null,
+        }),
+      };
+    },
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/appointments`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer valid-user-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        serviceId: "25000000-0000-4000-8000-000000000001",
+        startAt: "2026-11-09T09:00:00+05:30",
+        idempotencyKey: "client-booking-request-0001",
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.data.appointment_status, "confirmed");
+    assert.equal(captured, "valid-user-token");
+  });
+});
+
+test("appointment creation maps a database slot conflict to HTTP 409", async () => {
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async () => ({
+        data: null,
+        error: { code: "23P01", message: "requested slot is no longer available" },
+      }),
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/appointments`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer valid-user-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        serviceId: "25000000-0000-4000-8000-000000000001",
+        startAt: "2026-11-09T09:00:00+05:30",
+        idempotencyKey: "client-booking-request-0002",
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 409);
+    assert.equal(body.error.code, "SLOT_UNAVAILABLE");
+  });
+});
+
+test("appointment creation rejects timestamps without an explicit timezone offset", async () => {
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-1" }, error: null }),
+    createRpcClient: () => ({ rpc: async () => ({ data: [], error: null }) }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/appointments`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer valid-user-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        serviceId: "25000000-0000-4000-8000-000000000001",
+        startAt: "2026-11-09T09:00:00",
+        idempotencyKey: "client-booking-request-0003",
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(body.error.code, "INVALID_BODY");
+  });
+});
