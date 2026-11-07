@@ -260,3 +260,40 @@ test("completion and no-show endpoints call their dedicated authenticated databa
     ]);
   });
 });
+
+
+test("reschedule endpoint forwards the original appointment, offset-aware time and idempotency key", async () => {
+  let rpcCall;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async (name, args) => {
+        rpcCall = { name, args };
+        return {
+          data: [{ appointment_id: "28000000-0000-4000-8000-000000000001", appointment_status: "pending" }],
+          error: null,
+        };
+      },
+    }),
+  }), async (baseUrl) => {
+    const originalId = "27000000-0000-4000-8000-000000000001";
+    const response = await fetch(`${baseUrl}/api/v1/appointments/${originalId}/reschedule`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer patient-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        startAt: "2026-11-10T10:30:00+05:30",
+        idempotencyKey: "patient-reschedule-request-01",
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.data.appointment_status, "pending");
+    assert.equal(rpcCall.name, "reschedule_appointment");
+    assert.equal(rpcCall.args.p_original_appointment_id, originalId);
+    assert.equal(rpcCall.args.p_idempotency_key, "patient-reschedule-request-01");
+    assert.equal(rpcCall.args.p_requested_start_at, "2026-11-10T05:00:00.000Z");
+  });
+});
