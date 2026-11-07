@@ -12,6 +12,11 @@ const rejectSchema = z.object({
   reason: z.string().max(1000).optional(),
 });
 
+const cancelSchema = z.object({
+  idempotencyKey: z.string().min(16).max(128).regex(/^\S+$/),
+  reason: z.string().max(1000).optional(),
+});
+
 function sendRpcError(error, res, next) {
   const code = error?.code;
   if (code === "23505" && String(error.message).includes("IDEMPOTENCY_KEY_REUSED")) {
@@ -51,9 +56,13 @@ function sendRpcError(error, res, next) {
     });
   }
   if (code === "55000") {
+    const cutoffPassed = String(error.message).includes("CANCELLATION_CUTOFF_PASSED");
     return res.status(409).json({
       success: false,
-      error: { code: "INVALID_APPOINTMENT_STATE", message: "The appointment is not in a state that permits this action." },
+      error: {
+        code: cutoffPassed ? "CANCELLATION_CUTOFF_PASSED" : "INVALID_APPOINTMENT_STATE",
+        message: cutoffPassed ? "The patient cancellation cutoff has passed." : "The appointment is not in a state that permits this action.",
+      },
     });
   }
   return next(error);
@@ -113,6 +122,37 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
     try {
       const { data, error } = await client.rpc("approve_appointment", {
         p_appointment_id: id.data,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/:appointmentId/cancel", authenticate, async (req, res, next) => {
+    const id = z.string().uuid().safeParse(req.params.appointmentId);
+    const parsed = cancelSchema.safeParse(req.body ?? {});
+    if (!id.success || !parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_REQUEST", message: "A valid appointment ID, idempotency key, and optional reason are required." },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("cancel_appointment", {
+        p_appointment_id: id.data,
+        p_idempotency_key: parsed.data.idempotencyKey,
+        p_reason: parsed.data.reason ?? null,
       });
       if (error) return sendRpcError(error, res, next);
       return res.status(200).json({ success: true, data: data?.[0] ?? null });
