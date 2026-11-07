@@ -7,6 +7,7 @@ import { createHealthRouter } from "./routes/health.js";
 import { createAvailabilityRouter } from "./routes/availability.js";
 import { createDiscoveryRouter } from "./routes/discovery.js";
 import { createAppointmentsRouter } from "./routes/appointments.js";
+import { createDoctorAffiliationsRouter } from "./routes/doctorAffiliations.js";
 import { createSupabaseRpcClient } from "./lib/supabase.js";
 import { errorHandler, notFoundHandler } from "./middleware/errors.js";
 
@@ -54,7 +55,7 @@ export function createApp({
   app.use("/api/v1/auth", createAuthRouter({ verifyAccessToken }));
   app.use("/api/v1/availability", createAvailabilityRouter({ createRpcClient: rpcClientFactory }));
   app.use("/api/v1/discovery", createDiscoveryRouter({ createRpcClient: rpcClientFactory }));
-  app.use("/api/v1/appointments", createAppointmentsRouter({
+  app.use("/api/v1/doctor-affiliations", createDoctorAffiliationsRouter({\n    verifyAccessToken,\n    createRpcClient: rpcClientFactory,\n  }));\n  app.use("/api/v1/appointments", createAppointmentsRouter({
     verifyAccessToken,
     createRpcClient: rpcClientFactory,
   }));
