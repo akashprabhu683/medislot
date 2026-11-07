@@ -53,7 +53,7 @@ Copy `client/.env.example` to `client/.env` when configuring browser-side Supaba
 ## Implemented API foundation
 
 - `GET /api/v1/health` — API status and non-secret configuration status.
-- `GET /api/v1/auth/me` — verifies a Supabase bearer token and returns the authenticated Auth user ID and email.
+- `GET /api/v1/auth/me` — verifies a Supabase bearer token and returns the authenticated Auth user ID and email.\n- `GET /api/v1/discovery` and `GET /api/v1/availability` — public clinic/doctor/service search and real schedule-based slot lookup.\n- `POST /api/v1/appointments/*` — authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show commands.
 - Zod environment validation, Helmet, explicit CORS allowlist, JSON body limit, rate limiting and consistent errors.
 - Node built-in HTTP tests for the API foundation.
 - GitHub Actions checks for server tests and client production build.
@@ -82,16 +82,16 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Assigned-doctor/clinic-admin approval and rejection commands; synthetic behavior tests passed.
 - [x] Express API routes for public availability, authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show.
 - [ ] Full authorization-negative and concurrency stress tests.
-- [ ] Clinic/doctor discovery backed by real database records.
+- [x] Live clinic/doctor/service discovery backed by safe Supabase views.\n- [x] Patient-facing search, availability lookup and booking UI connected to the API.
 - [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.
 - [x] Patient cancellation with clinic cutoff/admin override and idempotency.
 - [x] Assigned-doctor completion and doctor/clinic-admin no-show workflows.
 - [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.
-- [ ] Scheduled expiry worker and concurrency stress tests.
+- [x] Service-role-only pending expiry worker and server cron command.\n- [ ] Full concurrency stress tests.
 - [ ] Patient and clinic dashboards.
 - [ ] Storage, verification, notification, review and audit workflows.
 
-The current landing-page search is a UI prototype. It does not create bookings or display fabricated clinic results.
+The landing-page search now queries live Supabase discovery views, displays only approved doctor services, retrieves real availability, and submits bookings through the trusted API. It shows an empty state when no clinic records are configured; it does not fabricate clinics or doctors.
 
 
 ## Local database development
@@ -103,6 +103,6 @@ supabase start
 supabase db reset
 ```
 
-The core schema migration starts fail-closed; the next migration adds scoped reads and safe public discovery views while keeping direct lifecycle writes denied. Patient and doctor bootstrap functions are available to authenticated users; doctor clinic affiliation remains pending until clinic approval. Clinic-admin provisioning is service_role-only. The availability RPC applies approved schedule precedence and claim checks. Atomic patient booking, doctor/admin approval/rejection, patient/admin cancellation, doctor completion and scoped no-show use trusted database RPCs through Express. Rescheduling is implemented for the same service/doctor. A trusted expiry runner is available as `npm run expire:pending` and should be scheduled every minute with a server-only service-role secret. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
+The core schema migration starts fail-closed; scoped reads and safe public discovery views keep direct lifecycle writes denied. Patient and doctor bootstrap functions are available to authenticated users; doctor clinic affiliation remains pending until clinic approval. Clinic-admin provisioning is service_role-only. The availability RPC applies approved schedule precedence and claim checks. Atomic patient booking, doctor/admin approval/rejection, patient/admin cancellation, doctor completion and scoped no-show use trusted database RPCs through Express. Rescheduling is implemented for the same service/doctor. A trusted expiry runner is available as `npm run expire:pending` and should be scheduled every minute with `SUPABASE_SERVICE_ROLE_KEY` configured only in the server/cron environment. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
 
 GitHub Actions also runs a PostgreSQL 17 schema verification job against a disposable CI database.
