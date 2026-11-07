@@ -33,14 +33,7 @@ export function createDoctorAffiliationsRouter({ verifyAccessToken, createRpcCli
         });
       }
 
-      const { data, error } = await client
-        .from("doctor_clinics")
-        .select("id,clinic_id,created_at,doctor:doctors(id,professional_title,bio,profile:profiles(full_name,email)),clinic:clinics(name)")
-        .eq("verification_status", "pending")
-        .eq("is_active", false)
-        .order("created_at", { ascending: true })
-        .limit(100);
-
+      const { data, error } = await client.rpc("list_pending_doctor_affiliations");
       if (error) return next(error);
       return res.status(200).json({ success: true, data: { affiliations: data ?? [] } });
     } catch (error) {
