@@ -42,6 +42,17 @@ erDiagram
     uuid doctor_clinic_service_id FK
     uuid waitlist_offer_id FK
   }
+  DOCTOR_BOOKING_CLAIMS {
+    uuid id PK
+    uuid doctor_id FK
+    uuid clinic_id FK
+    uuid appointment_id FK
+    uuid slot_reservation_id FK
+  }
+  IDEMPOTENCY_REQUESTS {
+    uuid id PK
+    uuid patient_id FK
+  }
   CLINIC_BOOKING_POLICIES {
     uuid id PK
     uuid clinic_id FK
@@ -99,6 +110,11 @@ erDiagram
   PATIENTS ||--o{ SLOT_RESERVATIONS : owns
   DOCTOR_CLINIC_SERVICES ||--o{ SLOT_RESERVATIONS : reserves
   WAITLIST_OFFERS o|--o| SLOT_RESERVATIONS : protects
+  DOCTORS ||--o{ DOCTOR_BOOKING_CLAIMS : protected_by
+  CLINICS ||--o{ DOCTOR_BOOKING_CLAIMS : scopes
+  APPOINTMENTS o|--o| DOCTOR_BOOKING_CLAIMS : claims
+  SLOT_RESERVATIONS o|--o| DOCTOR_BOOKING_CLAIMS : holds
+  PATIENTS ||--o{ IDEMPOTENCY_REQUESTS : owns
   CLINICS ||--o| CLINIC_BOOKING_POLICIES : configures
   PROFILES ||--o{ NOTIFICATIONS : receives
   APPOINTMENTS o|--o{ NOTIFICATIONS : triggers
