@@ -456,7 +456,13 @@ begin
     raise exception 'Approval-mode reschedule must preserve the original until replacement approval';
   end if;
 
-  -- Rejection releases only the replacement; the original remains confirmed.
+  -- The assigned doctor may reject the replacement; the original remains confirmed.
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000001',
+    true
+  );
+
   select a.appointment_status into v_review_status
   from public.reject_appointment(v_reject_id, 'CI replacement rejected') a;
 
@@ -471,6 +477,12 @@ begin
      ) then
     raise exception 'Rejecting a replacement must preserve the original appointment and claim';
   end if;
+
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000002',
+    true
+  );
 
   select r.appointment_id into v_cancel_id
   from public.reschedule_appointment(
