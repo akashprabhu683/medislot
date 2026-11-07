@@ -27,6 +27,10 @@ Public directory backed by the safe discovery views. Returns active clinics, app
 
 Public database-backed availability. The date is interpreted in the selected clinic's IANA timezone. The RPC applies clinic/doctor schedules, exceptions, breaks, unavailability, service duration/interval/buffers and cross-clinic doctor claims.
 
+### `POST /api/v1/doctors/onboard`
+
+Authenticated doctor onboarding. Requires full name, E.164 phone, clinic, specialization and service name. Creates a doctor profile and a pending clinic affiliation; it never makes the doctor discoverable or bookable by itself.
+
 ### Doctor affiliation review
 
 - `GET /api/v1/doctor-affiliations/pending` — clinic-admin-only list of pending doctor affiliations for clinics administered by the caller. Uses a privileged, clinic-scoped RPC so doctor profile details do not need broader profile-table read access.
@@ -97,4 +101,4 @@ The database command layer now implements authenticated patient booking, idempot
 
 The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
 
-The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
+The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
