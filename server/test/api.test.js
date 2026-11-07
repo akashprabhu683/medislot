@@ -361,3 +361,36 @@ test("public discovery returns only clinics with approved doctor services", asyn
     assert.equal(body.data.clinics[0].doctors[0].services[0].display_name, "Cardiology Consultation");
   });
 });
+
+
+test("appointment list uses the verified user token and RLS-scoped database query", async () => {
+  const appointment = {
+    id: "27000000-0000-4000-8000-000000000001",
+    booking_reference: "MED-TESTREFERENCE",
+    status: "confirmed",
+  };
+  let receivedToken;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-1" }, error: null }),
+    createRpcClient: (accessToken) => {
+      receivedToken = accessToken;
+      const query = {
+        select() { return this; },
+        order() { return this; },
+        limit() { return Promise.resolve({ data: [appointment], error: null }); },
+      };
+      return { from: (table) => {
+        assert.equal(table, "appointments");
+        return query;
+      } };
+    },
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: { Authorization: "Bearer verified-token" },
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(receivedToken, "verified-token");
+    assert.deepEqual(body.data.appointments, [appointment]);
+  });
+});
