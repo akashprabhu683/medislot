@@ -1,15 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
 
+const authOptions = {
+  auth: {
+    autoRefreshToken: false,
+    persistSession: false,
+    detectSessionInUrl: false,
+  },
+};
+
 export function createSupabaseAuthVerifier({ url, publishableKey }) {
   if (!url || !publishableKey) return null;
 
-  const supabase = createClient(url, publishableKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-      detectSessionInUrl: false,
-    },
-  });
+  const supabase = createClient(url, publishableKey, authOptions);
 
   return async function verifyAccessToken(accessToken) {
     const { data, error } = await supabase.auth.getUser(accessToken);
@@ -18,4 +20,17 @@ export function createSupabaseAuthVerifier({ url, publishableKey }) {
     }
     return { user: data.user, error: null };
   };
+}
+
+export function createSupabaseRpcClient({ url, publishableKey, accessToken = null }) {
+  if (!url || !publishableKey) return null;
+
+  return createClient(url, publishableKey, {
+    ...authOptions,
+    global: {
+      headers: accessToken
+        ? { Authorization: `Bearer ${accessToken}` }
+        : {},
+    },
+  });
 }
