@@ -64,7 +64,7 @@ See [backend documentation](docs/backend/README.md) and the [Supabase authentica
 
 Start with [the database documentation index](docs/database/README.md). The approved ERDs are in `docs/erd/`.
 
-The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, and service-role-only clinic-admin provisioning. Booking lifecycle commands and full tenant/concurrency tests are still in progress.
+The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, service-role-only clinic-admin provisioning, and a schedule-aware availability RPC. Booking lifecycle commands and full tenant/concurrency tests are still in progress.
 
 ## Implementation status
 
@@ -76,10 +76,11 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Multi-clinic database relationship design and review documentation.
 - [x] Week 01 core schema migration checked by PostgreSQL 17 CI.
 - [x] Least-privilege RLS baseline and public discovery views checked by CI.
-- [x] Authenticated patient bootstrap function checked with a synthetic Auth identity.\n- [x] Trusted doctor onboarding and service-role-only clinic-admin provisioning functions authored; CI verification pending.
+- [x] Authenticated patient bootstrap function checked with a synthetic Auth identity.
+- [x] Trusted doctor onboarding and service-role-only clinic-admin provisioning functions migration/permission checks passed.
 - [ ] Booking lifecycle commands, full authorization/concurrency tests.
 - [ ] Clinic/doctor discovery backed by real database records.
-- [ ] Availability calculation and transactional appointment booking.
+- [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.\n- [ ] Transactional appointment booking and lifecycle commands.
 - [ ] Patient and clinic dashboards.
 - [ ] Storage, verification, notification, review and audit workflows.
 
@@ -95,6 +96,6 @@ supabase start
 supabase db reset
 ```
 
-The core schema migration starts fail-closed; the next migration adds scoped reads and safe public discovery views while keeping direct lifecycle writes denied. Patient and doctor bootstrap functions are available to authenticated users; doctor clinic affiliation remains pending until clinic approval. Clinic-admin provisioning is service_role-only. Booking/approval/reschedule/cancellation commands are not yet implemented. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
+The core schema migration starts fail-closed; the next migration adds scoped reads and safe public discovery views while keeping direct lifecycle writes denied. Patient and doctor bootstrap functions are available to authenticated users; doctor clinic affiliation remains pending until clinic approval. Clinic-admin provisioning is service_role-only. The availability RPC applies the approved schedule precedence and claim checks. Booking/approval/reschedule/cancellation commands are not yet implemented. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
 
 GitHub Actions also runs a PostgreSQL 17 schema verification job against a disposable CI database.
