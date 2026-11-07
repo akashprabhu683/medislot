@@ -419,6 +419,87 @@ begin
     raise exception 'Assigned doctor approval must confirm the appointment and consume its hold';
   end if;
 
+  -- Patient requests a replacement in doctor-approval mode. The original
+  -- remains confirmed and keeps its claim until the replacement is approved.
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000002',
+    true
+  );
+
+  select r.appointment_id into v_reject_id
+  from public.reschedule_appointment(
+    v_rebook_id,
+    (v_date + time '10:30') at time zone 'Asia/Kolkata',
+    'ci-reschedule-request-0001',
+    null
+  ) r;
+
+  if not exists (
+       select 1 from public.appointments
+       where id = v_rebook_id and status = 'confirmed'
+     )
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = v_rebook_id and claim_status = 'active'
+     )
+     or not exists (
+       select 1 from public.appointments
+       where id = v_reject_id and status = 'pending'
+         and rescheduled_from_appointment_id = v_rebook_id
+     ) then
+    raise exception 'Approval-mode reschedule must preserve the original until replacement approval';
+  end if;
+
+  -- Rejection releases only the replacement; the original remains confirmed.
+  select a.appointment_status into v_review_status
+  from public.reject_appointment(v_reject_id, 'CI replacement rejected') a;
+
+  if v_review_status <> 'rejected'
+     or not exists (
+       select 1 from public.appointments
+       where id = v_rebook_id and status = 'confirmed'
+     )
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = v_rebook_id and claim_status = 'active'
+     ) then
+    raise exception 'Rejecting a replacement must preserve the original appointment and claim';
+  end if;
+
+  select r.appointment_id into v_cancel_id
+  from public.reschedule_appointment(
+    v_rebook_id,
+    (v_date + time '10:30') at time zone 'Asia/Kolkata',
+    'ci-reschedule-request-0002',
+    null
+  ) r;
+
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000001',
+    true
+  );
+
+  select a.appointment_status into v_review_status
+  from public.approve_appointment(v_cancel_id) a;
+
+  if v_review_status <> 'confirmed'
+     or not exists (
+       select 1 from public.appointments
+       where id = v_rebook_id and status = 'rescheduled'
+     )
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = v_rebook_id and claim_status = 'released'
+     )
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = v_cancel_id and claim_status = 'active'
+     ) then
+    raise exception 'Approving a replacement must atomically switch the original and replacement claims';
+  end if;
+
   -- Clinic administrator rejects a different pending booking with a reason.
   insert into public.user_roles (profile_id, role_id)
   select '20000000-0000-4000-8000-000000000002', r.id
