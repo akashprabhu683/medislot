@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { isSupabaseConfigured, supabase } from './lib/supabase.js'
+import { apiRequest, publicApiRequest } from './lib/api.js'
 import {
   ArrowRight,
   CalendarCheck,
@@ -23,7 +24,7 @@ const specialties = [
   { name: 'Orthopaedics', detail: 'Bones, joints and mobility', icon: Stethoscope },
 ]
 
-const benefits = [
+function getLocalDateValue() {\n  const now = new Date()\n  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)\n}\n\nconst benefits = [
   { icon: ShieldCheck, title: 'Verified care providers', description: 'Clinic and doctor information designed to be clear and trustworthy.' },
   { icon: CalendarCheck, title: 'Convenient appointments', description: 'Find a suitable clinic and choose an appointment time that works.' },
   { icon: Clock, title: 'Less waiting, more clarity', description: 'Keep appointment details and updates together in one place.' },
@@ -33,6 +34,13 @@ function App() {
   const [specialty, setSpecialty] = useState('')
   const [location, setLocation] = useState('')
   const [searchMessage, setSearchMessage] = useState('')
+  const [searchDate, setSearchDate] = useState(getLocalDateValue)
+  const [searchResults, setSearchResults] = useState([])
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [availabilityByService, setAvailabilityByService] = useState({})
+  const [availabilityLoading, setAvailabilityLoading] = useState('')
+  const [bookingLoading, setBookingLoading] = useState('')
+  const [bookingMessage, setBookingMessage] = useState('')
   const [authMode, setAuthMode] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authFullName, setAuthFullName] = useState('')
@@ -178,14 +186,78 @@ function App() {
     else setAuthMessage('You have been signed out.')
   }
 
-  function handleSearch(event) {
+  async function handleSearch(event) {
     event.preventDefault()
-    const selected = [specialty, location].filter(Boolean).join(' near ')
-    setSearchMessage(
-      selected
-        ? `Search criteria saved: ${selected}. Live clinic search will be available when the booking API is connected.`
-        : 'Choose a speciality or enter a location to narrow your clinic search.',
-    )
+    if (searchLoading) return
+    setSearchLoading(true)
+    setSearchMessage('')
+    setBookingMessage('')
+    setAvailabilityByService({})
+    try {
+      const params = new URLSearchParams()
+      if (specialty.trim()) params.set('specialty', specialty.trim())
+      if (location.trim()) params.set('city', location.trim())
+      const query = params.toString()
+      const result = await publicApiRequest(`/api/v1/discovery${query ? `?${query}` : ''}`)
+      const clinics = result.clinics ?? []
+      setSearchResults(clinics)
+      const doctorCount = clinics.reduce((total, clinic) => total + (clinic.doctors?.length ?? 0), 0)
+      setSearchMessage(
+        clinics.length
+          ? `Found ${clinics.length} clinic(s) and ${doctorCount} approved doctor affiliation(s).`
+          : 'No approved clinics or doctors match those filters yet.',
+      )
+    } catch (error) {
+      setSearchResults([])
+      setSearchMessage(error.message || 'Clinic search is temporarily unavailable.')
+    } finally {
+      setSearchLoading(false)
+    }
+  }
+
+  async function handleCheckSlots(serviceId) {
+    setAvailabilityLoading(serviceId)
+    setBookingMessage('')
+    try {
+      const params = new URLSearchParams({ serviceId, date: searchDate })
+      const result = await publicApiRequest(`/api/v1/availability?${params.toString()}`)
+      setAvailabilityByService((current) => ({ ...current, [serviceId]: result.slots ?? [] }))
+    } catch (error) {
+      setBookingMessage(error.message || 'Availability could not be loaded.')
+    } finally {
+      setAvailabilityLoading('')
+    }
+  }
+
+  async function handleBookSlot(serviceId, slot) {
+    if (!user) {
+      setAuthMessage('')
+      openAuth('login')
+      setBookingMessage('Sign in with your patient account to book this slot.')
+      return
+    }
+    if (bookingLoading) return
+    const requestId = `${serviceId}:${slot.slot_start_at}`
+    setBookingLoading(requestId)
+    setBookingMessage('')
+    try {
+      const result = await apiRequest('/api/v1/appointments', {
+        method: 'POST',
+        body: JSON.stringify({
+          serviceId,
+          startAt: slot.slot_start_at,
+          idempotencyKey: globalThis.crypto.randomUUID(),
+        }),
+      })
+      setBookingMessage(
+        `Booking ${result.booking_reference}: ${result.appointment_status === 'pending' ? 'awaiting clinic/doctor approval' : 'confirmed'}.`,
+      )
+      await handleCheckSlots(serviceId)
+    } catch (error) {
+      setBookingMessage(error.message || 'The appointment could not be booked.')
+    } finally {
+      setBookingLoading('')
+    }
   }
 
   return (
@@ -302,7 +374,14 @@ function App() {
                 <MapPin size={19} />
                 <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Enter a city or neighbourhood" />
               </div>
-              <button className="button button-primary search-button" type="submit">Find appointments <ArrowRight size={18} /></button>
+              <label htmlFor="appointment-date">Appointment date</label>
+              <div className="field-wrap date-field-wrap">
+                <CalendarCheck size={19} />
+                <input id="appointment-date" type="date" min={getLocalDateValue()} value={searchDate} onChange={(event) => { setSearchDate(event.target.value); setAvailabilityByService({}); }} />
+              </div>
+              <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
+                {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
+              </button>
               {searchMessage && <p className="search-feedback" role="status">{searchMessage}</p>}
             </form>
             <div className="search-panel-foot"><ShieldCheck size={16} /> Your healthcare journey, organised in one place.</div>
@@ -310,6 +389,75 @@ function App() {
           <div className="hero-decoration decoration-one" />
           <div className="hero-decoration decoration-two" />
         </section>
+
+        {searchResults.length > 0 && (
+          <section className="content-section live-results-section" aria-labelledby="live-results-title">
+            <div className="section-heading">
+              <div><span className="section-kicker">LIVE CLINIC DIRECTORY</span><h2 id="live-results-title">Available care options</h2></div>
+              <p>Only active clinics and approved doctor affiliations are shown.</p>
+            </div>
+            {bookingMessage && <p className="booking-feedback" role="status">{bookingMessage}</p>}
+            <div className="live-clinic-list">
+              {searchResults.map((clinic) => (
+                <article className="live-clinic-card" key={clinic.id}>
+                  <div className="live-clinic-heading">
+                    <div>
+                      <h3>{clinic.name}</h3>
+                      <p>{[clinic.address_line1, clinic.locality, clinic.city, clinic.state].filter(Boolean).join(', ')}</p>
+                    </div>
+                    <span className="clinic-timezone">{clinic.timezone}</span>
+                  </div>
+                  {clinic.doctors.length === 0 ? (
+                    <p className="empty-clinic-note">No approved doctors are currently listed for this clinic.</p>
+                  ) : (
+                    <div className="live-doctor-list">
+                      {clinic.doctors.map((doctor) => (
+                        <div className="live-doctor-card" key={doctor.doctor_clinic_id}>
+                          <div className="live-doctor-heading">
+                            <strong>{doctor.full_name}</strong>
+                            {doctor.professional_title && <span>{doctor.professional_title}</span>}
+                          </div>
+                          {doctor.bio && <p>{doctor.bio}</p>}
+                          <div className="live-service-list">
+                            {doctor.services.map((service) => (
+                              <div className="live-service" key={service.id}>
+                                <div>
+                                  <strong>{service.display_name}</strong>
+                                  <small>{service.duration_minutes} minutes{service.consultation_fee != null ? ` · ₹${service.consultation_fee}` : ''}</small>
+                                </div>
+                                <button className="button button-outline" type="button" onClick={() => handleCheckSlots(service.id)} disabled={availabilityLoading === service.id}>
+                                  {availabilityLoading === service.id ? 'Checking…' : 'View slots'}
+                                </button>
+                                {availabilityByService[service.id] && (
+                                  <div className="slot-list">
+                                    {availabilityByService[service.id].length === 0 ? (
+                                      <span className="empty-slots">No available slots on this date.</span>
+                                    ) : availabilityByService[service.id].map((slot) => (
+                                      <button
+                                        className="slot-button"
+                                        type="button"
+                                        key={slot.slot_start_at}
+                                        onClick={() => handleBookSlot(service.id, slot)}
+                                        disabled={bookingLoading === `${service.id}:${slot.slot_start_at}`}
+                                      >
+                                        {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(slot.slot_start_at))}
+                                        {bookingLoading === `${service.id}:${slot.slot_start_at}` ? ' · Booking…' : ' · Book'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="trust-strip" aria-label="MEDISLOT features">
           <div><span className="trust-icon"><MapPin size={19} /></span><span><strong>Multiple clinics</strong><small>Explore care options</small></span></div>
