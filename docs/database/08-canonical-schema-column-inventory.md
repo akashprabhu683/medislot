@@ -138,6 +138,19 @@ The approved ERDs do not define the business columns required to run the applica
 - Keep history and audit records append-oriented.
 - Never expose Supabase service-role credentials to the browser.
 
-## 8. Completion status
+## 8. Approved business attributes and workflow reconciliation
 
-This file consolidates every key/FK column visible in the three ERDs into one canonical inventory for the 44-table model. It is complete **at the ERD-confirmed column level**, not at the full physical-column level. The missing attributes listed above are genuine specification gaps and must be resolved from the authoritative source requirements before safe executable DDL can be generated.
+The ERD-confirmed PK/FK inventory above remains unchanged except for the approved appointment self-reference shown in the updated appointment ERD. The assignment-critical non-key attributes and business semantics are specified in [12 — Approved Business Schema and Workflow Specification](12-approved-business-schema-and-workflow-specification.md). This includes:
+
+- Clinic booking policy: confirmation mode, 120-minute default patient cancellation cutoff, 30-minute pending hold, policy version and update audit metadata.
+- Appointments: unique booking reference, start/end instants, clinic timezone snapshot, constrained lifecycle status, confirmation-mode/policy snapshot, pending expiry, linked reschedule reference and lifecycle timestamps.
+- Appointment history/cancellations: transition, actor, reason, source and timestamp metadata; append-only and transactionally consistent.
+- Slot reservations: exact slot range, expiry, state, patient-scoped idempotency and atomic linkage to booking operations.
+- Scheduling: clinic IANA timezone, weekly recurrence, effective dates, exception precedence, duration/interval/buffer and service-specific narrowing semantics.
+- Doctor profiles: basic clinic-admin verification only for Week 01; credential-document workflows deferred.
+
+These are approved business requirements and proposed physical attributes, not ERD-confirmed facts. Exact PostgreSQL types, nullability, defaults and constraints remain technical design work. Do not silently treat this specification as executable DDL.
+
+## 9. Completion status
+
+This file consolidates every key/FK column visible in the three ERDs into one canonical inventory for the 44-table model. It is complete **at the ERD-confirmed column level**, not a full physical DDL specification. Business decisions are now approved and reconciled in document 12; exact types, nullability, constraints, indexes, FK actions, RLS and function implementation still require engineering review before executable DDL.
