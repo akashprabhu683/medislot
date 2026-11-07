@@ -416,3 +416,85 @@ test("appointment list uses the verified user token and RLS-scoped database quer
     });
   });
 });
+
+
+test("clinic admin can list pending affiliations and review one through the trusted RPC", async () => {
+  const affiliationId = "29000000-0000-4000-8000-000000000001";
+  let reviewArgs;
+  const affiliation = {
+    id: affiliationId,
+    verification_status: "pending",
+    doctor: { professional_title: "Consultant", profile: { full_name: "Synthetic Doctor" } },
+    clinic: { name: "Synthetic Clinic" },
+  };
+
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "clinic-admin-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async (name, args) => {
+        if (name === "current_user_has_role") {
+          assert.equal(args.p_role, "clinic_admin");
+          return { data: true, error: null };
+        }
+        if (name === "review_doctor_affiliation") {
+          reviewArgs = args;
+          return { data: affiliationId, error: null };
+        }
+        throw new Error(`Unexpected RPC: ${name}`);
+      },
+      from: (table) => {
+        assert.equal(table, "doctor_clinics");
+        const query = {
+          select() { return this; },
+          eq() { return this; },
+          order() { return this; },
+          limit() { return this; },
+          then(resolve, reject) {
+            return Promise.resolve({ data: [affiliation], error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    }),
+  }), async (baseUrl) => {
+    const listResponse = await fetch(`${baseUrl}/api/v1/doctor-affiliations/pending`, {
+      headers: { Authorization: "Bearer clinic-admin-token" },
+    });
+    const listBody = await listResponse.json();
+    assert.equal(listResponse.status, 200);
+    assert.deepEqual(listBody.data.affiliations, [affiliation]);
+
+    const reviewResponse = await fetch(`${baseUrl}/api/v1/doctor-affiliations/${affiliationId}/review`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer clinic-admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ decision: "approved", reason: "Credentials checked in clinic" }),
+    });
+    const reviewBody = await reviewResponse.json();
+    assert.equal(reviewResponse.status, 200);
+    assert.equal(reviewBody.data.decision, "approved");
+    assert.deepEqual(reviewArgs, {
+      p_doctor_clinic_id: affiliationId,
+      p_decision: "approved",
+      p_reason: "Credentials checked in clinic",
+    });
+  });
+});
+
+test("non-admin users cannot list pending doctor affiliations", async () => {
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async () => ({ data: false, error: null }),
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/doctor-affiliations/pending`, {
+      headers: { Authorization: "Bearer patient-token" },
+    });
+    const body = await response.json();
+    assert.equal(response.status, 403);
+    assert.equal(body.error.code, "CLINIC_ADMIN_REQUIRED");
+  });
+});
