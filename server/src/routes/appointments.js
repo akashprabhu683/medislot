@@ -97,13 +97,25 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
     }
 
     try {
-      const { data, error } = await client
+      const { data: patientId, error: patientError } = await client.rpc("current_patient_id");
+      if (patientError) return next(patientError);
+
+      let query = client
         .from("appointments")
         .select("id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id")
         .order("scheduled_start_at", { ascending: false })
         .limit(100);
+
+      // Patients see only their own appointments; doctor/admin views are
+      // further restricted by the appointments RLS policy.
+      if (patientId) query = query.eq("patient_id", patientId);
+
+      const { data, error } = await query;
       if (error) return next(error);
-      return res.status(200).json({ success: true, data: { appointments: data ?? [] } });
+      return res.status(200).json({
+        success: true,
+        data: { appointments: data ?? [], canCancel: Boolean(patientId) },
+      });
     } catch (error) {
       return next(error);
     }
