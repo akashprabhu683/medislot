@@ -196,7 +196,7 @@ This decision is recorded as Decision 16 in document 11 and reflected in documen
 
 ## 11. Explicit non-actions
 
-- No SQL migration files currently exist in the repository under supabase/migrations/; no disposable PostgreSQL migration tests have been run.
+- One initial core-schema migration exists under supabase/migrations/; it has not been executed or validated. No disposable PostgreSQL migration tests have been run.
 - No connected/live Supabase database, policies, functions, storage, data or project settings have been changed.
 - No live credentials or patient data have been accessed.
 - No CI Auth schema fixture or database migration test has been verified in the repository.
