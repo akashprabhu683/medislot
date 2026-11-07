@@ -1,0 +1,3 @@
+-- MEDISLOT synthetic demo seed data is intentionally not included yet.
+-- Clinic/doctor/admin fixtures will be added only with the trusted provisioning
+-- and RLS test migrations. Never add real patient or medical data here.
