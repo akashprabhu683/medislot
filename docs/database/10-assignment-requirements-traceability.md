@@ -30,7 +30,7 @@ The assignment does not specify a platform-wide super-administrator or organizat
 
 | Requirement | Assignment evidence | Existing design area | Status / implementation note |
 |---|---|---|---|
-| Secure registration, login, logout and password reset | Module 1 | profiles, roles, user_roles; Supabase Auth | Auth UI and token verification implemented; profile bootstrap and authorization remain outstanding |
+| Secure registration, login, logout and password reset | Module 1 | profiles, roles, user_roles; Supabase Auth | Auth UI and token verification implemented; trusted patient profile bootstrap and authorization remain outstanding. Week 01 bookings require authenticated patients only. |
 | Role-based protected access | Modules 1 and 6 | roles, user_roles, tenant assignments, RLS | Role catalogue and server/database enforcement must be finalized |
 | Clinic and doctor discovery | Patient role; Module 2 | clinics, doctors, specializations, affiliations, services | Required; must use persisted records, not fabricated results |
 | Doctor profile and consultation fee | Module 2 | doctors, doctor_specializations, doctor_clinic_services | Required attributes and ownership rules need final column specification |
