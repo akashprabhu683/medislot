@@ -157,6 +157,15 @@ begin
     pg_catalog.hashtext(v_doctor_id::text)
   );
 
+  if not exists (
+    select 1 from public.patients p
+    join public.profiles pr on pr.id = p.profile_id
+    where p.id = v_patient_id and p.profile_id = v_profile_id
+      and p.is_active and pr.is_active
+  ) then
+    raise exception 'Patient account is no longer active' using errcode = '42501';
+  end if;
+
   -- Expire stale pending holds for this doctor before testing availability.
   select coalesce(pg_catalog.array_agg(a.id), array[]::uuid[])
     into v_expired_ids
@@ -183,6 +192,24 @@ begin
        set status = 'expired'
      where r.appointment_id = any(v_expired_ids)
        and r.status = 'active';
+
+    insert into public.appointment_history (
+      appointment_id, actor_profile_id, actor_role, event_type,
+      from_status, to_status, reason
+    )
+    select a.id, v_profile_id, 'patient', 'approval_expired',
+           'pending', 'expired', 'Approval hold elapsed'
+    from public.appointments a where a.id = any(v_expired_ids);
+
+    insert into public.audit_logs (
+      actor_profile_id, clinic_id, action, entity_type, entity_id, outcome, reason
+    )
+    select v_profile_id, dc.clinic_id, 'appointment.expired',
+           'appointment', a.id, 'success', 'Approval hold elapsed'
+    from public.appointments a
+    join public.doctor_clinic_services s on s.id = a.doctor_clinic_service_id
+    join public.doctor_clinics dc on dc.id = s.doctor_clinic_id
+    where a.id = any(v_expired_ids);
   end if;
 
   select
