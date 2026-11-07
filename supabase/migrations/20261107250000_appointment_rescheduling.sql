@@ -324,6 +324,24 @@ begin
     update public.slot_reservations r
        set status = 'expired'
      where r.appointment_id = any(v_expired_ids) and r.status = 'active';
+
+    insert into public.appointment_history (
+      appointment_id, actor_profile_id, actor_role, event_type,
+      from_status, to_status, reason
+    )
+    select a.id, v_actor_profile_id, v_actor_role, 'approval_expired',
+           'pending', 'expired', 'Approval hold elapsed'
+    from public.appointments a where a.id = any(v_expired_ids);
+
+    insert into public.audit_logs (
+      actor_profile_id, clinic_id, action, entity_type, entity_id, outcome, reason
+    )
+    select v_actor_profile_id, dc.clinic_id, 'appointment.expired',
+           'appointment', a.id, 'success', 'Approval hold elapsed'
+    from public.appointments a
+    join public.doctor_clinic_services s on s.id = a.doctor_clinic_service_id
+    join public.doctor_clinics dc on dc.id = s.doctor_clinic_id
+    where a.id = any(v_expired_ids);
   end if;
 
   select av.slot_start_at, av.slot_end_at
