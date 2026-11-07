@@ -18,7 +18,8 @@ export function createAuthenticate({ verifyAccessToken }) {
     }
 
     try {
-      const result = await verifyAccessToken(match[1]);
+      const accessToken = match[1];
+      const result = await verifyAccessToken(accessToken);
       if (result.error || !result.user) {
         return res.status(401).json({
           success: false,
@@ -30,6 +31,7 @@ export function createAuthenticate({ verifyAccessToken }) {
         userId: result.user.id,
         email: result.user.email ?? null,
         user: result.user,
+        accessToken,
       });
       return next();
     } catch {
