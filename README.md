@@ -84,7 +84,9 @@ The canonical database inventory and implementation baseline are documented in d
 - [ ] Booking lifecycle commands, full authorization/concurrency tests.
 - [ ] Clinic/doctor discovery backed by real database records.
 - [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.
-- [x] Patient cancellation with clinic cutoff/admin override and idempotency.\n- [x] Assigned-doctor completion and doctor/clinic-admin no-show workflows.\n- [ ] Rescheduling, scheduled expiry worker, and concurrency stress tests.
+- [x] Patient cancellation with clinic cutoff/admin override and idempotency.
+- [x] Assigned-doctor completion and doctor/clinic-admin no-show workflows.
+- [ ] Rescheduling, scheduled expiry worker, and concurrency stress tests.
 - [ ] Patient and clinic dashboards.
 - [ ] Storage, verification, notification, review and audit workflows.
 
