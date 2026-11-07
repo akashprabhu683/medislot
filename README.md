@@ -64,7 +64,7 @@ See [backend documentation](docs/backend/README.md) and the [Supabase authentica
 
 Start with [the database documentation index](docs/database/README.md). The approved ERDs are in `docs/erd/`.
 
-The 44-table inventory records columns explicitly confirmed by the ERDs. It is not a complete physical schema and must not be treated as executable SQL. Missing business attributes, constraints, lifecycle values and authorization details must not be guessed.
+The canonical database inventory and implementation baseline are documented in docs/database/. The first Week 01 migration creates 29 core tables with RLS enabled and browser table privileges revoked by default. The migration is not ready for application workflows until trusted commands and least-privilege RLS policies are added and verified.
 
 ## Implementation status
 
@@ -74,7 +74,8 @@ The 44-table inventory records columns explicitly confirmed by the ERDs. It is n
 - [x] Email/password sign-up, sign-in, sign-out and password recovery UI.
 - [x] API tests and CI workflow.
 - [x] Multi-clinic database relationship design and review documentation.
-- [ ] Complete approved physical column specification and SQL migrations.
+- [x] Week 01 core physical schema migration authored (fail-closed; validation pending).
+- [ ] RLS policies, trusted database commands and authorization tests.
 - [ ] Authenticated profile bootstrap and approved role catalogue.
 - [ ] Tenant-aware RLS policies and authorization tests.
 - [ ] Clinic/doctor discovery backed by real database records.
@@ -83,3 +84,17 @@ The 44-table inventory records columns explicitly confirmed by the ERDs. It is n
 - [ ] Storage, verification, notification, review and audit workflows.
 
 The current landing-page search is a UI prototype. It does not create bookings or display fabricated clinic results.
+
+
+## Local database development
+
+The Supabase CLI configuration is in `supabase/config.toml`. Install the Supabase CLI and Docker Desktop, then use:
+
+```powershell
+supabase start
+supabase db reset
+```
+
+The current first migration creates the Week 01 core relational schema in a fail-closed state. It deliberately grants no direct browser table access. RLS policies and trusted booking/profile commands are the next database implementation layer. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
+
+GitHub Actions also runs a PostgreSQL 17 schema verification job against a disposable CI database.
