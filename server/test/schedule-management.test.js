@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createApp } from "../src/app.js";
+
+async function withServer(app, callback) {
+  const server = createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  try {
+    await callback(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+}
+
+const clinicId = "21000000-0000-4000-8000-000000000001";
+const affiliationId = "24000000-0000-4000-8000-000000000001";
+const sessions = [{
+  weekday: 1,
+  starts_at_local: "09:00",
+  ends_at_local: "17:00",
+  effective_from: "2026-11-09",
+  effective_to: null,
+}];
+
+test("clinic operating-hours route forwards validated sessions to the scoped RPC", async () => {
+  let call;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "clinic-admin" }, error: null }),
+    createRpcClient: (accessToken) => ({
+      rpc: async (name, args) => {
+        call = { accessToken, name, args };
+        return { data: { clinic_id: clinicId, saved: true, conflicts: [], conflict_count: 0 }, error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/clinics/${clinicId}/operating-hours`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer verified-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ sessions }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.saved, true);
+    assert.equal(call.accessToken, "verified-token");
+    assert.equal(call.name, "replace_clinic_operating_sessions");
+    assert.deepEqual(call.args, { p_clinic_id: clinicId, p_sessions: sessions });
+  });
+});
+
+test("doctor weekly schedule route forwards the affiliation and validated sessions", async () => {
+  let call;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doctor" }, error: null }),
+    createRpcClient: (accessToken) => ({
+      rpc: async (name, args) => {
+        call = { accessToken, name, args };
+        return { data: { doctor_clinic_id: affiliationId, saved: true, conflicts: [], conflict_count: 0 }, error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/doctor-affiliations/${affiliationId}/weekly-schedule`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer doctor-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ sessions }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.saved, true);
+    assert.equal(call.name, "replace_doctor_schedules");
+    assert.equal(call.accessToken, "doctor-token");
+    assert.equal(call.args.p_doctor_clinic_id, affiliationId);
+  });
+});
+
+test("schedule management rejects invalid IDs and malformed local times before database access", async () => {
+  let rpcCalled = false;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doctor" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async () => {
+        rpcCalled = true;
+        return { data: {}, error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/clinics/not-a-uuid/operating-hours`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer doctor-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ sessions: [{ ...sessions[0], starts_at_local: "25:90" }] }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(rpcCalled, false);
+  });
+});
+
+test("schedule management requires authentication", async () => {
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: null, error: new Error("invalid") }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/doctor-affiliations/${affiliationId}/weekly-schedule`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessions }),
+    });
+    assert.equal(response.status, 401);
+  });
+});
