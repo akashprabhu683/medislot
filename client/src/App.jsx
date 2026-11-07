@@ -49,6 +49,10 @@ function App() {
   const [myAppointments, setMyAppointments] = useState([])
   const [canCancelAppointments, setCanCancelAppointments] = useState(false)
   const [appointmentActor, setAppointmentActor] = useState({ isPatient: false, isDoctor: false, isClinicAdmin: false })
+  const [pendingAffiliations, setPendingAffiliations] = useState([])
+  const [affiliationsLoading, setAffiliationsLoading] = useState(false)
+  const [affiliationActionLoading, setAffiliationActionLoading] = useState('')
+  const [affiliationMessage, setAffiliationMessage] = useState('')
   const [appointmentsLoading, setAppointmentsLoading] = useState(false)
   const [appointmentsError, setAppointmentsError] = useState('')
   const [appointmentActionLoading, setAppointmentActionLoading] = useState('')
@@ -113,6 +117,26 @@ function App() {
     void loadAppointments()
     return () => { active = false }
   }, [user])
+
+  useEffect(() => {
+    if (!user || !appointmentActor.isClinicAdmin) return undefined
+    let active = true
+
+    async function loadPendingAffiliations() {
+      setAffiliationsLoading(true)
+      try {
+        const result = await apiRequest('/api/v1/doctor-affiliations/pending')
+        if (active) setPendingAffiliations(result.affiliations ?? [])
+      } catch (error) {
+        if (active) setAffiliationMessage(error.message || 'Doctor requests could not be loaded.')
+      } finally {
+        if (active) setAffiliationsLoading(false)
+      }
+    }
+
+    void loadPendingAffiliations()
+    return () => { active = false }
+  }, [user, appointmentActor.isClinicAdmin])
 
   function openAuth(mode) {
     setAuthMode(mode)
@@ -262,6 +286,27 @@ function App() {
       setBookingMessage(error.message || 'Availability could not be loaded.')
     } finally {
       setAvailabilityLoading('')
+    }
+  }
+
+  async function handleAffiliationReview(affiliationId, decision) {
+    if (affiliationActionLoading) return
+    setAffiliationActionLoading(affiliationId)
+    setAffiliationMessage('')
+    try {
+      await apiRequest(`/api/v1/doctor-affiliations/${affiliationId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision }),
+      })
+      setAffiliationMessage(decision === 'approved'
+        ? 'Doctor affiliation approved. The doctor can now appear in clinic discovery.'
+        : 'Doctor affiliation rejected.')
+      const result = await apiRequest('/api/v1/doctor-affiliations/pending')
+      setPendingAffiliations(result.affiliations ?? [])
+    } catch (error) {
+      setAffiliationMessage(error.message || 'The affiliation decision could not be saved.')
+    } finally {
+      setAffiliationActionLoading('')
     }
   }
 
@@ -586,6 +631,39 @@ function App() {
             </div>
             {appointmentsLoading && <p className="appointment-state">Loading your appointments…</p>}
             {appointmentsError && <p className="booking-feedback" role="alert">{appointmentsError}</p>}
+            {appointmentActor.isClinicAdmin && (
+              <div className="affiliation-review-panel">
+                <div className="affiliation-review-heading">
+                  <div><span className="section-kicker">CLINIC ADMINISTRATION</span><h3>Doctor affiliation requests</h3></div>
+                  <span>{pendingAffiliations.length} pending</span>
+                </div>
+                {affiliationsLoading && <p className="appointment-state">Loading affiliation requests…</p>}
+                {affiliationMessage && <p className="booking-feedback" role="status">{affiliationMessage}</p>}
+                {!affiliationsLoading && pendingAffiliations.length === 0 && (
+                  <p className="appointment-state">There are no pending doctor requests for your clinics.</p>
+                )}
+                <div className="pending-affiliation-list">
+                  {pendingAffiliations.map((affiliation) => (
+                    <article className="pending-affiliation-card" key={affiliation.affiliation_id}>
+                      <div>
+                        <strong>{affiliation.doctor_full_name}</strong>
+                        <span>{affiliation.professional_title || 'Doctor'} · {affiliation.clinic_name}</span>
+                        {affiliation.bio && <p>{affiliation.bio}</p>}
+                        <small>Requested {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(affiliation.requested_at))}</small>
+                      </div>
+                      <div className="appointment-actions">
+                        <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'approved')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
+                          {affiliationActionLoading === affiliation.affiliation_id ? 'Saving…' : 'Approve'}
+                        </button>
+                        <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'rejected')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
+                          Reject
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
             {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
             {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
               <p className="appointment-state">No appointments are linked to this account yet.</p>
