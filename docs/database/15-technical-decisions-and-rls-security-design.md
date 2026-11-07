@@ -181,18 +181,16 @@ Recommended default:
 - Never invent a fixed legal retention duration. Before production, the project owner must decide retention periods based on applicable law, operational needs and provider terms.
 - For this educational demo, use synthetic patient records only and document any seeded test data.
 
-## 9. Critical product decision still requiring owner confirmation
+## 9. Patient identity decision — approved
 
-**Patient booking identity:** the current conceptual design permits a patient row with a null profile_id, which could support provisional/guest patients. The assignment requires authentication and role-based access, while the security model is substantially simpler if every booking belongs to an authenticated patient account.
+Week 01 requires authenticated patient accounts; guest booking is not supported. Every `patients` row must have a non-null, unique `profile_id` referencing exactly one authenticated profile. Patient creation/linking is performed through trusted registration/bootstrap logic. The API derives patient ownership from the verified Supabase Auth identity and does not accept a client-supplied patient/profile ID as authorization proof. Appointment reads and mutations are scoped to that linked patient. Guest verification, appointment claiming and guest recovery flows are deferred.
 
-Recommended Week 01 default: **authenticated patient accounts only; every patient row is linked to exactly one profile; no guest booking.** This avoids unowned appointment records and ambiguous patient access/recovery. If guest booking is required, it needs a separate verified contact/claim flow and must not be enabled merely by allowing profile_id to be null.
-
-This is the one product decision that should be confirmed before finalizing patient ownership constraints and RLS.
+This decision is recorded as Decision 16 in document 11 and reflected in documents 13 and 14.
 
 ## 10. Review gates
 
-- Gate A: approve document 14 physical schema proposal and the two proposed integrity tables.
-- Gate B: approve this RLS/security design and confirm authenticated-only versus guest patient booking.
+- Gate A: complete owner review of document 14 physical schema proposal and the two proposed integrity tables.
+- Gate B: complete owner review of this RLS/security design, including authenticated-only patient ownership.
 - Gate C: only after A and B, generate migrations and automated database tests.
 - Gate D: test on a disposable Supabase environment and complete the mandatory pre-launch security toolkit checks 00–27 plus bonus B1–B7 before deployment.
 - Gate E: separate explicit approval before applying any migration to the user's live Supabase project.
