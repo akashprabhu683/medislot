@@ -377,6 +377,11 @@ test("appointment list uses the verified user token and RLS-scoped database quer
       const query = {
         select() { return this; },
         order() { return this; },
+        eq(column, value) {
+          assert.equal(column, "patient_id");
+          assert.equal(value, "patient-row-1");
+          return this;
+        },
         limit() { return Promise.resolve({ data: [appointment], error: null }); },
       };
       return {
