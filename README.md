@@ -80,6 +80,8 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Least-privilege RLS baseline and public discovery views checked by CI.
 - [x] Authenticated patient bootstrap function checked with a synthetic Auth identity.
 - [x] Trusted doctor onboarding and service-role-only clinic-admin provisioning functions migration/permission checks passed.
+- [x] Clinic-admin doctor affiliation review, clinic-scoped pending-request listing, audit trail and self-approval prevention.
+- [x] Clinic-admin UI to approve/reject pending doctor affiliation requests.
 - [x] Database-backed schedule availability and atomic idempotent booking commands; synthetic behavior tests passed.
 - [x] Assigned-doctor/clinic-admin approval and rejection commands; synthetic behavior tests passed.
 - [x] Express API routes for public availability, authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show.
