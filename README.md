@@ -53,7 +53,9 @@ Copy `client/.env.example` to `client/.env` when configuring browser-side Supaba
 ## Implemented API foundation
 
 - `GET /api/v1/health` — API status and non-secret configuration status.
-- `GET /api/v1/auth/me` — verifies a Supabase bearer token and returns the authenticated Auth user ID and email.\n- `GET /api/v1/discovery` and `GET /api/v1/availability` — public clinic/doctor/service search and real schedule-based slot lookup.\n- `POST /api/v1/appointments/*` — authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show commands.
+- `GET /api/v1/auth/me` — verifies a Supabase bearer token and returns the authenticated Auth user ID and email.
+- `GET /api/v1/discovery` and `GET /api/v1/availability` — public clinic/doctor/service search and real schedule-based slot lookup.
+- `POST /api/v1/appointments/*` — authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show commands.
 - Zod environment validation, Helmet, explicit CORS allowlist, JSON body limit, rate limiting and consistent errors.
 - Node built-in HTTP tests for the API foundation.
 - GitHub Actions checks for server tests and client production build.
@@ -82,12 +84,14 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Assigned-doctor/clinic-admin approval and rejection commands; synthetic behavior tests passed.
 - [x] Express API routes for public availability, authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show.
 - [ ] Full authorization-negative and concurrency stress tests.
-- [x] Live clinic/doctor/service discovery backed by safe Supabase views.\n- [x] Patient-facing search, availability lookup and booking UI connected to the API.
+- [x] Live clinic/doctor/service discovery backed by safe Supabase views.
+- [x] Patient-facing search, availability lookup and booking UI connected to the API.
 - [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.
 - [x] Patient cancellation with clinic cutoff/admin override and idempotency.
 - [x] Assigned-doctor completion and doctor/clinic-admin no-show workflows.
 - [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.
-- [x] Service-role-only pending expiry worker and server cron command.\n- [ ] Full concurrency stress tests.
+- [x] Service-role-only pending expiry worker and server cron command.
+- [ ] Full concurrency stress tests.
 - [ ] Patient and clinic dashboards.
 - [ ] Storage, verification, notification, review and audit workflows.
 
