@@ -12,6 +12,8 @@ const app = createApp({
   rateLimitWindowMs: env.RATE_LIMIT_WINDOW_MS,
   rateLimitMax: env.RATE_LIMIT_MAX,
   supabaseConfigured: env.supabaseConfigured,
+  supabaseUrl: env.SUPABASE_URL,
+  supabasePublishableKey: env.SUPABASE_PUBLISHABLE_KEY,
   verifyAccessToken,
 });
 
