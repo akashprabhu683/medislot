@@ -775,3 +775,134 @@ $$;
 
 rollback;
 SQL
+
+
+# Real parallel-request test: two authenticated patients race for one instant-mode slot.
+# Exactly one transaction must acquire the doctor lock and create the claim.
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+declare
+  v_date date := (now() at time zone 'Asia/Kolkata')::date + 1;
+  v_weekday smallint;
+begin
+  v_weekday := extract(isodow from v_date)::smallint;
+
+  insert into auth.users (id, email) values
+    ('30000000-0000-4000-8000-000000000001', 'race.doctor@example.test'),
+    ('30000000-0000-4000-8000-000000000002', 'race.patient1@example.test'),
+    ('30000000-0000-4000-8000-000000000003', 'race.patient2@example.test');
+
+  insert into public.profiles (id, full_name, email) values
+    ('30000000-0000-4000-8000-000000000001', 'Race Test Doctor', 'race.doctor@example.test'),
+    ('30000000-0000-4000-8000-000000000002', 'Race Patient One', 'race.patient1@example.test'),
+    ('30000000-0000-4000-8000-000000000003', 'Race Patient Two', 'race.patient2@example.test');
+
+  insert into public.patients (profile_id, full_name, email, phone_e164) values
+    ('30000000-0000-4000-8000-000000000002', 'Race Patient One', 'race.patient1@example.test', '+14155552675'),
+    ('30000000-0000-4000-8000-000000000003', 'Race Patient Two', 'race.patient2@example.test', '+14155552676');
+
+  insert into public.clinics (
+    id, name, address_line1, city, state, country_code,
+    contact_phone, contact_email, timezone
+  ) values (
+    '31000000-0000-4000-8000-000000000001',
+    'CI Concurrency Clinic', '3 Test Road', 'Chennai', 'Tamil Nadu',
+    'IN', '+914400000003', 'race.clinic@example.test', 'Asia/Kolkata'
+  );
+
+  insert into public.specializations (id, name)
+  values ('32000000-0000-4000-8000-000000000001', 'CI Concurrency Specialty');
+
+  insert into public.doctors (id, profile_id, professional_title)
+  values (
+    '33000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001',
+    'MD'
+  );
+
+  insert into public.doctor_clinics (
+    id, doctor_id, clinic_id, verification_status, is_active
+  ) values (
+    '34000000-0000-4000-8000-000000000001',
+    '33000000-0000-4000-8000-000000000001',
+    '31000000-0000-4000-8000-000000000001',
+    'approved', true
+  );
+
+  insert into public.doctor_clinic_services (
+    id, doctor_clinic_id, specialization_id, display_name,
+    duration_minutes, slot_interval_minutes
+  ) values (
+    '35000000-0000-4000-8000-000000000001',
+    '34000000-0000-4000-8000-000000000001',
+    '32000000-0000-4000-8000-000000000001',
+    'Race Test Consultation', 30, 30
+  );
+
+  insert into public.clinic_operating_sessions (
+    clinic_id, weekday, starts_at_local, ends_at_local, effective_from
+  ) values (
+    '31000000-0000-4000-8000-000000000001',
+    v_weekday, '09:00', '10:00', v_date
+  );
+
+  insert into public.doctor_schedules (
+    doctor_clinic_id, weekday, starts_at_local, ends_at_local, effective_from
+  ) values (
+    '34000000-0000-4000-8000-000000000001',
+    v_weekday, '09:00', '10:00', v_date
+  );
+end
+$$;
+SQL
+
+race_log_1="$(mktemp)"
+race_log_2="$(mktemp)"
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "set request.jwt.claim.sub = '30000000-0000-4000-8000-000000000002'; select * from public.create_appointment('35000000-0000-4000-8000-000000000001', (((now() at time zone 'Asia/Kolkata')::date + 1) + time '09:00') at time zone 'Asia/Kolkata', 'ci-race-patient-one-0001');" >"$race_log_1" 2>&1 &
+race_pid_1=$!
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "set request.jwt.claim.sub = '30000000-0000-4000-8000-000000000003'; select * from public.create_appointment('35000000-0000-4000-8000-000000000001', (((now() at time zone 'Asia/Kolkata')::date + 1) + time '09:00') at time zone 'Asia/Kolkata', 'ci-race-patient-two-0001');" >"$race_log_2" 2>&1 &
+race_pid_2=$!
+
+set +e
+wait "$race_pid_1"; race_status_1=$?
+wait "$race_pid_2"; race_status_2=$?
+set -e
+
+if [[ "$race_status_1" -eq "$race_status_2" ]]; then
+  echo "Expected exactly one successful concurrent booking request."
+  cat "$race_log_1" "$race_log_2"
+  exit 1
+fi
+
+if [[ "$race_status_1" -ne 0 ]] && ! grep -q "requested slot is no longer available" "$race_log_1"; then
+  echo "First request failed for an unexpected reason."
+  cat "$race_log_1"
+  exit 1
+fi
+if [[ "$race_status_2" -ne 0 ]] && ! grep -q "requested slot is no longer available" "$race_log_2"; then
+  echo "Second request failed for an unexpected reason."
+  cat "$race_log_2"
+  exit 1
+fi
+
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+  if (
+    select count(*)
+    from public.appointments a
+    where a.doctor_clinic_service_id = '35000000-0000-4000-8000-000000000001'
+      and a.scheduled_start_at = (
+        (((now() at time zone 'Asia/Kolkata')::date + 1) + time '09:00')
+        at time zone 'Asia/Kolkata'
+      )
+      and a.status = 'confirmed'
+  ) <> 1 then
+    raise exception 'Concurrent booking race must produce exactly one confirmed appointment';
+  end if;
+end
+$$;
+SQL
+
+rm -f "$race_log_1" "$race_log_2"
+echo "MEDISLOT concurrent booking race test passed."
