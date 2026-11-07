@@ -55,20 +55,36 @@ Allowed modes:
 
 **Database impact:** The appointment model needs a nullable self-reference or equivalent explicit relationship identifying the appointment being replaced. The appointment state model must include a terminal rescheduled outcome (or an equivalent formally defined state), and history must record the relationship and transition. Exact column names, constraints and indexes will be finalized in the canonical schema.
 
+## Decision 03 — Cancellation policy
+
+**Status: APPROVED**
+
+**Decision:** Each clinic configures its own patient cancellation cutoff. A patient may cancel an appointment only before that clinic's configured deadline relative to the appointment start.
+
+**Required behavior:**
+
+- The cutoff is clinic-specific and must be evaluated using the appointment clinic's local timezone.
+- The clinic's configured cutoff is applied to patient-initiated cancellations. The exact default and permitted configuration range will be finalized in the physical schema and product defaults.
+- Authorized clinic staff may cancel outside the patient cutoff when operationally necessary; staff cancellation must capture an actor and reason.
+- Cancellation must atomically update appointment state, release the reserved slot when appropriate, and append an immutable history/audit event.
+- Cancellation rules must not permit a patient to cancel another patient's appointment.
+- Rescheduled appointments are separate linked records; cancellation of one record must not silently erase or rewrite the other record's history.
+
+**Database impact:** Clinic booking/cancellation policy requires a configurable cutoff value and unit/representation. Cancellation history must retain actor, actor role, reason, timestamp and relevant prior state. Exact columns, constraints and defaults will be finalized in the canonical schema.
+
 ## Remaining decisions
 
 The following items remain unresolved. They must be approved or assigned explicit implementation defaults before executable migrations:
 
-2. Cancellation permissions and cutoff policy.
-3. No-show marking authority and timing.
-4. Consultation duration, slot interval, buffer and timezone/DST rules.
-5. Doctor schedule recurrence and effective-date rules.
-6. Clinic and doctor exception precedence.
-7. Pending-request/slot reservation expiry and idempotency scope.
-8. Whether overlapping doctor schedules across clinics are allowed.
-9. Minimum patient, doctor and clinic profile fields for the Week 01 demo.
-10. Whether doctor verification is included in the Week 01 demo.
-11. Which advanced modules (waitlist, reviews, extended notifications, organization administration) are deferred.
+1. No-show marking authority and timing.
+2. Consultation duration, slot interval, buffer and timezone/DST rules.
+3. Doctor schedule recurrence and effective-date rules.
+4. Clinic and doctor exception precedence.
+5. Pending-request/slot reservation expiry and idempotency scope.
+6. Whether overlapping doctor schedules across clinics are allowed.
+7. Minimum patient, doctor and clinic profile fields for the Week 01 demo.
+8. Whether doctor verification is included in the Week 01 demo.
+9. Which advanced modules (waitlist, reviews, extended notifications, organization administration) are deferred.
 
 ## Implementation guardrail
 
