@@ -14,7 +14,7 @@ Tenant model: multiple clinics; clinics may optionally belong to organizations.
 Allowed modes:
 
 1. `instant` — when a patient successfully books a valid available slot, the appointment is confirmed immediately.
-2. `doctor_approval` — a successful booking request is created as pending and requires an authorized doctor decision.
+2. `doctor_approval` — a successful booking request is created as pending and requires approval by the assigned doctor or an authorized administrator of that clinic.
 
 **Scope:** This is a clinic-level setting, not a global application setting. The booking operation must read the setting for the selected clinic and apply it consistently.
 
@@ -30,13 +30,6 @@ Allowed modes:
 
 **Database impact:** The clinic booking policy needs a required confirmation-mode attribute with a constrained value. The exact column name/type/default will be included in the final physical schema. Existing appointment state and history design must support pending and confirmed transitions.
 
-**Open dependencies:**
-
-- Whether a doctor-approval request expires automatically, and after how long.
-- Whether a clinic administrator can approve/reject when a doctor is unavailable.
-- Whether rejection is represented as a terminal appointment status or a separate request outcome.
-- Whether the clinic may change the confirmation mode while pending requests exist.
-
 ## Decision 02 — Rescheduling model
 
 **Status: APPROVED**
@@ -47,7 +40,7 @@ Allowed modes:
 
 - The replacement appointment must reference the original appointment, and the original must be traceable to its replacement.
 - The new slot must be validated and secured before the reschedule operation is committed.
-- Creating the replacement and transitioning the original appointment to its rescheduled state must happen atomically. If the new slot cannot be secured or any part of the operation fails, the original appointment must remain unchanged.
+- In instant mode, creating the replacement and transitioning the original appointment to its rescheduled state must happen atomically. In approval mode, creating the pending replacement must leave the original unchanged; the original transitions only when the replacement is approved. If the new slot cannot be secured or any part of the relevant transaction fails, the original appointment must remain unchanged.
 - The original appointment's patient, clinic, doctor, previous slot, status transitions and audit/history records must remain available.
 - The replacement appointment follows the clinic's configured confirmation mode. In instant mode, the replacement is confirmed and the original becomes rescheduled atomically. In doctor-approval mode, the original remains confirmed and keeps its original slot while the replacement is pending; approval atomically confirms the replacement and marks the original rescheduled. Rejection/expiry releases only the replacement hold and leaves the original unchanged.
 - The operation must prevent duplicate active replacements for the same reschedule request and preserve slot-overlap protection.
