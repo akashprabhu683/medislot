@@ -10,6 +10,7 @@ import { createAppointmentsRouter } from "./routes/appointments.js";
 import { createDoctorAffiliationsRouter } from "./routes/doctorAffiliations.js";
 import { createDoctorOnboardingRouter } from "./routes/doctorOnboarding.js";
 import { createScheduleManagementRouter } from "./routes/scheduleManagement.js";
+import { createClinicAnalyticsRouter } from "./routes/clinicAnalytics.js";
 import { createSupabaseRpcClient } from "./lib/supabase.js";
 import { errorHandler, notFoundHandler } from "./middleware/errors.js";
 
@@ -58,6 +59,10 @@ export function createApp({
   app.use("/api/v1/availability", createAvailabilityRouter({ createRpcClient: rpcClientFactory }));
   app.use("/api/v1/discovery", createDiscoveryRouter({ createRpcClient: rpcClientFactory }));
   app.use("/api/v1/doctors/onboard", createDoctorOnboardingRouter({
+    verifyAccessToken,
+    createRpcClient: rpcClientFactory,
+  }));
+  app.use("/api/v1/clinic-admin", createClinicAnalyticsRouter({
     verifyAccessToken,
     createRpcClient: rpcClientFactory,
   }));
