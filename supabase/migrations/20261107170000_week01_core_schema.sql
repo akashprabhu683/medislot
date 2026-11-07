@@ -299,8 +299,7 @@ create table public.appointments (
   check (scheduled_end_at > scheduled_start_at),
   check (rescheduled_from_appointment_id is null or rescheduled_from_appointment_id <> id),
   check ((status = 'pending') = (pending_expires_at is not null)),
-  check (status <> 'pending' or confirmation_mode_snapshot = 'doctor_approval'),
-  check (status <> 'confirmed' or confirmation_mode_snapshot = 'instant' or pending_expires_at is not null or confirmation_mode_snapshot = 'doctor_approval')
+  check (status <> 'pending' or confirmation_mode_snapshot = 'doctor_approval')
 );
 
 create index appointments_patient_start_idx
