@@ -88,7 +88,7 @@ function App() {
         }
         const { error } = await supabase.auth.updateUser({ password: authPassword })
         if (error) throw error
-        setAuthMessage('Your password has been updated successfully. You can close this window.')
+        setAuthMessage('Your password has been changed. You can now sign in to MEDISLOT using your new password.')
         setAuthPassword('')
         setAuthPasswordConfirm('')
       } else if (authMode === 'reset') {
@@ -96,20 +96,24 @@ function App() {
           redirectTo: window.location.origin,
         })
         if (error) throw error
-        setAuthMessage('If an account exists for this email, a password-reset link will be sent. Check your inbox.')
+        setAuthMessage('If an account is registered with this email, you will receive a password-reset link shortly. Open the email to continue. You can close this window after requesting the link.')
       } else if (authMode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword })
+        const { data, error } = await supabase.auth.signUp({
+          email: authEmail.trim(),
+          password: authPassword,
+          options: { emailRedirectTo: window.location.origin },
+        })
         if (error) throw error
         if (data.session) {
-          setAuthMessage('Your account has been created and you are signed in.')
+          setAuthMessage('Your MEDISLOT account is ready. You are now signed in.')
           setAuthMode('')
         } else {
-          setAuthMessage('Account request received. Check your email for the verification link before signing in.')
+          setAuthMessage('Almost there. We have sent a verification link to your email address. Open that message to verify your email, then return to MEDISLOT and sign in.')
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
         if (error) throw error
-        setAuthMessage('You are signed in.')
+        setAuthMessage('You are signed in to MEDISLOT.')
         setAuthMode('')
       }
       setAuthPassword('')
@@ -173,8 +177,8 @@ function App() {
           <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <button className="auth-close" type="button" aria-label="Close" onClick={() => setAuthMode('')} disabled={authLoading}>×</button>
             <span className="section-kicker">MEDISLOT ACCOUNT</span>
-            <h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'reset' ? 'Reset your password' : authMode === 'update-password' ? 'Choose a new password' : 'Welcome back'}</h2>
-            <p>{authMode === 'signup' ? 'Sign up with your email to get started.' : authMode === 'reset' ? 'Enter your account email and we will send a password-reset link.' : authMode === 'update-password' ? 'Enter and confirm your new password.' : 'Sign in to continue to MEDISLOT.'}</p>
+            <h2 id="auth-title">{authMode === 'signup' ? 'Create your MEDISLOT account' : authMode === 'reset' ? 'Forgot your password?' : authMode === 'update-password' ? 'Set a new password' : 'Sign in to MEDISLOT'}</h2>
+            <p>{authMode === 'signup' ? 'Create an account to manage your healthcare appointments in one place.' : authMode === 'reset' ? 'Enter the email address linked to your account. We will send instructions to reset your password.' : authMode === 'update-password' ? 'Choose a strong password for your MEDISLOT account, then confirm it below.' : 'Enter your account details to continue.'}</p>
             {!isSupabaseConfigured && <p className="auth-notice" role="status">Authentication is not configured yet. Add the Supabase URL and publishable key to client/.env, then restart Vite.</p>}
             {!authMessage && <form onSubmit={handleAuthSubmit}>
               <label htmlFor="auth-email">Email address</label>
@@ -190,15 +194,15 @@ function App() {
                 </>
               )}
               <button className="button button-primary auth-submit" type="submit" disabled={!isSupabaseConfigured || authLoading}>
-                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Send reset link' : authMode === 'update-password' ? 'Update password' : 'Sign in'}
+                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Email me a reset link' : authMode === 'update-password' ? 'Save new password' : 'Sign in'}
               </button>
             </form>}
             {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
             {authError && <p className="auth-error" role="alert">{authError}</p>}
             {authMode === 'login' && <p className="auth-switch"><button type="button" onClick={() => openAuth('reset')}>Forgot password?</button></p>}
             {authMode !== 'reset' && <p className="auth-switch">
-              {authMode === 'signup' ? 'Already have an account?' : "Don't have an account?"}
-              {' '}<button type="button" onClick={() => openAuth(authMode === 'signup' ? 'login' : 'signup')}>{authMode === 'signup' ? 'Sign in' : 'Create one'}</button>
+              {authMode === 'signup' ? 'Already registered?' : "New to MEDISLOT?"}
+              {' '}<button type="button" onClick={() => openAuth(authMode === 'signup' ? 'login' : 'signup')}>{authMode === 'signup' ? 'Sign in instead' : 'Create an account'}</button>
             </p>}
             {authMode === 'reset' && <p className="auth-switch"><button type="button" onClick={() => openAuth('login')}>Back to sign in</button></p>}
           </section>
