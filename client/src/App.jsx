@@ -89,27 +89,26 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (!user) return undefined
     let active = true
-    if (!user) {
-      return () => { active = false }
-    }
 
-    setAppointmentsLoading(true)
-    setAppointmentsError('')
-    apiRequest('/api/v1/appointments/mine')
-      .then((result) => {
+    async function loadAppointments() {
+      setAppointmentsLoading(true)
+      setAppointmentsError('')
+      try {
+        const result = await apiRequest('/api/v1/appointments/mine')
         if (active) {
           setMyAppointments(result.appointments ?? [])
           setCanCancelAppointments(Boolean(result.canCancel))
         }
-      })
-      .catch((error) => {
+      } catch (error) {
         if (active) setAppointmentsError(error.message || 'Appointments could not be loaded.')
-      })
-      .finally(() => {
+      } finally {
         if (active) setAppointmentsLoading(false)
-      })
+      }
+    }
 
+    void loadAppointments()
     return () => { active = false }
   }, [user])
 
