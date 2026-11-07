@@ -1,6 +1,6 @@
 # MEDISLOT — Consolidated Database Audit and Migration Readiness
 
-Status: **Consolidated audit — migration SQL not yet authorized by specification completeness**
+Status: **Business decisions finalized; technical physical design and migration readiness still under review**
 Database target: PostgreSQL on Supabase
 Tenant model: Multiple clinics; clinics may optionally belong to an organization.
 
@@ -146,50 +146,21 @@ Independent foreign keys do not guarantee these ownership relationships:
 
 Choose composite foreign keys, database triggers, or trusted transactional functions as appropriate. RLS alone is not a substitute for referential consistency.
 
-## 6. Migration-readiness blockers
+## 6. Remaining technical migration-readiness work
 
-The relationship design is sufficiently mapped for implementation planning, but the reviewed documents do not contain a complete approved physical definition for every table. The following must be resolved in the canonical schema specification before executable migrations can be considered safe:
+The core Week 01 business rules are now approved in documents 11 and 12, and role/tenant authorization intent is documented in document 13. The following engineering details must still be finalized before executable migrations can be considered safe:
 
-### A. Missing table attributes
-Many tables currently have only an id and relationship columns. Required attributes, data types, nullability, defaults, checks, and uniqueness are not fully defined for:
-- Organization and clinic profiles and registration requests.
-- Contact and facility records.
-- Specialization catalogue and service offerings.
-- Verification requests and document metadata.
-- Clinic and doctor schedules, sessions, exceptions, and breaks.
-- Appointment times, status, duration, booking reference, and lifecycle metadata.
-- Slot reservation times, expiry, state, and idempotency.
-- Waitlist preferences, offer timing and lifecycle.
-- Notification content, channels, provider attempts and delivery states.
-- Reminder interval units and preferences.
-- Review rating/content/moderation.
-- Audit event details and retention metadata.
+### A. Remaining physical attributes
+Many of the 44 tables still require exact PostgreSQL types, nullability, defaults, checks and uniqueness. Prioritize the Week 01 core tables: identity/profile, clinics, doctor affiliations/services, clinic and doctor schedules, appointments, history, cancellations, reservations and booking policies. Advanced tables for waitlist, reviews, organization workflows, document verification and reminder preferences are deferred and must not block the core demonstration. Document 12 lists the approved business attributes for core tables; it is not a substitute for final DDL review.
 
 ### B. Lifecycle catalogues
-The following state machines and transition rules need canonical definitions:
-- Organization and clinic registration requests.
-- Doctor verification requests.
-- Clinic/doctor schedule exceptions and approvals.
-- Appointment lifecycle and cancellation/rescheduling.
-- Slot reservation and waitlist offer lifecycle.
-- Notification delivery lifecycle.
-- Review moderation.
+The Week 01 appointment and reservation lifecycle, including approval, rejection, expiry, cancellation, rescheduling, completion and no-show, is specified in document 12. State machines for deferred organization registration, credential verification, waitlist, notification delivery and review moderation remain out of Week 01 scope.
 
-### C. Scheduling semantics
-- Recurrence representation and effective date ranges.
-- Clinic timezone source and local-time/DST handling.
-- Exception precedence.
-- Overnight session behavior.
-- Service schedule replace/narrow/supplement semantics.
-- Slot duration, interval, buffers, and overlap definition.
+### C. Scheduling implementation details
+Approved semantics are in document 12. Remaining technical details include exact recurrence column types, DST ambiguity handling, overnight normalization, schedule versioning, buffer range representation and doctor-wide overlap constraint/locking strategy.
 
 ### D. Security and retention
-- Complete role and tenant-scope matrix.
-- RLS policies for all 44 tables.
-- Trusted function/service boundaries and service-role key handling.
-- Private Supabase Storage bucket and object authorization for doctor documents.
-- FK delete actions, deactivation, archival, anonymization and retention.
-- Audit log access and tamper-resistance.
+Role and tenant authorization intent is documented in document 13. Still required: executable RLS policies for in-scope tables, hardened trusted function boundaries, FK delete actions, deactivation/anonymization/retention rules and audit-log access controls. Doctor document storage is deferred from Week 01; do not build public document access.
 
 ## 7. Required implementation order
 
@@ -208,10 +179,12 @@ The following state machines and transition rules need canonical definitions:
 
 **Cross-ERD consistency:** no direct contradictory relationship declaration found in the reviewed diagrams.
 
-**Physical specification:** incomplete; many required attributes and lifecycle rules are still deferred.
+**Business specification:** Week 01 decisions and core workflow semantics are approved and reconciled in documents 11–13.
 
-**Migration readiness:** not yet safe for full SQL generation. Generating migrations now would require inventing business columns and lifecycle semantics that are not established in these reviewed artifacts.
+**Physical specification:** still requires exact PostgreSQL types, nullability, defaults, constraints, indexes, FK actions, RLS and function implementation details.
 
-**Recommended next artifact:** one canonical, column-level schema specification covering all 44 tables, explicitly separating confirmed requirements from implementation defaults and unresolved items.
+**Migration readiness:** not yet safe for SQL generation. This is now a technical review gate, not an unresolved business-policy gate.
+
+**Next artifact:** finalize the physical column/constraint specification for the Week 01 core tables, then obtain explicit authorization for a separate migration implementation phase.
 
 No SQL was generated and no Supabase database was modified during this audit.
