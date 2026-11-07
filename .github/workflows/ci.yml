@@ -69,4 +69,6 @@ jobs:
       - name: Apply migrations and verify schema
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/medislot_test
-        run: bash scripts/db/verify-core-schema.sh
+        run: |
+          bash scripts/db/verify-core-schema.sh
+          bash scripts/db/verify-schedule-management.sh
