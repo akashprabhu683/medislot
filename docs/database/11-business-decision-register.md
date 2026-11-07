@@ -37,11 +37,28 @@ Allowed modes:
 - Whether rejection is represented as a terminal appointment status or a separate request outcome.
 - Whether the clinic may change the confirmation mode while pending requests exist.
 
+## Decision 02 — Rescheduling model
+
+**Status: APPROVED**
+
+**Decision:** Rescheduling creates a new linked appointment. The original appointment is retained and marked as rescheduled; it is not overwritten or deleted.
+
+**Required behavior:**
+
+- The replacement appointment must reference the original appointment, and the original must be traceable to its replacement.
+- The new slot must be validated and secured before the reschedule operation is committed.
+- Creating the replacement and transitioning the original appointment to its rescheduled state must happen atomically. If the new slot cannot be secured or any part of the operation fails, the original appointment must remain unchanged.
+- The original appointment's patient, clinic, doctor, previous slot, status transitions and audit/history records must remain available.
+- The replacement appointment follows the clinic's configured confirmation mode. For a clinic using doctor approval, the replacement may be pending and must not be represented as confirmed until approved.
+- The operation must prevent duplicate active replacements for the same reschedule request and preserve slot-overlap protection.
+- Patient and authorized clinic/doctor views must clearly distinguish the original rescheduled appointment from its replacement.
+
+**Database impact:** The appointment model needs a nullable self-reference or equivalent explicit relationship identifying the appointment being replaced. The appointment state model must include a terminal rescheduled outcome (or an equivalent formally defined state), and history must record the relationship and transition. Exact column names, constraints and indexes will be finalized in the canonical schema.
+
 ## Remaining decisions
 
 The following items remain unresolved. They must be approved or assigned explicit implementation defaults before executable migrations:
 
-1. Rescheduling model: update the same appointment with history, or create a linked replacement appointment.
 2. Cancellation permissions and cutoff policy.
 3. No-show marking authority and timing.
 4. Consultation duration, slot interval, buffer and timezone/DST rules.
