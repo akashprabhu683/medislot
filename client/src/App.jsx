@@ -373,10 +373,10 @@ function App() {
                 </select>
                 <CaretDown className="field-caret" size={16} />
               </div>
-              <label htmlFor="location">City or area</label>
+              <label htmlFor="location">City</label>
               <div className="field-wrap">
                 <MapPin size={19} />
-                <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Enter a city or neighbourhood" />
+                <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Enter a city" />
               </div>
               <label htmlFor="appointment-date">Appointment date</label>
               <div className="field-wrap date-field-wrap">
