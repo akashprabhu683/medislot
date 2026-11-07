@@ -97,8 +97,20 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
     }
 
     try {
-      const { data: patientId, error: patientError } = await client.rpc("current_patient_id");
-      if (patientError) return next(patientError);
+      const [patientResult, doctorRoleResult, adminRoleResult] = await Promise.all([
+        client.rpc("current_patient_id"),
+        client.rpc("current_user_has_role", { p_role: "doctor" }),
+        client.rpc("current_user_has_role", { p_role: "clinic_admin" }),
+      ]);
+      if (patientResult.error) return next(patientResult.error);
+      if (doctorRoleResult.error) return next(doctorRoleResult.error);
+      if (adminRoleResult.error) return next(adminRoleResult.error);
+      const patientId = patientResult.data;
+      const actor = {
+        isPatient: Boolean(patientId),
+        isDoctor: Boolean(doctorRoleResult.data),
+        isClinicAdmin: Boolean(adminRoleResult.data),
+      };
 
       let query = client
         .from("appointments")
@@ -114,7 +126,7 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
       if (error) return next(error);
       return res.status(200).json({
         success: true,
-        data: { appointments: data ?? [], canCancel: Boolean(patientId) },
+        data: { appointments: data ?? [], canCancel: Boolean(patientId), actor },
       });
     } catch (error) {
       return next(error);
