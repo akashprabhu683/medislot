@@ -337,7 +337,7 @@ begin
   from public.appointments a
   join public.doctor_clinic_services s on s.id = a.doctor_clinic_service_id
   where s.doctor_clinic_id = p_doctor_clinic_id
-    and a.status in ('pending', 'confirmed')
+    and (a.status = 'confirmed' or (a.status = 'pending' and a.pending_expires_at > now()))
     and a.scheduled_end_at > now()
     and not exists (
       select 1 from public.doctor_schedule_exceptions e
