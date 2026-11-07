@@ -199,3 +199,16 @@
 .schedule-conflict-list p{margin:7px 0 0;font-size:11px}
 @media(max-width:800px){.schedule-session-row{grid-template-columns:repeat(2,minmax(0,1fr))}.schedule-remove{grid-column:1/-1}}
 @media(max-width:640px){.schedule-management-panel{padding:14px}.schedule-session-row{grid-template-columns:1fr 1fr}.schedule-session-row label:first-child{grid-column:1/-1}.schedule-editor-actions{flex-direction:column}.schedule-editor-actions button{width:100%}}
+
+
+.booking-policy-editor{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px;align-items:end;margin:16px 0;padding:15px;border:1px solid #e4ecef;border-radius:10px;background:#fff}
+.booking-policy-editor>div:first-child{align-self:center}
+.booking-policy-editor strong{color:#2b4657;font-size:13px}
+.booking-policy-editor p{margin:5px 0 0;color:#72818a;font-size:10px;line-height:1.5}
+.booking-policy-editor label{display:grid;gap:5px;color:#607480;font-size:10px;font-weight:750}
+.booking-policy-editor input,.booking-policy-editor select{width:100%;min-width:0;padding:9px 10px;border:1px solid #dce6e9;border-radius:8px;background:#fff;color:#233f50;font:inherit;font-size:12px;outline:none}
+.booking-policy-editor input:focus,.booking-policy-editor select:focus{border-color:#159b8a;box-shadow:0 0 0 3px #159b8a16}
+.booking-policy-editor .schedule-editor-actions{grid-column:1/-1;align-items:center;margin-top:0}
+.schedule-policy-version{color:#788891;font-size:10px}
+@media(max-width:800px){.booking-policy-editor{grid-template-columns:1fr 1fr}.booking-policy-editor>div:first-child{grid-column:1/-1}}
+@media(max-width:640px){.booking-policy-editor{grid-template-columns:1fr}.booking-policy-editor>div:first-child,.booking-policy-editor .schedule-editor-actions{grid-column:auto}}
