@@ -379,10 +379,16 @@ test("appointment list uses the verified user token and RLS-scoped database quer
         order() { return this; },
         limit() { return Promise.resolve({ data: [appointment], error: null }); },
       };
-      return { from: (table) => {
-        assert.equal(table, "appointments");
-        return query;
-      } };
+      return {
+        rpc: async (name) => {
+          assert.equal(name, "current_patient_id");
+          return { data: "patient-row-1", error: null };
+        },
+        from: (table) => {
+          assert.equal(table, "appointments");
+          return query;
+        },
+      };
     },
   }), async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
@@ -392,5 +398,6 @@ test("appointment list uses the verified user token and RLS-scoped database quer
     assert.equal(response.status, 200);
     assert.equal(receivedToken, "verified-token");
     assert.deepEqual(body.data.appointments, [appointment]);
+    assert.equal(body.data.canCancel, true);
   });
 });
