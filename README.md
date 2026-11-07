@@ -86,7 +86,7 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Database-backed schedule availability and atomic idempotent booking commands; synthetic behavior tests passed.
 - [x] Assigned-doctor/clinic-admin approval and rejection commands; synthetic behavior tests passed.
 - [x] Express API routes for public availability, authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show.
-- [ ] Full authorization-negative and concurrency stress tests.
+- [x] Targeted concurrent double-booking test: two simultaneous patients competing for one doctor slot result in exactly one successful booking.\n- [ ] Broader authorization-negative matrix and high-volume concurrency stress tests.
 - [x] Live clinic/doctor/service discovery backed by safe Supabase views.
 - [x] Patient-facing search, availability lookup and booking UI connected to the API.
 - [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.
