@@ -67,7 +67,7 @@ Legend: Public R = approved public fields read; Own R = own rows; Tenant R = ass
 | doctor_booking_claims | None | None | None | None | Server transaction only |
 | idempotency_requests | None | None | None | None | Server transaction only |
 
-Command means the role may request an operation through the API; it does not imply unrestricted direct PostgREST writes. Every command resolves and validates all parent relationships and tenant membership.
+Command means the role may request an operation through the API; it does not imply unrestricted direct PostgREST writes. Every command resolves and validates all parent relationships and tenant membership. Each doctor_booking_claims row has one required unique appointment_id owner. A pending doctor-approval appointment has one required unique slot_reservations row linked by appointment_id; instant-confirmed appointments have no reservation. Patient/service ownership for a reservation is derived through its appointment. Idempotency data exists only in idempotency_requests.
 
 ## 3. Public data boundary
 
@@ -88,8 +88,8 @@ Never expose private email/phone, auth identifiers, internal verification notes,
 | Doctor verification | Assigned clinic admin | Active clinic-admin assignment; doctor affiliation belongs to clinic | Verification/visibility update plus audit |
 | Clinic/service/schedule administration | Assigned clinic admin; doctor for own schedule | Resolve parent chain; active membership/affiliation; validate timezone and recurrence | Update plus audit |
 | Availability query | Public/patient | Active public service; apply approved precedence | Return slot projection only |
-| Create booking | Authenticated patient | Derive patient from auth.uid; validate service, clinic policy, slot, idempotency and doctor lock | Appointment, claim/reservation, history and idempotency result |
-| Approve/reject | Assigned doctor or assigned clinic admin | Valid state; assigned doctor OR active admin membership for resolved clinic; hold not expired | Status, claim, history and audit |
+| Create booking | Authenticated patient | Derive patient from auth.uid; validate service, clinic policy, slot, idempotency and doctor lock | Appointment, required doctor claim, optional pending-only reservation, history and idempotency result |
+| Approve/reject | Assigned doctor or assigned clinic admin | Valid state; assigned doctor OR active admin membership for resolved clinic; hold not expired | Status, reservation consume/release, claim, history and audit |
 | Expire pending | Trusted worker | Expiry elapsed and state still pending | Expire appointment, release claim, append history |
 | Cancel | Owning patient or assigned clinic admin | Ownership/tenant; cutoff or staff override reason; valid state | Status, claim release, cancellation, history/audit |
 | Reschedule | Owning patient | Ownership, cutoff, replacement slot, idempotency and doctor lock(s) | Linked replacement and atomic claim/status transition |
