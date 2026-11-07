@@ -111,3 +111,32 @@
 .auth-switch{margin:18px 0 0!important;text-align:center;color:#71818a}
 .auth-switch button{border:0;background:transparent;color:#138f80;font:inherit;font-weight:750;cursor:pointer}
 @media(max-width:640px){.account-label{display:none}.auth-dialog{padding:28px 23px}}
+
+
+.date-field-wrap input{min-width:0;width:100%;border:0;background:transparent;color:#203747;font:inherit;font-size:13px;outline:none}
+.search-button:disabled{opacity:.65;cursor:wait}
+.live-results-section{padding-top:58px;padding-bottom:38px}
+.live-clinic-list{display:grid;gap:18px;margin-top:28px}
+.live-clinic-card{padding:24px;border:1px solid #e2e9ed;border-radius:16px;background:#fff;box-shadow:0 8px 28px rgba(27,54,72,.045)}
+.live-clinic-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:17px;border-bottom:1px solid #edf1f3}
+.live-clinic-heading h3{margin:0 0 6px;color:#183548;font-size:19px}
+.live-clinic-heading p,.live-doctor-card>p{margin:0;color:#687985;font-size:13px;line-height:1.6}
+.clinic-timezone{flex:none;padding:6px 9px;border-radius:7px;background:#eff7f6;color:#36766f;font-size:11px;font-weight:700}
+.live-doctor-list{display:grid;gap:14px;padding-top:16px}
+.live-doctor-card{padding:15px 16px;border:1px solid #edf1f3;border-radius:12px;background:#fbfcfd}
+.live-doctor-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.live-doctor-heading strong{color:#213b4b;font-size:14px}
+.live-doctor-heading span{color:#71818b;font-size:12px}
+.live-service-list{display:grid;gap:10px;margin-top:14px}
+.live-service{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding-top:11px;border-top:1px solid #e9eff1}
+.live-service>div:first-child{display:grid;gap:4px}
+.live-service>div:first-child strong{color:#244052;font-size:13px}
+.live-service small{color:#71818b;font-size:11px}
+.button-outline{padding:8px 12px;border:1px solid #cbdedb;border-radius:8px;background:#fff;color:#147e72;font-size:11px}
+.button-outline:disabled{opacity:.6;cursor:wait}
+.slot-list{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-top:3px}
+.slot-button{padding:8px 11px;border:1px solid #c8e2dc;border-radius:8px;background:#f1faf7;color:#176e64;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.slot-button:disabled{opacity:.6;cursor:wait}
+.empty-slots,.empty-clinic-note{color:#788792;font-size:12px}
+.booking-feedback{margin:16px 0 0;padding:12px 14px;border-radius:9px;background:#eff8f5;color:#25695e;font-size:13px}
+@media(max-width:640px){.live-clinic-card{padding:16px}.live-clinic-heading{flex-direction:column}.live-service{grid-template-columns:1fr}.button-outline{justify-self:start}}
