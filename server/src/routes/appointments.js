@@ -114,7 +114,7 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
 
       let query = client
         .from("appointments")
-        .select("id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id")
+        .select("id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id,patient:patients(full_name,phone_e164)")
         .order("scheduled_start_at", { ascending: false })
         .limit(100);
 
