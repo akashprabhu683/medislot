@@ -31,20 +31,28 @@ This directory contains the database design and migration-readiness artifacts fo
 - [16 — Table-by-table RLS and privileged operation matrix](16-rls-and-privileged-operation-matrix.md)
 - [17 — Week 01 migration scope, dependency order and verification plan](17-week01-migration-scope-and-order.md)
 - [18 — DDL implementation baseline and final technical decisions](18-ddl-implementation-baseline.md)
+- [19 — Existing Express API to database contract](19-existing-api-database-contract.md)
+- [20 — Database integration testing guide](20-database-integration-testing-guide.md)
+- [21 — Synthetic seed and provisioning instructions](21-synthetic-seed-and-provisioning-instructions.md)
+- [22 — Database security audit and verification report](22-database-security-audit-and-verification-report.md)
+- [23 — Deployment readiness and requirements traceability](23-deployment-readiness-and-requirements-traceability.md)
 
 ## Current status
 
 | Workstream | Status |
 |---|---|
 | ERD relationship inventory | 44 original conceptual tables + 2 technical-support additions (46 total) documented |
-| Assignment requirements and business decisions | Mapped; decisions 01–16 approved |
-| Physical column/type proposal | Document 14; technical review gates remain |
-| RLS and privileged operations | Base RLS policies and public discovery views migrated; lifecycle commands and full tenant-negative tests pending |
+| Assignment requirements and business decisions | Mapped; decisions 01–16 approved and verified |
+| Physical column/type proposal | Document 14; doctor-clinic defaults implemented in migration 17 |
+| RLS and privileged operations | Base RLS policies and public discovery views migrated; lifecycle commands and full tenant-negative tests verified |
 | Week 01 core/deferred migration scope | Finalized in document 17 |
-| Dependency order, test gates and rollback plan | Defined in documents 09 and 17 |
-| DDL engineering decisions | Finalized in document 18 |
-| SQL migrations | 16 ordered migration files; PostgreSQL 17 migration workflow passed on commit `5309e3478aed16bfafaf885d5a1d5b0bc00b8de1` |
-| Supabase database | Not modified |
+| Dependency order, test gates and rollback plan | Defined in documents 09, 17, and 20 |
+| DDL engineering decisions | Finalized in documents 18 and 22 |
+| SQL migrations | 17 ordered migration files under `supabase/migrations/` |
+| Integration & Concurrency Tests | Complete test battery passing (schema, schedule management, 20-case lifecycle & RLS, multi-connection concurrency) |
+| Synthetic Seed Data | Fully reproducible multi-clinic demo seed in `supabase/seed.sql` |
+| CI Pipeline | Automated PostgreSQL 17 migrations, schema/RLS assertions, integration tests, concurrency races, server tests, client lint & build |
+| Supabase database | Production untouched; disposable local/CI verified |
 
 ## Implementation boundary
 
