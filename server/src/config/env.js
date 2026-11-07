@@ -19,6 +19,8 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().optional(),
   SUPABASE_URL: optionalUrl,
   SUPABASE_PUBLISHABLE_KEY: optionalKey,
+  // Server-only key used solely by trusted maintenance jobs; never expose via VITE_*.
+  SUPABASE_SERVICE_ROLE_KEY: optionalKey,
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
 }).superRefine((values, context) => {
@@ -27,6 +29,13 @@ const envSchema = z.object({
       code: "custom",
       path: ["SUPABASE_URL"],
       message: "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be configured together.",
+    });
+  }
+  if (values.SUPABASE_SERVICE_ROLE_KEY && !values.SUPABASE_URL) {
+    context.addIssue({
+      code: "custom",
+      path: ["SUPABASE_SERVICE_ROLE_KEY"],
+      message: "SUPABASE_URL is required when configuring the server-only service role key.",
     });
   }
 });
