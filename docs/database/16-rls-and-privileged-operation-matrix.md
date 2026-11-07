@@ -167,4 +167,4 @@ Multiple clinics; clinic-scoped tenancy; authenticated patients only; clinic-con
 - [ ] Concurrency and rollback tests pass on disposable database.
 - [ ] Security toolkit checks 00–27 and B1–B7 pass before deployment.
 
-No SQL generated. No Supabase project or database modified.
+This document contains no SQL implementation. One initial core-schema migration exists separately; RLS policies and privileged functions remain unimplemented. No Supabase project or database has been modified.
