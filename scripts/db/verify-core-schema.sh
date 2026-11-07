@@ -153,6 +153,11 @@ begin
     raise exception 'Approval/rejection commands must be authenticated-only; internal resolver must remain private';
   end if;
 
+  if has_function_privilege('anon', 'public.cancel_appointment(uuid,text,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.cancel_appointment(uuid,text,text)', 'EXECUTE') then
+    raise exception 'Appointment cancellation must be callable only by authenticated users';
+  end if;
+
   if has_function_privilege('anon', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or not has_function_privilege('service_role', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE') then
@@ -225,6 +230,8 @@ declare
   v_replay_id uuid;
   v_rebook_id uuid;
   v_reject_id uuid;
+  v_cancel_id uuid;
+  v_cancel_status text;
   v_initial_status text;
   v_review_status text;
   v_different_payload_rejected boolean := false;
@@ -447,6 +454,41 @@ begin
          and reason = 'CI synthetic rejection'
      ) then
     raise exception 'Clinic-admin rejection must release the slot and record the reason';
+  end if;
+
+  -- Patient cancellation is allowed before the default 120-minute cutoff
+  -- and must be idempotent, release the claim, and write one cancellation row.
+  select b.appointment_id into v_cancel_id
+  from public.create_appointment(
+    '25000000-0000-4000-8000-000000000001',
+    (v_date + time '11:30') at time zone 'Asia/Kolkata',
+    'ci-booking-cancel-000001'
+  ) b;
+
+  select c.appointment_status into v_cancel_status
+  from public.cancel_appointment(
+    v_cancel_id, 'ci-cancellation-request-0001', null
+  ) c;
+
+  if v_cancel_status <> 'cancelled'
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = v_cancel_id and claim_status = 'released'
+     )
+     or (select count(*) from public.appointment_cancellations
+         where appointment_id = v_cancel_id) <> 1 then
+    raise exception 'Patient cancellation must release its claim and create one cancellation record';
+  end if;
+
+  select c.appointment_status into v_cancel_status
+  from public.cancel_appointment(
+    v_cancel_id, 'ci-cancellation-request-0001', null
+  ) c;
+
+  if v_cancel_status <> 'cancelled'
+     or (select count(*) from public.appointment_cancellations
+         where appointment_id = v_cancel_id) <> 1 then
+    raise exception 'Cancellation retry must return the original result without duplicating the record';
   end if;
 
   -- Restore the patient identity for subsequent fixture assertions.
