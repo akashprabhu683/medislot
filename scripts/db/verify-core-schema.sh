@@ -163,6 +163,12 @@ begin
     raise exception 'Appointment rescheduling must be callable only by authenticated users';
   end if;
 
+  if has_function_privilege('anon', 'public.expire_pending_appointments(integer)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.expire_pending_appointments(integer)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.expire_pending_appointments(integer)', 'EXECUTE') then
+    raise exception 'Pending expiry worker must be executable only by service_role';
+  end if;
+
   if has_function_privilege('anon', 'public.complete_appointment(uuid)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.complete_appointment(uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public._mark_appointment_outcome(uuid,text)', 'EXECUTE')
@@ -243,6 +249,8 @@ declare
   v_replay_id uuid;
   v_rebook_id uuid;
   v_reject_id uuid;
+  v_expire_id uuid;
+  v_expired_count integer;
   v_cancel_id uuid;
   v_cancel_status text;
   v_complete_id uuid;
@@ -515,6 +523,34 @@ begin
        where appointment_id = v_cancel_id and claim_status = 'active'
      ) then
     raise exception 'Approving a replacement must atomically switch the original and replacement claims';
+  end if;
+
+  -- The trusted expiry worker processes elapsed holds independently of a
+  -- subsequent booking request.
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000002',
+    true
+  );
+
+  select b.appointment_id into v_expire_id
+  from public.create_appointment(
+    '25000000-0000-4000-8000-000000000001',
+    (v_date + time '09:30') at time zone 'Asia/Kolkata',
+    'ci-booking-expiry-worker-001'
+  ) b;
+
+  update public.appointments
+     set pending_expires_at = now() - interval '1 second'
+   where id = v_expire_id;
+
+  select public.expire_pending_appointments(10) into v_expired_count;
+
+  if v_expired_count < 1
+     or not exists (select 1 from public.appointments where id = v_expire_id and status = 'expired')
+     or not exists (select 1 from public.doctor_booking_claims where appointment_id = v_expire_id and claim_status = 'expired')
+     or not exists (select 1 from public.slot_reservations where appointment_id = v_expire_id and status = 'expired') then
+    raise exception 'Trusted expiry worker must expire the appointment and release its claim and reservation';
   end if;
 
   -- Clinic administrator rejects a different pending booking with a reason.
