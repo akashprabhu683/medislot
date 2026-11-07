@@ -145,6 +145,14 @@ begin
     raise exception 'Appointment creation must be callable only by authenticated users';
   end if;
 
+  if has_function_privilege('anon', 'public.approve_appointment(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.approve_appointment(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.reject_appointment(uuid,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.reject_appointment(uuid,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public._resolve_pending_appointment(uuid,text,text)', 'EXECUTE') then
+    raise exception 'Approval/rejection commands must be authenticated-only; internal resolver must remain private';
+  end if;
+
   if has_function_privilege('anon', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or not has_function_privilege('service_role', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE') then
