@@ -95,11 +95,12 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.
 - [x] Role-aware appointment actions for doctors (approve/reject/complete/no-show) and clinic admins (approve/reject/no-show), enforced again by database authorization.
 - [x] Trusted clinic operating-hours and doctor weekly-schedule mutation RPCs, authenticated API routes, conflict reports and audit events.
-- [ ] Full clinic management dashboards for services, doctor affiliations and analytics.
+- [ ] Full clinic management dashboards for service configuration and advanced analytics.
 - [x] Service-role-only pending expiry worker and server cron command.
 - [ ] Full concurrency stress tests.
 - [x] Frontend weekly schedule editor for clinic administrators and doctors, with clinic-local times and appointment conflict feedback.
 - [x] Clinic-admin booking policy controls for instant/doctor approval and cancellation cutoff; existing appointments retain their policy snapshots.
+- [x] Clinic-scoped appointment analytics with date filters and status aggregates.
 - [ ] Expanded patient and clinic dashboards for profile and analytics.
 - [ ] Storage, verification, notification, review and audit workflows.
 
