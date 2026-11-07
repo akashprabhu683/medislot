@@ -140,7 +140,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Doctor-wide overlap strategy | Resolved: transaction advisory lock + deterministic overlap query |
 | Idempotency retention/scope | Resolved: patient+operation+key, 24 hours |
 | Profile/patient bootstrap | Implemented and synthetic identity test passed |
-| Doctor onboarding | Implemented; migration CI passed, behavioral onboarding tests pending |
+| Doctor onboarding | Implemented; migration CI passed, behavioral onboarding tests pending |\n| Doctor affiliation review | Implemented; clinic-admin scope, self-approval prevention, audit and authenticated-only RPC grants validated in PostgreSQL CI |
 | Clinic-admin provisioning | Implemented; service_role-only permission assertion passed in CI |
 | Availability query | Implemented; PostgreSQL 17 migration and schedule/claim behavior tests passed |
 | Atomic booking | Implemented; migration, idempotency replay/mismatch and stale-hold tests passed in CI |
