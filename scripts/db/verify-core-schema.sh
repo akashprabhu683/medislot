@@ -14,7 +14,7 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
 create or replace function auth.uid() returns uuid
-language sql stable as $ select null::uuid $;
+language sql stable as $$ select null::uuid $$;
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then
