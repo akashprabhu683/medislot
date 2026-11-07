@@ -101,7 +101,7 @@ export function createScheduleManagementRouter({ verifyAccessToken, createRpcCli
         p_doctor_clinic_id: affiliationId.data,
         p_sessions: sessions.data,
       });
-      if (error) return next(error);
+      if (error) return handleScheduleRpcError(error, res, next);
       return res.status(200).json({ success: true, data });
     } catch (error) {
       return next(error);
