@@ -124,14 +124,14 @@ as $$
       on dw.starts_at_local < cw.ends_at_local
      and dw.ends_at_local > cw.starts_at_local
     cross join lateral pg_catalog.generate_series(
-      p_local_date::timestamp + dw.starts_at_local,
-      p_local_date::timestamp + dw.ends_at_local
+      (p_local_date + dw.starts_at_local),
+      (p_local_date + dw.ends_at_local)
         - pg_catalog.make_interval(mins => sc.duration_minutes),
       pg_catalog.make_interval(mins => sc.slot_interval_minutes)
     ) as gs(local_start)
-    where gs.local_start >= p_local_date::timestamp + cw.starts_at_local
+    where gs.local_start >= (p_local_date + cw.starts_at_local)
       and gs.local_start + pg_catalog.make_interval(mins => sc.duration_minutes)
-          <= p_local_date::timestamp + cw.ends_at_local
+          <= (p_local_date + cw.ends_at_local)
   ),
   instants as (
     select distinct
