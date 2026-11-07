@@ -24,6 +24,8 @@ This directory contains the database design and migration-readiness artifacts fo
 - [09 — Migration architecture and execution plan](09-migration-architecture-and-execution-plan.md)
 - [10 — Internship assignment requirements traceability and scope audit](10-assignment-requirements-traceability.md)
 - [11 — Business decision register](11-business-decision-register.md)
+- [12 — Approved business schema and workflow specification](12-approved-business-schema-and-workflow-specification.md)
+- [13 — Role, tenant authorization and workflow matrix](13-role-tenant-authorization-matrix.md)
 
 ## Current status
 
@@ -34,10 +36,10 @@ This directory contains the database design and migration-readiness artifacts fo
 | Cross-table integrity audit | Documented |
 | ERD-confirmed PK/FK inventory | Consolidated |
 | Assignment requirements traceability | Documented against FULLSTACK_TASK1.pdf |
-| Full non-key column specification | Incomplete; assignment does not specify all physical attributes |
-| Lifecycle/state catalogues | Incomplete; key business decisions remain open |
+| Approved business attributes and workflow semantics | Documented in document 12; exact PostgreSQL types/constraints still require engineering review |
+| Business decisions and appointment lifecycle | Approved and reconciled in documents 11–12 |
 | Final FK delete actions and indexes | Partially proposed; require finalization |
-| RLS policies | Design matrix drafted; executable policies not yet defined |
+| Role/tenant authorization matrix | Approved design intent documented in document 13; executable RLS remains pending |
 | SQL migrations | Not generated |
 | Supabase application | Not modified by these documentation commits |
 
