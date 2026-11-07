@@ -75,6 +75,15 @@ begin
   where a.id = p_appointment_id
   for update;
 
+  if (v_actor_role = 'clinic_admin' and not public.is_clinic_admin_for(v_clinic_id))
+     or (v_actor_role = 'doctor' and (
+       not public.current_user_has_role('doctor')
+       or public.current_doctor_id() is distinct from v_doctor_id
+     )) then
+    raise exception 'Appointment outcome authorization changed during the request'
+      using errcode = '42501';
+  end if;
+
   if (p_outcome = 'completed' and v_status = 'completed')
      or (p_outcome = 'no_show' and v_status = 'no_show') then
     select case when p_outcome = 'completed' then a.completed_at else a.no_show_at end
