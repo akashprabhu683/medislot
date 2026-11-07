@@ -20,7 +20,7 @@ Source of truth: the three approved Mermaid ERDs under `docs/erd/`.
 | profiles | `id uuid PK` |
 | roles | `id uuid PK` |
 | user_roles | `id uuid PK`; `profile_id uuid FK → profiles.id`; `role_id uuid FK → roles.id` |
-| patients | `id uuid PK`; `profile_id uuid nullable FK → profiles.id` |
+| patients | `id uuid PK`; `profile_id uuid FK → profiles.id` (required and unique under approved Decision 16) |
 | doctors | `id uuid PK`; `profile_id uuid FK → profiles.id` |
 | organizations | `id uuid PK` |
 | organization_admins | `id uuid PK`; `profile_id uuid FK → profiles.id`; `organization_id uuid FK → organizations.id` |
@@ -94,7 +94,7 @@ The following are design proposals or business-integrity requirements documented
 - `roles.name` unique after the role catalogue is finalized.
 - `user_roles(profile_id, role_id)` unique.
 - `doctors.profile_id` unique.
-- Partial unique `patients(profile_id)` where profile_id is not null.
+- `patients.profile_id` is NOT NULL and UNIQUE: exactly one patient row per authenticated profile (approved Decision 16).
 - `organization_admins(profile_id, organization_id)` unique.
 - `clinic_admins(profile_id, clinic_id)` unique.
 - `clinic_specializations(clinic_id, specialization_id)` unique.
