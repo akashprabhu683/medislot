@@ -1,6 +1,6 @@
 # MEDISLOT — Week 01 Migration Scope, Dependency Order and Verification Plan
 
-Status: **Design and execution plan only. No executable migrations or database tests currently exist.**
+Status: **Design/execution plan plus one unvalidated core-schema migration. Database tests have not been run.**
 Authority: FULLSTACK_TASK1.pdf, approved decisions 01–16, documents 08–16 and the three ERDs.
 Target: Supabase PostgreSQL with Supabase Auth.
 Delivery boundary: Week 01 patient, doctor and clinic-administrator workflows. Multiple clinics remain supported.
@@ -68,9 +68,9 @@ Applying migrations to the connected/live Supabase project requires separate exp
 - Assignment requirements: mapped.
 - Core/deferred migration scope and dependency order: documented.
 - Physical schema and RLS intent: design only.
-- supabase/migrations/: no SQL migration files exist on main.
+- supabase/migrations/: one initial core-schema migration exists on main; it has not been executed or validated.
 - Local/remote migration history: no records found.
-- RLS policies and trusted database command functions: not implemented.
+- RLS policies and trusted database command functions: not implemented. RLS is enabled fail-closed in the initial schema migration, with no client policies/grants yet.
 - PostgreSQL migration/CI harness: not present or verified.
 - Connected Supabase project: no application tables were found in public during the audit; no migration has been applied.
 - No live database changes have been made.
