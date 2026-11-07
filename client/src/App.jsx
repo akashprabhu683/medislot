@@ -222,7 +222,6 @@ function App() {
 
   async function handleCheckSlots(serviceId) {
     setAvailabilityLoading(serviceId)
-    setBookingMessage('')
     try {
       const params = new URLSearchParams({ serviceId, date: searchDate })
       const result = await publicApiRequest(`/api/v1/availability?${params.toString()}`)
