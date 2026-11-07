@@ -215,6 +215,8 @@ declare
   v_schedule_id uuid;
   v_booking_id uuid;
   v_replay_id uuid;
+  v_rebook_id uuid;
+  v_initial_status text;
   v_different_payload_rejected boolean := false;
 begin
   v_weekday := extract(isodow from v_date)::smallint;
@@ -282,6 +284,9 @@ begin
     doctor_schedule_id, starts_at_local, ends_at_local, label
   ) values (v_schedule_id, '10:00', '10:30', 'CI break');
 
+  insert into public.clinic_booking_policies (clinic_id, confirmation_mode)
+  values ('21000000-0000-4000-8000-000000000001', 'doctor_approval');
+
   select count(*) into v_before
   from public.get_service_availability(
     '25000000-0000-4000-8000-000000000001', v_date
@@ -302,6 +307,18 @@ begin
     (v_date + time '09:00') at time zone 'Asia/Kolkata',
     'ci-booking-idempotency-0001'
   ) b;
+
+  select a.status into v_initial_status
+  from public.appointments a where a.id = v_booking_id;
+
+  if v_initial_status <> 'pending'
+     or not exists (
+       select 1 from public.slot_reservations r
+       where r.appointment_id = v_booking_id and r.status = 'active'
+         and r.expires_at > now()
+     ) then
+    raise exception 'Doctor-approval policy must create a pending appointment and active hold';
+  end if;
 
   select b.appointment_id into v_replay_id
   from public.create_appointment(
@@ -326,6 +343,25 @@ begin
 
   if not v_different_payload_rejected then
     raise exception 'Reusing a booking idempotency key with a different payload must fail';
+  end if;
+
+  -- Force the first hold stale, then retry the same slot with a new key.
+  update public.appointments
+     set pending_expires_at = now() - interval '1 second'
+   where id = v_booking_id;
+
+  select b.appointment_id into v_rebook_id
+  from public.create_appointment(
+    '25000000-0000-4000-8000-000000000001',
+    (v_date + time '09:00') at time zone 'Asia/Kolkata',
+    'ci-booking-idempotency-0002'
+  ) b;
+
+  if v_rebook_id is null or v_rebook_id = v_booking_id
+     or not exists (select 1 from public.appointments where id = v_booking_id and status = 'expired')
+     or not exists (select 1 from public.doctor_booking_claims where appointment_id = v_booking_id and claim_status = 'expired')
+     or not exists (select 1 from public.slot_reservations where appointment_id = v_booking_id and status = 'expired') then
+    raise exception 'A stale pending hold must expire and release its reservation and claim before rebooking';
   end if;
 
   select count(*) into v_after_claim
