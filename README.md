@@ -64,7 +64,7 @@ See [backend documentation](docs/backend/README.md) and the [Supabase authentica
 
 Start with [the database documentation index](docs/database/README.md). The approved ERDs are in `docs/erd/`.
 
-The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, service-role-only clinic-admin provisioning, and a schedule-aware availability RPC. A scheduled expiry worker and full tenant/concurrency tests are still in progress.
+The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, service-role-only clinic-admin provisioning, a schedule-aware availability RPC, atomic booking and lifecycle commands, and a service-role-only pending expiry worker. Full local Supabase validation and concurrency stress tests remain.
 
 ## Implementation status
 
@@ -80,13 +80,14 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Trusted doctor onboarding and service-role-only clinic-admin provisioning functions migration/permission checks passed.
 - [x] Database-backed schedule availability and atomic idempotent booking commands; synthetic behavior tests passed.
 - [x] Assigned-doctor/clinic-admin approval and rejection commands; synthetic behavior tests passed.
-- [x] Express API routes for public availability, authenticated booking, approval and rejection.
-- [ ] Booking lifecycle commands, full authorization/concurrency tests.
+- [x] Express API routes for public availability, authenticated booking, approval/rejection, cancellation, rescheduling, completion and no-show.
+- [ ] Full authorization-negative and concurrency stress tests.
 - [ ] Clinic/doctor discovery backed by real database records.
 - [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.
 - [x] Patient cancellation with clinic cutoff/admin override and idempotency.
 - [x] Assigned-doctor completion and doctor/clinic-admin no-show workflows.
-- [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.\n- [ ] Scheduled expiry worker and concurrency stress tests.
+- [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.
+- [ ] Scheduled expiry worker and concurrency stress tests.
 - [ ] Patient and clinic dashboards.
 - [ ] Storage, verification, notification, review and audit workflows.
 
@@ -102,6 +103,6 @@ supabase start
 supabase db reset
 ```
 
-The core schema migration starts fail-closed; the next migration adds scoped reads and safe public discovery views while keeping direct lifecycle writes denied. Patient and doctor bootstrap functions are available to authenticated users; doctor clinic affiliation remains pending until clinic approval. Clinic-admin provisioning is service_role-only. The availability RPC applies approved schedule precedence and claim checks. Atomic patient booking, doctor/admin approval/rejection, patient/admin cancellation, doctor completion and scoped no-show use trusted database RPCs through Express. Rescheduling is implemented for the same service/doctor; the scheduled expiry worker remains in progress. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
+The core schema migration starts fail-closed; the next migration adds scoped reads and safe public discovery views while keeping direct lifecycle writes denied. Patient and doctor bootstrap functions are available to authenticated users; doctor clinic affiliation remains pending until clinic approval. Clinic-admin provisioning is service_role-only. The availability RPC applies approved schedule precedence and claim checks. Atomic patient booking, doctor/admin approval/rejection, patient/admin cancellation, doctor completion and scoped no-show use trusted database RPCs through Express. Rescheduling is implemented for the same service/doctor. A trusted expiry runner is available as `npm run expire:pending` and should be scheduled every minute with a server-only service-role secret. Do not link or push migrations to the connected project until the disposable local validation and explicit live-database approval are complete.
 
 GitHub Actions also runs a PostgreSQL 17 schema verification job against a disposable CI database.
