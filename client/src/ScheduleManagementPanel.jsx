@@ -33,6 +33,9 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
   const [targets, setTargets] = useState({ clinics: [], doctor_affiliations: [] });
   const [loading, setLoading] = useState(true);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [policySaving, setPolicySaving] = useState(false);
+  const [policyForm, setPolicyForm] = useState({ confirmationMode: "instant", cancellationCutoff: "120" });
+  const [policyMessage, setPolicyMessage] = useState("");
   const [selectedClinic, setSelectedClinic] = useState("");
   const [selectedAffiliation, setSelectedAffiliation] = useState("");
   const [sessions, setSessions] = useState([]);
@@ -48,6 +51,28 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     () => targets.doctor_affiliations.find((item) => item.doctor_clinic_id === selectedAffiliation),
     [targets.doctor_affiliations, selectedAffiliation],
   );
+  async function saveBookingPolicy(event) {
+    event.preventDefault();
+    if (!clinic || policySaving) return;
+    setPolicySaving(true);
+    setPolicyMessage("");
+    try {
+      const result = await apiRequest(`/api/v1/schedules/clinics/${selectedClinic}/booking-policy`, {
+        method: "PUT",
+        body: JSON.stringify({
+          confirmationMode: policyForm.confirmationMode,
+          patientCancellationCutoffMinutes: Number(policyForm.cancellationCutoff),
+        }),
+      });
+      setPolicyMessage(`Booking policy saved. New bookings will use policy version ${result.policy_version}.`);
+      await loadTargets();
+    } catch (error) {
+      setPolicyMessage(error.message || "Booking policy could not be saved.");
+    } finally {
+      setPolicySaving(false);
+    }
+  }
+
   const canEditClinic = isClinicAdmin && targets.clinics.length > 0;
   const canEditDoctor = (isDoctor || isClinicAdmin) && targets.doctor_affiliations.length > 0;
 
@@ -87,6 +112,15 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     }
     // Synchronize the editor draft with the newly selected target.
     setSessions(editableSessions(selectedTarget.sessions, selectedTarget.local_today || localToday()));
+    if (resolvedTab === "clinic") {
+      // Synchronize clinic policy controls when the selected clinic changes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPolicyForm({
+        confirmationMode: selectedTarget.confirmation_mode || "instant",
+        cancellationCutoff: String(selectedTarget.patient_cancellation_cutoff_minutes ?? 120),
+      });
+      setPolicyMessage("");
+    }
     setConflicts([]);
     setMessage("");
   }, [selectedTarget, resolvedTab]);
@@ -174,6 +208,29 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                 {targets.doctor_affiliations.map((item) => <option key={item.doctor_clinic_id} value={item.doctor_clinic_id}>{item.doctor_name} · {item.clinic_name}</option>)}
               </select>
             </label>
+          )}
+
+          {resolvedTab === "clinic" && clinic && (
+            <form className="booking-policy-editor" onSubmit={saveBookingPolicy}>
+              <div>
+                <strong>Booking policy</strong>
+                <p>Policy changes apply to new bookings only. Existing appointments keep their original policy snapshot.</p>
+              </div>
+              <label>Booking confirmation
+                <select value={policyForm.confirmationMode} onChange={(event) => setPolicyForm((current) => ({ ...current, confirmationMode: event.target.value }))}>
+                  <option value="instant">Instant confirmation</option>
+                  <option value="doctor_approval">Doctor approval required</option>
+                </select>
+              </label>
+              <label>Patient cancellation cutoff (minutes)
+                <input type="number" min="0" max="10080" step="1" required value={policyForm.cancellationCutoff} onChange={(event) => setPolicyForm((current) => ({ ...current, cancellationCutoff: event.target.value }))} />
+              </label>
+              <div className="schedule-editor-actions">
+                <span className="schedule-policy-version">Current version: {clinic.policy_version ?? 1}</span>
+                <button className="button button-primary" type="submit" disabled={policySaving}>{policySaving ? "Saving…" : "Save booking policy"}</button>
+              </div>
+              {policyMessage && <p className="booking-feedback" role="status">{policyMessage}</p>}
+            </form>
           )}
 
           {selectedTarget && (
