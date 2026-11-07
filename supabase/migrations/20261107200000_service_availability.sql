@@ -136,14 +136,27 @@ as $$
           <= (p_local_date + cw.ends_at_local)
   ),
   instants as (
-    select distinct
+    -- Resolve local wall-clock starts to every valid UTC instant. Normal
+    -- times yield one row, ambiguous DST folds yield two offset choices,
+    -- and nonexistent DST times yield no row.
+    select
       ps.*,
-      (ps.local_start at time zone ps.timezone) as starts_at,
-      (ps.local_end at time zone ps.timezone) as ends_at
+      candidate.candidate_start as starts_at,
+      candidate.candidate_start
+        + pg_catalog.make_interval(mins => ps.duration_minutes) as ends_at
     from possible_slots ps
-    where
+    cross join lateral pg_catalog.generate_series(
+      (ps.local_start at time zone ps.timezone) - interval '3 hours',
+      (ps.local_start at time zone ps.timezone) + interval '3 hours',
+      interval '1 minute'
+    ) as candidate(candidate_start)
+    where (candidate.candidate_start at time zone ps.timezone) = ps.local_start
+      and (
+        candidate.candidate_start
+          + pg_catalog.make_interval(mins => ps.duration_minutes)
+      ) at time zone ps.timezone = ps.local_end
       -- Recurring-session breaks.
-      not exists (
+      and not exists (
         select 1
         from public.doctor_schedule_breaks b
         where ps.schedule_id is not null
