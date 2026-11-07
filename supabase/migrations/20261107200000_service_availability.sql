@@ -42,6 +42,8 @@ as $$
       and d.is_active
       and dc.is_active
       and dc.verification_status = 'approved'
+      and p_local_date between (now() at time zone c.timezone)::date
+                           and (now() at time zone c.timezone)::date + 90
   ),
   clinic_exception as (
     select e.exception_type, e.id
@@ -165,7 +167,7 @@ as $$
   from instants i
   where
     -- Do not offer past slots using the clinic's own local clock.
-    i.starts_at > (now() at time zone i.timezone) at time zone i.timezone
+    i.starts_at > now()
     -- Global doctor unavailability and affiliation-specific unavailability.
     and not exists (
       select 1
