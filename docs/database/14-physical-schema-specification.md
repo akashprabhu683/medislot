@@ -1,6 +1,6 @@
 # MEDISLOT — Physical Schema Specification (Week 01)
 
-Status: **Technical design proposal for review; not executable DDL**
+Status: **Approved Week 01 physical baseline; executable migrations are authored separately**
 Target: Supabase PostgreSQL
 Authority: approved decisions in document 11, business/workflow specification 12, authorization matrix 13, and the three source ERDs.
 Scope: Week 01 patient, doctor, clinic, scheduling, booking and audit workflows.
@@ -27,13 +27,13 @@ Scope: Week 01 patient, doctor, clinic, scheduling, booking and audit workflows.
 | Area | Tables |
 |---|---|
 | Identity and roles | profiles, roles, user_roles, patients, doctors |
-| Clinics and catalogue | clinics, clinic_admins, clinic_contacts, specializations, clinic_specializations, doctor_specializations, doctor_clinics, doctor_clinic_services |
-| Scheduling | clinic_operating_sessions, clinic_operating_exceptions, clinic_operating_exception_sessions, doctor_schedules, doctor_schedule_breaks, doctor_schedule_exceptions, doctor_schedule_exception_sessions, doctor_schedule_exception_breaks, doctor_unavailability, doctor_clinic_service_schedules |
-| Booking and audit | clinic_booking_policies, appointments, appointment_history, appointment_cancellations, slot_reservations, audit_logs |
+| Clinics and catalogue | clinics, clinic_admins, specializations, clinic_specializations, doctor_specializations, doctor_clinics, doctor_clinic_services |
+| Scheduling | clinic_operating_sessions, clinic_operating_exceptions, clinic_operating_exception_sessions, doctor_schedules, doctor_schedule_breaks, doctor_schedule_exceptions, doctor_schedule_exception_sessions, doctor_schedule_exception_breaks, doctor_unavailability |
+| Booking and audit | clinic_booking_policies, appointments, appointment_history, appointment_cancellations, slot_reservations, doctor_booking_claims, idempotency_requests, audit_logs |
 
 ### Deferred / optional
 
-Organizations and organization administration/registration, clinic registration requests, clinic facilities, document-based doctor verification, notifications and delivery logs, reminder settings, waitlists/offers, and doctor/clinic reviews are not Week 01 migration blockers. Organization membership grants no Week 01 application permission. Do not create permissive placeholder RLS policies for deferred tables.
+Organizations and organization administration/registration, clinic registration requests, clinic_contacts, clinic facilities, document-based doctor verification, doctor_clinic_service_schedules, notifications and delivery logs, reminder settings, waitlists/offers, and doctor/clinic reviews are deferred from the Week 01 migration. Organization membership grants no Week 01 application permission. Do not create permissive placeholder RLS policies for deferred tables.
 
 ## 3. Proposed column-level specification
 
@@ -55,7 +55,6 @@ All tables below use UUID id primary keys unless noted. NN means NOT NULL; FK me
 |---|---|
 | clinics | id uuid PK; name text NN; description text NULL; address_line1 text NN; address_line2 text NULL; locality text NULL; city text NN; state text NN; postal_code text NULL; country_code char(2) NN; contact_phone text NN; contact_email text NN; timezone text NN (validated IANA zone); is_active boolean NN DEFAULT true; timestamps. Optional organization_id is deferred and nullable if retained. |
 | clinic_admins | id uuid PK; profile_id uuid NN FK profiles; clinic_id uuid NN FK clinics; is_active boolean NN DEFAULT true; created_at timestamptz NN. Unique active profile_id + clinic_id; retain inactive history. |
-| clinic_contacts | id uuid PK; clinic_id uuid NN FK clinics; label text NN; contact_name text NULL; phone text NULL; email text NULL; is_primary boolean NN DEFAULT false; timestamps. Optional if clinic-level contact fields suffice. |
 | specializations | id uuid PK; name text NN UQ; description text NULL; is_active boolean NN DEFAULT true; timestamps. |
 | clinic_specializations | id uuid PK; clinic_id uuid NN FK clinics; specialization_id uuid NN FK specializations; is_active boolean NN DEFAULT true; created_at timestamptz NN. Unique clinic_id + specialization_id. |
 | doctor_specializations | id uuid PK; doctor_id uuid NN FK doctors; specialization_id uuid NN FK specializations; created_at timestamptz NN. Unique doctor_id + specialization_id. |
@@ -80,7 +79,6 @@ All tables below use UUID id primary keys unless noted. NN means NOT NULL; FK me
 | doctor_schedule_exception_sessions | id uuid PK; exception_id uuid NN FK doctor_schedule_exceptions; starts_at_local time NN; ends_at_local time NN; created_at timestamptz NN. Required only for altered-hours exceptions. |
 | doctor_schedule_exception_breaks | id uuid PK; exception_session_id uuid NN FK doctor_schedule_exception_sessions; starts_at_local time NN; ends_at_local time NN; label text NULL; created_at timestamptz NN. Break must be inside parent session. |
 | doctor_unavailability | id uuid PK; doctor_id uuid NN FK doctors; doctor_clinic_id uuid NULL FK doctor_clinics; starts_at, ends_at timestamptz NN; reason text NULL; timestamps. Null affiliation means doctor-wide; non-null affiliation must belong to the same doctor. End must follow start. |
-| doctor_clinic_service_schedules | id uuid PK; doctor_clinic_service_id uuid NN FK doctor_clinic_services; weekday smallint NN; starts_at_local, ends_at_local time NN; effective_from date NN; effective_to date NULL; is_active boolean NN DEFAULT true; timestamps. Presence narrows, never expands, base availability. |
 
 For recurring schedule rows, weekday is 1–7; effective_to is null or on/after effective_from; start/end form a positive same-day interval. Overnight windows are split into explicit rows. Reject overlapping active rows for the same owner/weekday/effective period unless a deliberate priority rule is introduced.
 
@@ -93,6 +91,9 @@ For recurring schedule rows, weekday is 1–7; effective_to is null or on/after 
 | appointment_history | id uuid PK; appointment_id uuid NN FK appointments; actor_profile_id uuid NULL FK profiles; actor_role text NULL; event_type text NN; from_status, to_status text NULL; reason text NULL; metadata jsonb NN DEFAULT '{}'; created_at timestamptz NN DEFAULT now(). Append-only; null actor only for trusted system events. |
 | appointment_cancellations | id uuid PK; appointment_id uuid NN UQ FK appointments; cancelled_by_profile_id uuid NULL FK profiles; actor_role text NN; reason text NULL; cancellation_source text NN; cutoff_minutes_snapshot integer NN; cancelled_at timestamptz NN DEFAULT now(). Staff override requires a non-empty reason. |
 | slot_reservations | id uuid PK; appointment_id uuid NN UQ FK appointments; slot_start_at, slot_end_at, expires_at timestamptz NN; status text NN (active/consumed/released/expired); created_at timestamptz NN; consumed_at timestamptz NULL. One reservation belongs to exactly one pending appointment; patient and service are derived through that appointment. End after start; only pending approval bookings create a reservation. |
+| slot_reservations | id uuid PK; appointment_id uuid NN UQ FK appointments; slot_start_at, slot_end_at, expires_at timestamptz NN; status text NN; created_at timestamptz NN; consumed_at timestamptz NULL. Pending approval only; no duplicated patient/service/idempotency fields. |
+| doctor_booking_claims | id uuid PK; doctor_id uuid NN FK doctors; clinic_id uuid NN FK clinics; appointment_id uuid NN UQ FK appointments; claim_start_at, claim_end_at timestamptz NN; claim_status text NN; created_at timestamptz NN; released_at timestamptz NULL. One claim per appointment; active claims serialize doctor-wide buffered intervals. |
+| idempotency_requests | id uuid PK; patient_id uuid NN FK patients; operation text NN; idempotency_key text NN; request_hash text NN; resource_type text NN; resource_id uuid NULL; response_status integer NULL; created_at, expires_at timestamptz NN. Unique patient + operation + key; 24-hour replay retention. |
 | audit_logs | id uuid PK; actor_profile_id uuid NULL FK profiles; clinic_id uuid NULL FK clinics; action text NN; entity_type text NN; entity_id uuid NULL; outcome text NN; reason text NULL; metadata jsonb NN DEFAULT '{}'; request_id text NULL; created_at timestamptz NN DEFAULT now(). Append-only; organization scope deferred. |
 
 Week 01 removes the optional slot_reservations.waitlist_offer_id relationship because waitlist tables are deferred. A slot_reservations row is created only for a pending appointment in doctor-approval mode and has a required unique appointment_id. Patient and service ownership are derived through the appointment; they are not duplicated in the reservation. Instant-confirmed appointments do not create reservation rows. Guest/provisional patient rows are not supported: patients.profile_id is required and unique.
@@ -245,3 +246,20 @@ These are engineering choices, not unresolved business-policy questions:
 - No Supabase schema, data, RLS, functions, storage buckets or project settings were changed.
 - No real patient data is required or permitted for this educational prototype.
 - This is a proposed engineering specification and must be reviewed before becoming the final DDL contract.
+
+
+## 12. Final Week 01 implementation baseline
+
+Document 17 defines the authoritative 29-table migration set. Document 18 resolves the remaining DDL engineering defaults. Where this earlier specification conflicts with either document, documents 17 and 18 take precedence.
+
+Key final decisions:
+- clinic_contacts and doctor_clinic_service_schedules are deferred; clinics stores contact fields and services inherit doctor-clinic hours.
+- doctor_booking_claims and idempotency_requests are required core support tables.
+- Doctor-wide overlap uses one canonical transaction-scoped advisory lock per doctor plus deterministic active-claim range checks. Every writer must use trusted database commands. No application-side check-then-insert.
+- Each appointment owns one claim. Pending doctor-approval appointments additionally own one reservation; instant appointments do not.
+- Idempotency replay records are scoped by patient + operation + key and retained for 24 hours.
+- Patient bootstrap derives ownership from auth.uid(); it never accepts a client-supplied profile or patient ID.
+- Service duration/interval defaults are 30 minutes, buffers default to zero, and numeric bounds are specified in document 18.
+- Schedule changes do not silently modify existing appointments; administrators receive a conflict report and resolve affected appointments explicitly.
+
+See [18 — DDL Implementation Baseline](18-ddl-implementation-baseline.md) for the full engineering contract.
