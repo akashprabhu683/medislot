@@ -28,34 +28,26 @@ This directory contains the database design and migration-readiness artifacts fo
 - [13 — Role, tenant authorization and workflow matrix](13-role-tenant-authorization-matrix.md)
 - [14 — Week 01 physical schema specification](14-physical-schema-specification.md)
 - [15 — Technical decisions and RLS security design](15-technical-decisions-and-rls-security-design.md)
+- [16 — Table-by-table RLS and privileged operation matrix](16-rls-and-privileged-operation-matrix.md)
+- [17 — Week 01 migration scope, dependency order and verification plan](17-week01-migration-scope-and-order.md)
 
 ## Current status
 
 | Workstream | Status |
 |---|---|
-| ERD relationship inventory | Documented — 44 original conceptual tables + 2 technical-support additions (46 total) |
-| Physical design reviews | Six review documents committed |
-| Cross-table integrity audit | Documented |
-| ERD-confirmed PK/FK inventory | Consolidated |
-| Assignment requirements traceability | Documented against FULLSTACK_TASK1.pdf |
-| Approved business attributes and workflow semantics | Approved in documents 11–12 |
-| Role/tenant authorization intent | Documented in document 13; executable RLS pending |
-| Week 01 physical column/type proposal | Documented in document 14; review gates remain |
-| FK delete actions and indexes | Proposed in document 14; require final technical approval |
-| Booking concurrency strategy | Proposed doctor-wide buffered claim table + PostgreSQL range exclusion; disposable-database proof pending |
-| Idempotency | Dedicated idempotency_requests table proposed for booking and mutation retries |
-| RLS/security design | Table-group policy intent documented in document 15; executable policies and negative tests pending |
+| ERD relationship inventory | 44 original conceptual tables + 2 technical-support additions (46 total) documented |
+| Assignment requirements and business decisions | Mapped; decisions 01–16 approved |
+| Physical column/type proposal | Document 14; technical review gates remain |
+| RLS and privileged operations | Documents 15–16; executable policies and negative tests pending |
+| Week 01 core/deferred migration scope | Finalized in document 17 |
+| Dependency order, test gates and rollback plan | Defined in documents 09 and 17 |
 | SQL migrations | Not generated |
-| Supabase application | Not modified |
+| Supabase database | Not modified |
 
-## Important implementation boundary
+## Implementation boundary
 
-The ERDs and document 08 define the original 44-table conceptual model plus two technical-support additions: doctor_booking_claims and idempotency_requests. Documents 11–13 record approved business decisions and authorization intent. Document 14 proposes Week 01 physical columns, types, constraints, indexes and FK actions. Document 15 recommends the database-level concurrency model, idempotency design, schedule-change behavior, retention defaults and table-group RLS/security boundaries.
+The 46-entity model is the complete documented architecture catalogue, not the required Week 01 migration count. Document 17 defines the minimum core migration set and explicitly defers organization onboarding, credential documents, service-specific schedules, notifications/reminders, waitlists and reviews. Deferred modules must not block the assignment's core booking workflow.
 
-Documents 14–15 are technical proposals, not executable DDL. Patient booking identity is now approved as authenticated-only: every patient row must link to one authenticated profile, and guest booking is out of scope. Engineering details such as exact exclusion-constraint syntax, RLS expressions, grants and privileged function hardening must be proven in a disposable database. Deferred modules must not block the Week 01 core workflow.
+Patient booking is authenticated-only. Every patient row links to exactly one authenticated profile. Clinic is the Week 01 authorization boundary; only patient, doctor and clinic_admin are application roles. Doctor-wide buffered overlap across clinics, idempotency, pending holds and atomic appointment history are core integrity requirements.
 
-No SQL is included in these specifications. Do not generate placeholder migrations or apply changes to Supabase before the physical and security review gates are approved.
-
-## Recommended next implementation action
-
-Review documents 14–15 and confirm the patient booking identity rule. Next finalize exact RLS expressions, grants and privileged-function implementation. Only after explicit approval of those gates should ordered SQL migrations and database tests be generated for a disposable Supabase environment. Applying anything to the user's live Supabase project requires separate explicit authorization.
+No SQL has been generated and Supabase has not been modified. SQL generation is a separate phase after the reservation/claim lifecycle, exact physical constraints, RLS/grants/functions and disposable-database proof are reviewed. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
