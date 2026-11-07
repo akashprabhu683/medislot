@@ -45,9 +45,9 @@ This directory contains the database design and migration-readiness artifacts fo
 
 ## Important implementation boundary
 
-Do not treat a relationship diagram or assignment brief as a complete physical schema. The ERDs show the 44-table structure and key/FK columns. FULLSTACK_TASK1.pdf defines product capabilities and quality requirements, but leaves important physical attributes, lifecycle transitions, scheduling semantics and authorization details to the implementation team.
+Do not treat a relationship diagram or assignment brief as a complete physical schema. The ERDs show the 44-table structure and key/FK columns. The approved business rules and proposed core physical attributes are now specified in documents 11–13. Document 08 remains the source for ERD-confirmed PK/FK columns. Exact PostgreSQL types, nullability, constraints, indexes, FK delete actions, executable RLS and privileged function hardening still require technical review. Deferred modules must not block the Week 01 core workflow.
 
-The canonical inventory records only what the ERDs establish. The assignment traceability document maps required features to existing data domains and separates core Week 01 scope from optional/advanced extensions. Executable migrations must be generated from a completed column-level specification and reviewed decisions, not guessed fields or placeholder state machines.
+No executable DDL is present in these specifications. Do not infer exact SQL definitions from proposed business attributes or generate placeholder migrations.
 
 ## Recommended next implementation action
 
