@@ -287,6 +287,34 @@ function App() {
     }
   }
 
+  async function handleRescheduleAppointment(appointmentId, serviceId, slot) {
+    if (appointmentActionLoading) return
+    setAppointmentActionLoading(appointmentId)
+    setAppointmentActionMessage('')
+    try {
+      const result = await apiRequest(`/api/v1/appointments/${appointmentId}/reschedule`, {
+        method: 'POST',
+        body: JSON.stringify({
+          startAt: slot.slot_start_at,
+          idempotencyKey: globalThis.crypto.randomUUID(),
+        }),
+      })
+      setAppointmentActionMessage(
+        result.appointment_status === 'pending'
+          ? 'Replacement request submitted. Your current confirmed appointment remains active until the clinic approves the new slot.'
+          : 'Appointment rescheduled successfully.',
+      )
+      setAvailabilityByService((current) => ({ ...current, [serviceId]: [] }))
+      const refreshed = await apiRequest('/api/v1/appointments/mine')
+      setMyAppointments(refreshed.appointments ?? [])
+      setCanCancelAppointments(Boolean(refreshed.canCancel))
+    } catch (error) {
+      setAppointmentActionMessage(error.message || 'The appointment could not be rescheduled.')
+    } finally {
+      setAppointmentActionLoading('')
+    }
+  }
+
   async function handleBookSlot(serviceId, slot) {
     if (!user) {
       setAuthMessage('')
@@ -541,16 +569,50 @@ function App() {
                       timeStyle: 'short',
                     }).format(new Date(appointment.scheduled_start_at))}</small>
                   </div>
-                  {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
-                    <button
-                      className="button button-outline"
-                      type="button"
-                      onClick={() => handleCancelAppointment(appointment.id)}
-                      disabled={appointmentActionLoading === appointment.id}
-                    >
-                      {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
-                    </button>
-                  )}
+                  <div className="appointment-actions">
+                    {canCancelAppointments && appointment.status === 'confirmed' && (
+                      <>
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
+                          disabled={availabilityLoading === appointment.doctor_clinic_service_id}
+                        >
+                          {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
+                        </button>
+                        {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
+                          <div className="slot-list appointment-slot-list">
+                            {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
+                              <button
+                                className="slot-button"
+                                type="button"
+                                key={slot.slot_start_at}
+                                onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
+                                disabled={appointmentActionLoading === appointment.id}
+                              >
+                                {new Intl.DateTimeFormat('en-IN', {
+                                  timeZone: appointment.clinic_timezone,
+                                  dateStyle: 'medium',
+                                  timeStyle: 'short',
+                                }).format(new Date(slot.slot_start_at))}
+                                {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
+                      <button
+                        className="button button-outline"
+                        type="button"
+                        onClick={() => handleCancelAppointment(appointment.id)}
+                        disabled={appointmentActionLoading === appointment.id}
+                      >
+                        {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
+                      </button>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>
