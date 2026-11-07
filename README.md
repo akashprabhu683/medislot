@@ -89,10 +89,10 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.
 - [x] Patient cancellation with clinic cutoff/admin override and idempotency.
 - [x] Assigned-doctor completion and doctor/clinic-admin no-show workflows.
-- [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.
+- [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.\n- [x] Role-aware appointment actions for doctors (approve/reject/complete/no-show) and clinic admins (approve/reject/no-show), enforced again by database authorization.\n- [ ] Full clinic management dashboards for staff schedule, services, doctor affiliations and analytics.
 - [x] Service-role-only pending expiry worker and server cron command.
 - [ ] Full concurrency stress tests.
-- [ ] Patient and clinic dashboards.
+- [ ] Expanded patient and clinic dashboards for profile, schedule management and analytics.
 - [ ] Storage, verification, notification, review and audit workflows.
 
 The landing-page search now queries live Supabase discovery views, displays only approved doctor services, retrieves real availability, and submits bookings through the trusted API. It shows an empty state when no clinic records are configured; it does not fabricate clinics or doctors.
