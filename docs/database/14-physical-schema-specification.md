@@ -226,7 +226,7 @@ These are engineering choices, not unresolved business-policy questions:
 1. Confirm canonical naming and whether profile contact details are the single source of truth; avoid duplicate editable values.
 2. Decide whether clinic_contacts is required or clinic-level contact fields suffice.
 3. Decide whether service-level duration/interval/buffer is sufficient or doctor-clinic defaults are also needed.
-4. Decide reservation-to-appointment lifecycle and whether a separate idempotency table is cleaner than key/hash fields on reservations.
+4. Verify the finalized one-to-one appointment/reservation and appointment/claim constraints in DDL; idempotency metadata belongs only in idempotency_requests.
 5. Define active-replacement uniqueness while retaining failed reschedule attempts.
 6. Select and prove the doctor-wide overlap lock/range strategy.
 7. Set safe min/max values for duration, interval, buffer, cancellation cutoff and hold.
