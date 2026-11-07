@@ -1,6 +1,6 @@
 # MEDISLOT — DDL Implementation Baseline and Final Technical Decisions
 
-Status: **Core schema, RLS, onboarding and schedule-aware availability migrations authored; booking lifecycle commands remain**
+Status: **Core schema, RLS, onboarding, availability and complete appointment lifecycle migrations authored; PostgreSQL 17 CI checks pass**
 Scope: Week 01 core database only (29 tables/entities listed in document 17).
 This document resolves technical implementation choices without changing the approved business decisions.
 
@@ -146,7 +146,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Atomic booking | Implemented; migration, idempotency replay/mismatch and stale-hold tests passed in CI |
 | Approval/rejection | Implemented; doctor approval and clinic-admin rejection behavior tests passed in CI |
 | Cancellation | Implemented; patient cancellation and idempotent retry tests passed in CI |
-| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |
+| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |\n| Rescheduling | Implemented; instant and approval-mode linked replacement workflows tested in CI |\n| Pending expiry | Service-role-only batch worker implemented; CI verifies privilege boundary and expiry behavior |
 | Rescheduling | Implemented; approval-mode preserve/reject/retry/atomic-switch tests passed in CI |
 | API availability/booking/review routes | Implemented; server route tests running |
 | Schedule mutation semantics | Resolved |
