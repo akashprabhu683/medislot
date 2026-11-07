@@ -1,6 +1,6 @@
 # MEDISLOT — DDL Implementation Baseline and Final Technical Decisions
 
-Status: **Core schema, RLS, patient bootstrap, and doctor/admin onboarding migrations authored; booking lifecycle commands remain**
+Status: **Core schema, RLS, onboarding and schedule-aware availability migrations authored; booking lifecycle commands remain**
 Scope: Week 01 core database only (29 tables/entities listed in document 17).
 This document resolves technical implementation choices without changing the approved business decisions.
 
@@ -71,12 +71,21 @@ All service intervals must be positive. The command validates that the interval/
 - Patient profile creation is an authenticated, idempotent database command that derives the user from auth.uid(); it accepts full_name and phone_e164 but never a profile_id/patient_id.
 - The command reads email from auth.users, normalizes it, creates/updates the caller's profile, creates exactly one patients row with required profile_id/full_name/email/phone, and assigns only the patient role.
 - The patient cannot invoke the command for another user or assign doctor/clinic_admin.
-- Doctor onboarding is authenticated and caller-bound: the command creates/updates the caller profile and doctor, assigns only the doctor role, and creates a pending inactive clinic affiliation plus its service. Clinic and specialization must already be active, and the specialization must be offered by that clinic. The clinic must approve the affiliation before discovery or booking.\n- Clinic-admin provisioning is a separate SECURITY DEFINER command executable only by `service_role`; the target must be an existing active profile and the clinic must be active. Browser roles cannot grant clinic_admin or create clinic-admin memberships.\n- Doctor onboarding never approves an affiliation, and a doctor cannot self-assign clinic-admin.
+- Doctor onboarding is authenticated and caller-bound: the command creates/updates the caller profile and doctor, assigns only the doctor role, and creates a pending inactive clinic affiliation plus its service. Clinic and specialization must already be active, and the specialization must be offered by that clinic. The clinic must approve the affiliation before discovery or booking.
+- Clinic-admin provisioning is a separate SECURITY DEFINER command executable only by `service_role`; the target must be an existing active profile and the clinic must be active. Browser roles cannot grant clinic_admin or create clinic-admin memberships.
+- Doctor onboarding never approves an affiliation, and a doctor cannot self-assign clinic-admin.
 - If the profile bootstrap command fails, no partial patient row is committed. The caller can safely retry after correcting input.
 
 This avoids a signup trigger that could fail the Supabase Auth signup transaction and avoids accepting a client-supplied owner ID.
 
-## 7. Schedule mutation behavior
+## 7. Availability query implementation
+
+- `public.get_service_availability(service_id, clinic_local_date)` is a read-only SECURITY DEFINER RPC executable by anon/authenticated callers. It returns only slot start/end instants for an active, approved service affiliation.
+- The query enforces clinic-local date bounds (today through 90 days), clinic weekly hours or altered-hours/closed exception precedence, doctor weekly hours or altered-hours/unavailable exception precedence, recurring and exception breaks, global/affiliation doctor unavailability, service duration/interval/buffers, and active doctor-wide claims across clinics.
+- Pending claims are considered occupied only while their 30-minute approval hold remains valid. Booking commands must still expire stale holds and repeat the overlap check under the doctor advisory lock; availability is advisory, never the booking integrity boundary.
+- PostgreSQL resolves local wall-clock timestamps using its timezone rules. The booking command/API must explicitly validate DST gaps and ambiguous local times and require an explicit offset/fold where needed; this is not yet implemented in the booking layer.
+
+## 8. Schedule mutation behavior
 
 - Existing appointment UTC instants and clinic timezone snapshots are immutable.
 - A schedule change affects future availability and new bookings only.
@@ -86,7 +95,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - Timezone names are validated against pg_timezone_names in a trigger/command, not a CHECK constraint that relies on a non-immutable catalog lookup.
 - Ambiguous/nonexistent daylight-saving local times are resolved/rejected in the server command using the clinic IANA timezone; persisted appointment instants are unambiguous.
 
-## 8. Naming, FK and integrity conventions
+## 9. Naming, FK and integrity conventions
 
 - Use singular semantic table names already established in the ERDs/docs (plural table names as currently specified).
 - All application-owned IDs are uuid with gen_random_uuid(); profiles.id is the Auth UUID.
@@ -97,7 +106,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - One service per affiliation+specialization is unique. Multiple named variants for the same specialization are deferred until the business model needs them.
 - Audit/history rows are append-only. No application role receives UPDATE/DELETE.
 
-## 9. Migration and test execution defaults
+## 10. Migration and test execution defaults
 
 - Supabase CLI migration layout: `supabase/config.toml`, ordered timestamped SQL in `supabase/migrations/`, synthetic seed data in `supabase/seed.sql`.
 - Use Supabase local development stack (Docker) for validation, not the connected project. CI starts a disposable local Supabase/Postgres instance and runs `supabase db reset`.
@@ -105,7 +114,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - If the local Supabase CLI/Docker runtime is unavailable in the current environment, SQL remains committed but is explicitly marked unexecuted; do not claim database tests passed.
 - Live Supabase migration requires a separate explicit user approval.
 
-## 10. Resolved gate status
+## 11. Resolved gate status
 
 | Gate | Result |
 |---|---|
@@ -113,10 +122,12 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Reservation/claim ownership | Resolved |
 | Doctor-wide overlap strategy | Resolved: transaction advisory lock + deterministic overlap query |
 | Idempotency retention/scope | Resolved: patient+operation+key, 24 hours |
-| Profile/patient bootstrap | Implemented: auth.uid()-derived trusted patient command |\n| Doctor onboarding | Implemented: caller-bound doctor profile + pending clinic affiliation; migration CI pending |\n| Clinic-admin provisioning | Implemented: service_role-only trusted provisioning command; migration CI pending |
-| Schedule mutation semantics | Resolved |
+| Profile/patient bootstrap | Implemented and synthetic identity test passed |
+| Doctor onboarding | Implemented and migration CI passed; behavioral onboarding tests pending |
+| Clinic-admin provisioning | Implemented and permission assertions passed in CI |
+| Availability query | Implemented; migration and grant checks passed, behavioral fixture CI pending |\n| Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
-| Disposable DB harness | Supabase CLI + Docker; execution still required |
-| RLS/grants/privileged function implementation | Implement in migration authoring and verify with negative tests |
+| Disposable DB harness | PostgreSQL 17 CI applies migrations; full local Supabase/Docker validation still required |
+| RLS/grants/privileged function implementation | Base RLS and function grants verified; full tenant-negative tests remain |
 | Live database changes | Not authorized; remain prohibited |
 
