@@ -2,7 +2,7 @@
 set -euo pipefail
 
 : "${DATABASE_URL:?DATABASE_URL must point to the disposable PostgreSQL CI database}"
-PSQL=(psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1)
+PSQL=(psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL")
 
 "${PSQL[@]}" <<'SQL'
 begin;
