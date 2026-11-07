@@ -66,7 +66,7 @@ See [backend documentation](docs/backend/README.md) and the [Supabase authentica
 
 Start with [the database documentation index](docs/database/README.md). The approved ERDs are in `docs/erd/`.
 
-The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, service-role-only clinic-admin provisioning, a schedule-aware availability RPC, atomic booking and lifecycle commands, and a service-role-only pending expiry worker. Full local Supabase validation and concurrency stress tests remain.
+The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, service-role-only clinic-admin provisioning, a schedule-aware availability RPC, atomic booking and lifecycle commands, a service-role-only pending expiry worker, authenticated clinic-hours/doctor-schedule replacement commands, and caller-scoped schedule editor context. Schedule updates serialize with booking writers and return future appointment conflicts without changing existing bookings. Full local Supabase validation and concurrency stress tests remain.
 
 ## Implementation status
 
@@ -94,10 +94,12 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Assigned-doctor completion and doctor/clinic-admin no-show workflows.
 - [x] Linked rescheduling in instant and doctor-approval modes, with replacement approval/rejection semantics.
 - [x] Role-aware appointment actions for doctors (approve/reject/complete/no-show) and clinic admins (approve/reject/no-show), enforced again by database authorization.
+- [x] Trusted clinic operating-hours and doctor weekly-schedule mutation RPCs, authenticated API routes, conflict reports and audit events.
 - [ ] Full clinic management dashboards for staff schedule, services, doctor affiliations and analytics.
 - [x] Service-role-only pending expiry worker and server cron command.
 - [ ] Full concurrency stress tests.
-- [ ] Expanded patient and clinic dashboards for profile, schedule management and analytics.
+- [ ] Frontend schedule editor for clinic administrators and doctors; current API/database layer is implemented.
+- [ ] Expanded patient and clinic dashboards for profile and analytics.
 - [ ] Storage, verification, notification, review and audit workflows.
 
 The landing-page search now queries live Supabase discovery views, displays only approved doctor services, retrieves real availability, and submits bookings through the trusted API. It shows an empty state when no clinic records are configured; it does not fabricate clinics or doctors.
