@@ -126,7 +126,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 ## 12. Migration and test execution defaults
 
 - Supabase CLI migration layout: `supabase/config.toml`, ordered timestamped SQL in `supabase/migrations/`, synthetic seed data in `supabase/seed.sql`.
-- Use Supabase local development stack (Docker) for validation, not the connected project. CI starts a disposable local Supabase/Postgres instance and runs `supabase db reset`.
+- GitHub Actions currently starts disposable PostgreSQL 17, creates a minimal synthetic `auth.users`/`auth.uid()` fixture and applies every migration with `psql`. This verifies SQL syntax, schema, grants, policies and selected synthetic workflows; it is not a full local Supabase stack test. Full Supabase CLI + Docker validation remains required before any live migration.
 - Include schema assertions, RLS negative tests, lifecycle tests and parallel booking tests. No real patient data.
 - If the local Supabase CLI/Docker runtime is unavailable in the current environment, SQL remains committed but is explicitly marked unexecuted; do not claim database tests passed.
 - Live Supabase migration requires a separate explicit user approval.
@@ -147,8 +147,8 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Approval/rejection | Implemented; doctor approval and clinic-admin rejection behavior tests passed in CI |
 | Cancellation | Implemented; patient cancellation and idempotent retry tests passed in CI |
 | Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |\n| Rescheduling | Implemented; instant and approval-mode linked replacement workflows tested in CI |\n| Pending expiry | Service-role-only batch worker implemented; CI verifies privilege boundary and expiry behavior |
-| Rescheduling | Implemented; approval-mode preserve/reject/retry/atomic-switch tests passed in CI |
-| API availability/booking/review routes | Implemented; server route tests running |
+| Rescheduling | Implemented; instant and approval-mode preserve/reject/retry/atomic-switch tests passed in CI |
+| API availability/booking/review routes | Implemented; server route tests passed in CI |
 | Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
 | Disposable DB harness | PostgreSQL 17 CI applies migrations; full local Supabase/Docker validation still required |
