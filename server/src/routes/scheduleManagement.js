@@ -12,6 +12,22 @@ const sessionSchema = z.object({
 
 const sessionsSchema = z.array(sessionSchema).max(70);
 
+function handleScheduleRpcError(error, res, next) {
+  if (error?.code === "22023") {
+    return res.status(400).json({
+      success: false,
+      error: { code: "INVALID_SCHEDULE", message: "The schedule contains invalid dates, times or overlapping sessions." },
+    });
+  }
+  if (error?.code === "42501") {
+    return res.status(403).json({
+      success: false,
+      error: { code: "SCHEDULE_FORBIDDEN", message: "You are not authorized to manage this clinic or doctor schedule." },
+    });
+  }
+  return next(error);
+}
+
 function sendDatabaseUnavailable(res) {
   return res.status(503).json({
     success: false,
@@ -57,7 +73,7 @@ export function createScheduleManagementRouter({ verifyAccessToken, createRpcCli
         p_clinic_id: clinicId.data,
         p_sessions: sessions.data,
       });
-      if (error) return next(error);
+      if (error) return handleScheduleRpcError(error, res, next);
       return res.status(200).json({ success: true, data });
     } catch (error) {
       return next(error);
