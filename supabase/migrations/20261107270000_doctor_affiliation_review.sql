@@ -27,6 +27,7 @@ begin
     raise exception 'Clinic administrator role is required' using errcode = '42501';
   end if;
   if p_doctor_clinic_id is null
+     or p_decision is null
      or p_decision not in ('approved', 'rejected')
      or (p_reason is not null and length(p_reason) > 1000) then
     raise exception 'A valid affiliation and approved/rejected decision are required'
