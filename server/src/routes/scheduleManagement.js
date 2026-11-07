@@ -23,6 +23,19 @@ export function createScheduleManagementRouter({ verifyAccessToken, createRpcCli
   const router = Router();
   const authenticate = createAuthenticate({ verifyAccessToken });
 
+  router.get("/targets", authenticate, async (req, res, next) => {
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) return sendDatabaseUnavailable(res);
+
+    try {
+      const { data, error } = await client.rpc("list_my_schedule_targets");
+      if (error) return next(error);
+      return res.status(200).json({ success: true, data: data ?? { clinics: [], doctor_affiliations: [] } });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.put("/clinics/:clinicId/operating-hours", authenticate, async (req, res, next) => {
     const clinicId = z.string().uuid().safeParse(req.params.clinicId);
     const sessions = sessionsSchema.safeParse(req.body?.sessions);
