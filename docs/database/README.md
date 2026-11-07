@@ -22,6 +22,7 @@ This directory contains the database design and migration-readiness artifacts fo
 - [07 — Consolidated database audit and migration readiness](07-consolidated-database-audit-and-migration-readiness.md)
 - [08 — Canonical 44-table ERD column inventory](08-canonical-schema-column-inventory.md)
 - [09 — Migration architecture and execution plan](09-migration-architecture-and-execution-plan.md)
+- [10 — Internship assignment requirements traceability and scope audit](10-assignment-requirements-traceability.md)
 
 ## Current status
 
@@ -31,8 +32,9 @@ This directory contains the database design and migration-readiness artifacts fo
 | Physical design reviews | Six review documents committed |
 | Cross-table integrity audit | Documented |
 | ERD-confirmed PK/FK inventory | Consolidated |
-| Full non-key column specification | Incomplete; source attributes are not fully defined |
-| Lifecycle/state catalogues | Incomplete |
+| Assignment requirements traceability | Documented against FULLSTACK_TASK1.pdf |
+| Full non-key column specification | Incomplete; assignment does not specify all physical attributes |
+| Lifecycle/state catalogues | Incomplete; key business decisions remain open |
 | Final FK delete actions and indexes | Partially proposed; require finalization |
 | RLS policies | Design matrix drafted; executable policies not yet defined |
 | SQL migrations | Not generated |
@@ -40,10 +42,10 @@ This directory contains the database design and migration-readiness artifacts fo
 
 ## Important implementation boundary
 
-Do not treat a relationship diagram as a complete physical schema. The ERDs show the 44-table structure and the key/FK columns, but they do not specify all attributes needed for working scheduling, booking, notifications, verification and review workflows.
+Do not treat a relationship diagram or assignment brief as a complete physical schema. The ERDs show the 44-table structure and key/FK columns. FULLSTACK_TASK1.pdf defines product capabilities and quality requirements, but leaves important physical attributes, lifecycle transitions, scheduling semantics and authorization details to the implementation team.
 
-The canonical inventory records only what the ERDs establish. The migration plan defines the order and security gates. Executable migrations must be generated from a completed column-level specification, not from guessed fields or placeholder state machines.
+The canonical inventory records only what the ERDs establish. The assignment traceability document maps required features to existing data domains and separates core Week 01 scope from optional/advanced extensions. Executable migrations must be generated from a completed column-level specification and reviewed decisions, not guessed fields or placeholder state machines.
 
 ## Recommended next implementation action
 
-Complete the missing column-level attributes and lifecycle rules from the authoritative MEDISLOT requirements/source document. Then generate ordered SQL migrations, RLS policies, transactional booking functions, and database integration tests. Apply them first to a disposable Supabase environment.
+Resolve the decision register in [10 — Assignment requirements traceability](10-assignment-requirements-traceability.md). Then complete the column-level schema and role/tenant authorization matrix. Only after review should ordered SQL migrations, RLS policies, transactional booking functions and database integration tests be generated and applied to a disposable Supabase environment first.
