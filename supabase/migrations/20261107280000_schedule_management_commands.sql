@@ -83,26 +83,25 @@ begin
   end if;
 
   if exists (
-    select 1
-    from jsonb_to_recordset(p_sessions) as a(
-      weekday smallint,
-      starts_at_local time,
-      ends_at_local time,
-      effective_from date,
-      effective_to date
+    with parsed_sessions as (
+      select e.ordinality, s.*
+      from jsonb_array_elements(p_sessions) with ordinality as e(value, ordinality)
+      cross join lateral jsonb_to_record(e.value) as s(
+        weekday smallint,
+        starts_at_local time,
+        ends_at_local time,
+        effective_from date,
+        effective_to date
+      )
     )
-    join jsonb_to_recordset(p_sessions) as b(
-      weekday smallint,
-      starts_at_local time,
-      ends_at_local time,
-      effective_from date,
-      effective_to date
-    ) on a.weekday = b.weekday
+    select 1
+    from parsed_sessions a
+    join parsed_sessions b on a.ordinality < b.ordinality
+      and a.weekday = b.weekday
       and (a.effective_to is null or b.effective_from <= a.effective_to)
       and (b.effective_to is null or a.effective_from <= b.effective_to)
       and a.starts_at_local < b.ends_at_local
       and a.ends_at_local > b.starts_at_local
-      and (a.effective_from, a.starts_at_local) < (b.effective_from, b.starts_at_local)
   ) then
     raise exception 'Clinic sessions must not overlap for the same weekday and effective date range'
       using errcode = '22023';
@@ -302,26 +301,25 @@ begin
   end if;
 
   if exists (
-    select 1
-    from jsonb_to_recordset(p_sessions) as a(
-      weekday smallint,
-      starts_at_local time,
-      ends_at_local time,
-      effective_from date,
-      effective_to date
+    with parsed_sessions as (
+      select e.ordinality, s.*
+      from jsonb_array_elements(p_sessions) with ordinality as e(value, ordinality)
+      cross join lateral jsonb_to_record(e.value) as s(
+        weekday smallint,
+        starts_at_local time,
+        ends_at_local time,
+        effective_from date,
+        effective_to date
+      )
     )
-    join jsonb_to_recordset(p_sessions) as b(
-      weekday smallint,
-      starts_at_local time,
-      ends_at_local time,
-      effective_from date,
-      effective_to date
-    ) on a.weekday = b.weekday
+    select 1
+    from parsed_sessions a
+    join parsed_sessions b on a.ordinality < b.ordinality
+      and a.weekday = b.weekday
       and (a.effective_to is null or b.effective_from <= a.effective_to)
       and (b.effective_to is null or a.effective_from <= b.effective_to)
       and a.starts_at_local < b.ends_at_local
       and a.ends_at_local > b.starts_at_local
-      and (a.effective_from, a.starts_at_local) < (b.effective_from, b.starts_at_local)
   ) then
     raise exception 'Doctor sessions must not overlap for the same weekday and effective date range'
       using errcode = '22023';
