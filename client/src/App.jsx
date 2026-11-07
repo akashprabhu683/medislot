@@ -48,6 +48,7 @@ function App() {
   const [bookingMessage, setBookingMessage] = useState('')
   const [myAppointments, setMyAppointments] = useState([])
   const [canCancelAppointments, setCanCancelAppointments] = useState(false)
+  const [appointmentActor, setAppointmentActor] = useState({ isPatient: false, isDoctor: false, isClinicAdmin: false })
   const [appointmentsLoading, setAppointmentsLoading] = useState(false)
   const [appointmentsError, setAppointmentsError] = useState('')
   const [appointmentActionLoading, setAppointmentActionLoading] = useState('')
@@ -100,6 +101,7 @@ function App() {
         if (active) {
           setMyAppointments(result.appointments ?? [])
           setCanCancelAppointments(Boolean(result.canCancel))
+          setAppointmentActor(result.actor ?? { isPatient: false, isDoctor: false, isClinicAdmin: false })
         }
       } catch (error) {
         if (active) setAppointmentsError(error.message || 'Appointments could not be loaded.')
@@ -263,6 +265,33 @@ function App() {
     }
   }
 
+  async function handleStaffAppointmentAction(appointmentId, action) {
+    if (appointmentActionLoading) return
+    setAppointmentActionLoading(appointmentId)
+    setAppointmentActionMessage('')
+    try {
+      const result = await apiRequest(`/api/v1/appointments/${appointmentId}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify(action === 'reject' ? { reason: 'Rejected by clinic staff' } : {}),
+      })
+      const labels = {
+        approve: 'Appointment approved.',
+        reject: 'Appointment rejected.',
+        complete: 'Appointment marked completed.',
+        'no-show': 'Appointment marked as no-show.',
+      }
+      setAppointmentActionMessage(labels[action] ?? `Appointment status: ${result.appointment_status ?? 'updated'}.`)
+      const refreshed = await apiRequest('/api/v1/appointments/mine')
+      setMyAppointments(refreshed.appointments ?? [])
+      setCanCancelAppointments(Boolean(refreshed.canCancel))
+      setAppointmentActor(refreshed.actor ?? { isPatient: false, isDoctor: false, isClinicAdmin: false })
+    } catch (error) {
+      setAppointmentActionMessage(error.message || 'The appointment action could not be completed.')
+    } finally {
+      setAppointmentActionLoading('')
+    }
+  }
+
   async function handleCancelAppointment(appointmentId) {
     if (appointmentActionLoading) return
     setAppointmentActionLoading(appointmentId)
@@ -280,6 +309,7 @@ function App() {
       const refreshed = await apiRequest('/api/v1/appointments/mine')
       setMyAppointments(refreshed.appointments ?? [])
       setCanCancelAppointments(Boolean(refreshed.canCancel))
+      setAppointmentActor(refreshed.actor ?? { isPatient: false, isDoctor: false, isClinicAdmin: false })
     } catch (error) {
       setAppointmentActionMessage(error.message || 'The appointment could not be cancelled.')
     } finally {
@@ -570,6 +600,46 @@ function App() {
                     }).format(new Date(appointment.scheduled_start_at))}</small>
                   </div>
                   <div className="appointment-actions">
+                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.status === 'pending' && (
+                      <>
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          onClick={() => handleStaffAppointmentAction(appointment.id, 'approve')}
+                          disabled={appointmentActionLoading === appointment.id}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          onClick={() => handleStaffAppointmentAction(appointment.id, 'reject')}
+                          disabled={appointmentActionLoading === appointment.id}
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    {appointmentActor.isDoctor && appointment.status === 'confirmed' && (
+                      <button
+                        className="button button-outline"
+                        type="button"
+                        onClick={() => handleStaffAppointmentAction(appointment.id, 'complete')}
+                        disabled={appointmentActionLoading === appointment.id}
+                      >
+                        Mark completed
+                      </button>
+                    )}
+                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.status === 'confirmed' && (
+                      <button
+                        className="button button-outline"
+                        type="button"
+                        onClick={() => handleStaffAppointmentAction(appointment.id, 'no-show')}
+                        disabled={appointmentActionLoading === appointment.id}
+                      >
+                        Mark no-show
+                      </button>
+                    )}
                     {canCancelAppointments && appointment.status === 'confirmed' && (
                       <>
                         <button
