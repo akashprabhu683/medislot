@@ -57,11 +57,16 @@ function sendRpcError(error, res, next) {
   }
   if (code === "55000") {
     const cutoffPassed = String(error.message).includes("CANCELLATION_CUTOFF_PASSED");
+    const noShowTooEarly = String(error.message).includes("NO_SHOW_NOT_YET_ELIGIBLE");
     return res.status(409).json({
       success: false,
       error: {
-        code: cutoffPassed ? "CANCELLATION_CUTOFF_PASSED" : "INVALID_APPOINTMENT_STATE",
-        message: cutoffPassed ? "The patient cancellation cutoff has passed." : "The appointment is not in a state that permits this action.",
+        code: cutoffPassed
+          ? "CANCELLATION_CUTOFF_PASSED"
+          : noShowTooEarly ? "NO_SHOW_NOT_YET_ELIGIBLE" : "INVALID_APPOINTMENT_STATE",
+        message: cutoffPassed
+          ? "The patient cancellation cutoff has passed."
+          : noShowTooEarly ? "No-show can be recorded only 15 minutes after the scheduled start." : "The appointment is not in a state that permits this action.",
       },
     });
   }
@@ -121,6 +126,62 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
 
     try {
       const { data, error } = await client.rpc("approve_appointment", {
+        p_appointment_id: id.data,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/:appointmentId/complete", authenticate, async (req, res, next) => {
+    const id = z.string().uuid().safeParse(req.params.appointmentId);
+    if (!id.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_APPOINTMENT_ID", message: "A valid appointment ID is required." },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("complete_appointment", {
+        p_appointment_id: id.data,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/:appointmentId/no-show", authenticate, async (req, res, next) => {
+    const id = z.string().uuid().safeParse(req.params.appointmentId);
+    if (!id.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_APPOINTMENT_ID", message: "A valid appointment ID is required." },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("mark_appointment_no_show", {
         p_appointment_id: id.data,
       });
       if (error) return sendRpcError(error, res, next);
