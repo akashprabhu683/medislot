@@ -7,7 +7,7 @@ PSQL=(psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1)
 "${PSQL[@]}" <<'SQL'
 begin;
 
-do $
+do $schedule_test$
 begin
   if has_function_privilege('anon', 'public.list_my_schedule_targets()', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.list_my_schedule_targets()', 'EXECUTE')
@@ -18,7 +18,7 @@ begin
     raise exception 'Schedule context and mutation RPCs must be authenticated-only';
   end if;
 end
-$;
+$schedule_test$;
 
 insert into auth.users (id, email) values
   ('41000000-0000-4000-8000-000000000001', 'schedule.admin@example.test'),
