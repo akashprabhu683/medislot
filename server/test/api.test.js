@@ -388,9 +388,11 @@ test("appointment list uses the verified user token and RLS-scoped database quer
         },
       };
       return {
-        rpc: async (name) => {
-          assert.equal(name, "current_patient_id");
-          return { data: "patient-row-1", error: null };
+        rpc: async (name, args) => {
+          if (name === "current_patient_id") return { data: "patient-row-1", error: null };
+          if (name === "current_user_has_role" && args.p_role === "doctor") return { data: false, error: null };
+          if (name === "current_user_has_role" && args.p_role === "clinic_admin") return { data: false, error: null };
+          throw new Error(`Unexpected RPC: ${name}`);
         },
         from: (table) => {
           assert.equal(table, "appointments");
@@ -407,5 +409,10 @@ test("appointment list uses the verified user token and RLS-scoped database quer
     assert.equal(receivedToken, "verified-token");
     assert.deepEqual(body.data.appointments, [appointment]);
     assert.equal(body.data.canCancel, true);
+    assert.deepEqual(body.data.actor, {
+      isPatient: true,
+      isDoctor: false,
+      isClinicAdmin: false,
+    });
   });
 });
