@@ -55,7 +55,11 @@ export function createApp({
   app.use("/api/v1/auth", createAuthRouter({ verifyAccessToken }));
   app.use("/api/v1/availability", createAvailabilityRouter({ createRpcClient: rpcClientFactory }));
   app.use("/api/v1/discovery", createDiscoveryRouter({ createRpcClient: rpcClientFactory }));
-  app.use("/api/v1/doctor-affiliations", createDoctorAffiliationsRouter({\n    verifyAccessToken,\n    createRpcClient: rpcClientFactory,\n  }));\n  app.use("/api/v1/appointments", createAppointmentsRouter({
+  app.use("/api/v1/doctor-affiliations", createDoctorAffiliationsRouter({
+    verifyAccessToken,
+    createRpcClient: rpcClientFactory,
+  }));
+  app.use("/api/v1/appointments", createAppointmentsRouter({
     verifyAccessToken,
     createRpcClient: rpcClientFactory,
   }));
