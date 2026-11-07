@@ -72,7 +72,7 @@ doctor_clinic_service_schedules is deferred from the minimum schema. Until imple
 
 slot_reservations and doctor_booking_claims serve different guarantees: the former represents the business hold/reservation lifecycle; the latter is the doctor-wide conflict namespace and database integrity guard. They must be linked/updated atomically with appointment state. A reservation row alone does not prevent cross-clinic overlap.
 
-The current ERD's nullable slot_reservations.waitlist_offer_id must not force creation of waitlist tables. Remove that optional FK from the Week 01 physical migration, or retain it only after deliberate forward-compatible review; do not create a fake waitlist parent. Reservation-to-appointment linkage and claim ownership must be made internally consistent before DDL.
+The ERD and physical specification now omit the deferred waitlist_offer_id relationship and duplicated reservation patient/service/idempotency fields. The reservation-to-appointment and claim-to-appointment ownership contract is aligned across documents 08, 14, 15, 16 and the appointment ERD.
 
 ## 3. Deferred tables and capabilities
 
@@ -169,7 +169,7 @@ Use separate authenticated identities for at least two patients, two doctors and
 
 SQL generation may begin only after review resolves:
 1. Exact DDL for included tables, optional fields and FK delete actions.
-2. One consistent reservation/claim ownership lifecycle, including appointment and slot-reservation references.
+2. Verify DDL for the resolved ownership lifecycle: each claim has one required unique appointment_id; a pending approval appointment has one required unique slot_reservations row; instant appointments have no reservation; idempotency metadata exists only in idempotency_requests.
 3. Exact PostgreSQL overlap implementation and disposable-database proof for doctor-wide cross-clinic buffered conflicts.
 4. Idempotency retention, unique scope, payload canonicalization and response replay shape.
 5. RLS/grant/function execution model, including safe SECURITY DEFINER ownership, search_path and EXECUTE grants.
