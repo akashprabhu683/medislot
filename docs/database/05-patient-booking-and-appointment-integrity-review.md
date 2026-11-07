@@ -149,7 +149,7 @@ The same conflict rules must account for active slot reservations as well as con
 - Prefer deactivation/anonymization policies that preserve legally and operationally required records.
 - Define patient deletion and privacy-erasure behavior separately from appointment retention; do not silently orphan or destroy operational history.
 - Restrict direct mutation of appointment history and cancellation audit records.
-- Final FK delete actions and retention periods remain unresolved pending the complete lifecycle and legal requirements.
+- Final FK delete actions, anonymization behavior and retention periods require a separate privacy/legal and technical review; they are not Week 01 business-policy blockers.
 
 ## 7. Required tests before release
 
@@ -157,7 +157,7 @@ The same conflict rules must account for active slot reservations as well as con
 - Two concurrent requests where one holds a slot reservation and the other attempts direct booking.
 - Expired reservation no longer blocks a slot.
 - Reservation cannot be consumed by a different patient.
-- Waitlist offer cannot be used by a different patient or for a different service/slot.
+- When the deferred waitlist module is introduced, verify an offer cannot be used by a different patient or for a different service/slot.
 - Appointment creation retry with the same idempotency key does not create duplicates.
 - Invalid appointment state transition is rejected.
 - Appointment status and history cannot diverge after a transaction failure.
