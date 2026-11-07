@@ -65,7 +65,7 @@ Source of truth: the three approved Mermaid ERDs under `docs/erd/`.
 | appointments | `id uuid PK`; `patient_id uuid FK → patients.id`; `doctor_clinic_service_id uuid FK → doctor_clinic_services.id` |
 | appointment_history | `id uuid PK`; `appointment_id uuid FK → appointments.id`; `actor_profile_id uuid nullable FK → profiles.id` |
 | appointment_cancellations | `id uuid PK`; `appointment_id uuid FK → appointments.id`; `cancelled_by_profile_id uuid nullable FK → profiles.id` |
-| slot_reservations | `id uuid PK`; `patient_id uuid FK → patients.id`; `doctor_clinic_service_id uuid FK → doctor_clinic_services.id`; `waitlist_offer_id uuid nullable FK → waitlist_offers.id` |
+| slot_reservations | `id uuid PK`; `appointment_id uuid FK → appointments.id` (required and unique in the Week 01 physical design) |
 | clinic_booking_policies | `id uuid PK`; `clinic_id uuid FK → clinics.id` |
 | notifications | `id uuid PK`; `recipient_profile_id uuid FK → profiles.id`; `appointment_id uuid nullable FK → appointments.id` |
 | notification_logs | `id uuid PK`; `notification_id uuid FK → notifications.id` |
@@ -81,10 +81,10 @@ Source of truth: the three approved Mermaid ERDs under `docs/erd/`.
 
 | Table | ERD-confirmed columns |
 |---|---|
-| doctor_booking_claims | `id uuid PK`; `doctor_id uuid FK → doctors.id`; `clinic_id uuid FK → clinics.id`; `appointment_id uuid nullable FK → appointments.id`; `slot_reservation_id uuid nullable FK → slot_reservations.id` |
+| doctor_booking_claims | `id uuid PK`; `doctor_id uuid FK → doctors.id`; `clinic_id uuid FK → clinics.id`; `appointment_id uuid FK → appointments.id` (required and unique in the Week 01 physical design) |
 | idempotency_requests | `id uuid PK`; `patient_id uuid FK → patients.id` |
 
-These two tables are implementation-support additions, not new user-facing features. `doctor_booking_claims` provides a single doctor-wide buffered-overlap namespace across clinics. `idempotency_requests` protects retries for instant bookings and other supported mutations. Their full proposed attributes and behavior are specified in [15 — Technical Decisions and RLS Security Design](15-technical-decisions-and-rls-security-design.md). Exactly one of appointment_id and slot_reservation_id should identify the current claim owner; enforce this in the eventual physical design.
+These two tables are implementation-support additions, not new user-facing features. `doctor_booking_claims` provides a single doctor-wide buffered-overlap namespace across clinics and always belongs to one appointment. A pending doctor-approval appointment has one separate one-to-one slot_reservations row; instant-confirmed appointments have no reservation row. Patient/service ownership is derived from the appointment. `idempotency_requests` protects retries for instant bookings and other supported mutations. The optional waitlist_offer_id, patient_id and service_id reservation relationships are removed from the Week 01 ERD because waitlists are deferred. See [15 — Technical Decisions and RLS Security Design](15-technical-decisions-and-rls-security-design.md).
 
 ## 5. Relationships and constraints that must be carried into DDL
 
@@ -126,7 +126,7 @@ The approved ERDs do not define the business columns required to run the applica
 3. Verification request states, reviewer fields, document metadata and storage-key semantics.
 4. Recurrence, local-time, timezone, effective-date and exception precedence fields for scheduling.
 5. Appointment date/time, duration, booking reference, lifecycle state and rescheduling/cancellation data.
-6. Reservation slot boundaries, expiry, state and idempotency key.
+6. Reservation slot boundaries, expiry and state; replay metadata is stored only in idempotency_requests.
 7. Booking policy values and the exact slot-generation/overlap rules.
 8. Waitlist preferences, priority, expiry and offer state.
 9. Notification content/template, channels, recipient preferences, provider attempt details and deduplication.
