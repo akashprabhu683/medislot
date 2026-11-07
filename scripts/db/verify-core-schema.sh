@@ -135,6 +135,11 @@ begin
     raise exception 'Doctor bootstrap must be callable only by authenticated users';
   end if;
 
+  if has_function_privilege('anon', 'public.review_doctor_affiliation(uuid,text,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.review_doctor_affiliation(uuid,text,text)', 'EXECUTE') then
+    raise exception 'Doctor affiliation review must be callable only by authenticated users';
+  end if;
+
   if not has_function_privilege('anon', 'public.get_service_availability(uuid,date)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.get_service_availability(uuid,date)', 'EXECUTE') then
     raise exception 'Service availability must be callable by anon and authenticated users';
