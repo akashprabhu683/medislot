@@ -35,6 +35,8 @@ function App() {
   const [searchMessage, setSearchMessage] = useState('')
   const [authMode, setAuthMode] = useState('')
   const [authEmail, setAuthEmail] = useState('')
+  const [authFullName, setAuthFullName] = useState('')
+  const [authPhone, setAuthPhone] = useState('')
   const [authPassword, setAuthPassword] = useState('')
   const [authPasswordConfirm, setAuthPasswordConfirm] = useState('')
   const [authMessage, setAuthMessage] = useState('')
@@ -73,6 +75,8 @@ function App() {
     setAuthError('')
     setAuthPassword('')
     setAuthPasswordConfirm('')
+    setAuthFullName('')
+    setAuthPhone('')
   }
 
   async function handleAuthSubmit(event) {
@@ -82,7 +86,15 @@ function App() {
     setAuthMessage('')
     setAuthError('')
     try {
-      if (authMode === 'update-password') {
+      if (authMode === 'profile-setup') {
+        const { error } = await supabase.rpc('bootstrap_patient_profile', {
+          p_full_name: authFullName.trim(),
+          p_phone_e164: authPhone.trim(),
+        })
+        if (error) throw error
+        setAuthMessage('Your patient profile is ready. You can now use MEDISLOT booking features.')
+        setAuthMode('')
+      } else if (authMode === 'update-password') {
         if (authPassword !== authPasswordConfirm) {
           throw new Error('The passwords do not match.')
         }
@@ -101,20 +113,41 @@ function App() {
         const { data, error } = await supabase.auth.signUp({
           email: authEmail.trim(),
           password: authPassword,
-          options: { emailRedirectTo: window.location.origin },
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: { full_name: authFullName.trim(), phone_e164: authPhone.trim() },
+          },
         })
         if (error) throw error
         if (data.session) {
-          setAuthMessage('Your MEDISLOT account is ready. You are now signed in.')
+          const { error: bootstrapError } = await supabase.rpc('bootstrap_patient_profile', {
+            p_full_name: authFullName.trim(),
+            p_phone_e164: authPhone.trim(),
+          })
+          if (bootstrapError) throw bootstrapError
+          setAuthMessage('Your MEDISLOT account and patient profile are ready. You are now signed in.')
           setAuthMode('')
         } else {
           setAuthMessage('Almost there. We have sent a verification link to your email address. Open that message to verify your email, then return to MEDISLOT and sign in.')
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
+        const { data, error } = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
         if (error) throw error
-        setAuthMessage('You are signed in to MEDISLOT.')
-        setAuthMode('')
+        const metadata = data.user?.user_metadata ?? {}
+        if (metadata.full_name && metadata.phone_e164) {
+          const { error: bootstrapError } = await supabase.rpc('bootstrap_patient_profile', {
+            p_full_name: metadata.full_name,
+            p_phone_e164: metadata.phone_e164,
+          })
+          if (bootstrapError) throw bootstrapError
+          setAuthMessage('You are signed in to MEDISLOT.')
+          setAuthMode('')
+        } else {
+          setAuthFullName(metadata.full_name ?? '')
+          setAuthPhone(metadata.phone_e164 ?? '')
+          setAuthMode('profile-setup')
+          setAuthMessage('')
+        }
       }
       setAuthPassword('')
     } catch (error) {
@@ -190,13 +223,21 @@ function App() {
           <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <button className="auth-close" type="button" aria-label="Close" onClick={() => setAuthMode('')} disabled={authLoading}>×</button>
             <span className="section-kicker">MEDISLOT ACCOUNT</span>
-            <h2 id="auth-title">{authMode === 'signup' ? 'Create your MEDISLOT account' : authMode === 'reset' ? 'Forgot your password?' : authMode === 'update-password' ? 'Set a new password' : 'Sign in to MEDISLOT'}</h2>
-            <p>{authMode === 'signup' ? 'Create an account to manage your healthcare appointments in one place.' : authMode === 'reset' ? 'Enter the email address linked to your account. We will send instructions to reset your password.' : authMode === 'update-password' ? 'Choose a strong password for your MEDISLOT account, then confirm it below.' : 'Enter your account details to continue.'}</p>
+            <h2 id="auth-title">{authMode === 'signup' ? 'Create your MEDISLOT account' : authMode === 'profile-setup' ? 'Complete your patient profile' : authMode === 'reset' ? 'Forgot your password?' : authMode === 'update-password' ? 'Set a new password' : 'Sign in to MEDISLOT'}</h2>
+            <p>{authMode === 'signup' ? 'Create an account to manage your healthcare appointments in one place.' : authMode === 'profile-setup' ? 'Add your name and phone number to complete patient registration.' : authMode === 'reset' ? 'Enter the email address linked to your account. We will send instructions to reset your password.' : authMode === 'update-password' ? 'Choose a strong password for your account, then confirm it below.' : 'Enter your account details to continue.'}</p>
             {!isSupabaseConfigured && <p className="auth-notice" role="status">Authentication is not configured yet. Add the Supabase URL and publishable key to client/.env, then restart Vite.</p>}
             {!authMessage && <form onSubmit={handleAuthSubmit}>
-              <label htmlFor="auth-email">Email address</label>
-              <input id="auth-email" type="email" autoComplete="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} />
-              {authMode !== 'reset' && (
+              {authMode !== 'profile-setup' && <>
+                <label htmlFor="auth-email">Email address</label>
+                <input id="auth-email" type="email" autoComplete="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} />
+              </>}
+              {(authMode === 'signup' || authMode === 'profile-setup') && <>
+                <label htmlFor="auth-full-name">Full name</label>
+                <input id="auth-full-name" type="text" autoComplete="name" minLength={1} maxLength={120} required value={authFullName} onChange={(event) => setAuthFullName(event.target.value)} />
+                <label htmlFor="auth-phone">Phone number (E.164 format)</label>
+                <input id="auth-phone" type="tel" autoComplete="tel" placeholder="+919876543210" pattern="\\+[1-9][0-9]{7,14}" required value={authPhone} onChange={(event) => setAuthPhone(event.target.value)} />
+              </>}
+              {(authMode === 'signup' || authMode === 'login' || authMode === 'update-password') && (
                 <>
                   <label htmlFor="auth-password">Password</label>
                   <input id="auth-password" type="password" autoComplete={authMode === 'signup' || authMode === 'update-password' ? 'new-password' : 'current-password'} minLength={8} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} />
@@ -207,13 +248,13 @@ function App() {
                 </>
               )}
               <button className="button button-primary auth-submit" type="submit" disabled={!isSupabaseConfigured || authLoading}>
-                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Email me a reset link' : authMode === 'update-password' ? 'Save new password' : 'Sign in'}
+                {authLoading ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'profile-setup' ? 'Save patient profile' : authMode === 'reset' ? 'Email me a reset link' : authMode === 'update-password' ? 'Save new password' : 'Sign in'}
               </button>
             </form>}
             {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
             {authError && <p className="auth-error" role="alert">{authError}</p>}
             {authMode === 'login' && <p className="auth-switch"><button type="button" onClick={() => openAuth('reset')}>Forgot password?</button></p>}
-            {authMode !== 'reset' && <p className="auth-switch">
+            {(authMode === 'login' || authMode === 'signup') && <p className="auth-switch">
               {authMode === 'signup' ? 'Already registered?' : "New to MEDISLOT?"}
               {' '}<button type="button" onClick={() => openAuth(authMode === 'signup' ? 'login' : 'signup')}>{authMode === 'signup' ? 'Sign in instead' : 'Create an account'}</button>
             </p>}
