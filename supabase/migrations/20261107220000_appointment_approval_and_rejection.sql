@@ -29,7 +29,7 @@ begin
   if v_actor_profile_id is null then
     raise exception 'Authentication is required' using errcode = '28000';
   end if;
-  if p_appointment_id is null or p_decision not in ('approve', 'reject') then
+  if p_appointment_id is null or p_decision is null or p_decision not in ('approve', 'reject') then
     raise exception 'A valid appointment and decision are required' using errcode = '22023';
   end if;
   if p_reason is not null and length(p_reason) > 1000 then
