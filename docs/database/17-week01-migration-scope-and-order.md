@@ -1,6 +1,6 @@
 # MEDISLOT — Week 01 Migration Scope, Dependency Order and Verification Plan
 
-Status: **Scope and engineering defaults finalized; SQL authoring follows this contract**
+Status: **Scope and engineering defaults finalized; core schema migration authored; security/command layer pending**
 Authority: FULLSTACK_TASK1.pdf, approved decisions 01–16, documents 08–16 and the three ERDs.
 Target: Supabase PostgreSQL with Supabase Auth.
 Delivery boundary: Week 01 patient, doctor and clinic-administrator workflows. Multiple clinics remain supported.
@@ -96,7 +96,7 @@ Deferred means no table, FK, policy, storage bucket or UI promise in the Week 01
 
 The following order is authoritative. Files may be split further, but dependency boundaries must remain.
 
-1. Foundation: required PostgreSQL extensions, shared enums/domains, safe utility functions and timestamp conventions. Confirm exact extension/operator classes for doctor-wide range exclusion in a disposable database.
+1. Foundation: required PostgreSQL extensions, shared enums/domains, safe utility functions and timestamp conventions. Week 01 uses the advisory-lock protocol in document 18 and does not require a range-exclusion extension.
 2. Identity: profiles linked to auth.users; roles; user_roles; trusted profile bootstrap; seed the three allowed role labels.
 3. Patient/doctor records: patients and doctors; enforce unique profile mappings and trusted patient bootstrap.
 4. Clinic tenant and catalogue: clinics; clinic_admins; specializations; clinic/doctor specialization links; doctor_clinics; doctor_clinic_services. Add composite constraints for valid service affiliation/specialization.
@@ -165,19 +165,19 @@ Use separate authenticated identities for at least two patients, two doctors and
 - Keep application deployment compatible with pre- and post-migration states when rolling deployment is used.
 - Record migration version, database version, test results and commit SHA in CI artifacts.
 
-## 7. Go/no-go criteria before writing SQL
+## 7. Go/no-go criteria before enabling application workflows
 
-SQL generation may begin only after review resolves:
+The initial schema-only migration is authored and has passed PostgreSQL 17 CI schema validation. The following gates must pass before enabling patient/doctor/admin application workflows:
 1. Exact DDL for included tables, optional fields and FK delete actions.
-2. Verify DDL for the resolved ownership lifecycle: each claim has one required unique appointment_id; a pending approval appointment has one required unique slot_reservations row; instant appointments have no reservation; idempotency metadata exists only in idempotency_requests.
-3. Exact PostgreSQL overlap implementation and disposable-database proof for doctor-wide cross-clinic buffered conflicts.
+2. Verify command DDL implements the resolved ownership lifecycle: each claim has one required unique appointment_id; a pending approval appointment has one required unique slot_reservations row; instant appointments have no reservation; idempotency metadata exists only in idempotency_requests.
+3. Implement and concurrency-test the doctor-scoped advisory lock and deterministic buffered-overlap query.
 4. Idempotency retention, unique scope, payload canonicalization and response replay shape.
 5. RLS/grant/function execution model, including safe SECURITY DEFINER ownership, search_path and EXECUTE grants.
 6. Auth profile/patient bootstrap behavior and failure recovery.
 7. Schedule mutation/versioning behavior for already-booked appointments.
-8. Migration test harness and rollback/reset instructions.
+8. Complete disposable-database tests for RLS, lifecycle commands, booking concurrency, migration reset and recovery.
 
-After review, generate SQL in a separate phase and apply it first to a disposable database. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
+Continue authoring ordered SQL migrations and test each against a disposable database. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
 
 ## 8. Current status
 
@@ -186,7 +186,9 @@ After review, generate SQL in a separate phase and apply it first to a disposabl
 - Core/deferred migration scope: defined.
 - Dependency order and verification/rollback gates: defined.
 - DDL engineering defaults: finalized in document 18.
-- SQL migrations: authoring is the next implementation task; none applied.
+- Core schema migration: authored at supabase/migrations/20261107170000_week01_core_schema.sql; PostgreSQL 17 CI schema check passed.
+- RLS, trusted command and workflow migrations: pending.
+- Supabase database: **not modified**.
 - Supabase database: **not modified**.
 
 
