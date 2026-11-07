@@ -158,6 +158,14 @@ begin
     raise exception 'Appointment cancellation must be callable only by authenticated users';
   end if;
 
+  if has_function_privilege('anon', 'public.complete_appointment(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.complete_appointment(uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public._mark_appointment_outcome(uuid,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.mark_appointment_no_show(uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.mark_appointment_no_show(uuid)', 'EXECUTE') then
+    raise exception 'Completion/no-show commands must be authenticated-only; internal resolver must remain private';
+  end if;
+
   if has_function_privilege('anon', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
      or not has_function_privilege('service_role', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE') then
@@ -232,6 +240,8 @@ declare
   v_reject_id uuid;
   v_cancel_id uuid;
   v_cancel_status text;
+  v_complete_id uuid;
+  v_no_show_id uuid;
   v_initial_status text;
   v_review_status text;
   v_different_payload_rejected boolean := false;
@@ -491,12 +501,83 @@ begin
     raise exception 'Cancellation retry must return the original result without duplicating the record';
   end if;
 
-  -- Restore the patient identity for subsequent fixture assertions.
+  -- Completion is assigned-doctor-only and retains the doctor claim.
+  insert into public.appointments (
+    id, patient_id, doctor_clinic_service_id, booking_reference,
+    scheduled_start_at, scheduled_end_at, clinic_timezone, status,
+    confirmation_mode_snapshot, booking_policy_version
+  ) values (
+    '28000000-0000-4000-8000-000000000001',
+    (select id from public.patients where profile_id = '20000000-0000-4000-8000-000000000002'),
+    '25000000-0000-4000-8000-000000000001',
+    'CI-COMPLETION-TEST',
+    now() - interval '1 minute', now() + interval '29 minutes',
+    'Asia/Kolkata', 'confirmed', 'instant', 1
+  );
+  insert into public.doctor_booking_claims (
+    doctor_id, clinic_id, appointment_id, claim_start_at, claim_end_at, claim_status
+  ) values (
+    '23000000-0000-4000-8000-000000000001',
+    '21000000-0000-4000-8000-000000000001',
+    '28000000-0000-4000-8000-000000000001',
+    now() - interval '1 minute', now() + interval '29 minutes', 'active'
+  );
+
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000001',
+    true
+  );
+  select c.appointment_status into v_review_status
+  from public.complete_appointment('28000000-0000-4000-8000-000000000001') c;
+
+  if v_review_status <> 'completed'
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = '28000000-0000-4000-8000-000000000001'
+         and claim_status = 'active'
+     ) then
+    raise exception 'Assigned doctor completion must retain the historical doctor claim';
+  end if;
+
+  -- No-show is available to the clinic administrator only after 15 minutes.
+  insert into public.appointments (
+    id, patient_id, doctor_clinic_service_id, booking_reference,
+    scheduled_start_at, scheduled_end_at, clinic_timezone, status,
+    confirmation_mode_snapshot, booking_policy_version
+  ) values (
+    '29000000-0000-4000-8000-000000000001',
+    (select id from public.patients where profile_id = '20000000-0000-4000-8000-000000000002'),
+    '25000000-0000-4000-8000-000000000001',
+    'CI-NO-SHOW-TEST',
+    now() - interval '16 minutes', now() + interval '14 minutes',
+    'Asia/Kolkata', 'confirmed', 'instant', 1
+  );
+  insert into public.doctor_booking_claims (
+    doctor_id, clinic_id, appointment_id, claim_start_at, claim_end_at, claim_status
+  ) values (
+    '23000000-0000-4000-8000-000000000001',
+    '21000000-0000-4000-8000-000000000001',
+    '29000000-0000-4000-8000-000000000001',
+    now() - interval '16 minutes', now() + interval '14 minutes', 'active'
+  );
+
   perform pg_catalog.set_config(
     'request.jwt.claim.sub',
     '20000000-0000-4000-8000-000000000002',
     true
   );
+  select n.appointment_status into v_review_status
+  from public.mark_appointment_no_show('29000000-0000-4000-8000-000000000001') n;
+
+  if v_review_status <> 'no_show'
+     or not exists (
+       select 1 from public.doctor_booking_claims
+       where appointment_id = '29000000-0000-4000-8000-000000000001'
+         and claim_status = 'active'
+     ) then
+    raise exception 'Clinic-admin no-show after 15 minutes must retain the doctor claim';
+  end if;
 
   select count(*) into v_after_claim
   from public.get_service_availability(
