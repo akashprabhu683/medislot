@@ -26,6 +26,7 @@ This directory contains the database design and migration-readiness artifacts fo
 - [11 — Business decision register](11-business-decision-register.md)
 - [12 — Approved business schema and workflow specification](12-approved-business-schema-and-workflow-specification.md)
 - [13 — Role, tenant authorization and workflow matrix](13-role-tenant-authorization-matrix.md)
+- [14 — Week 01 physical schema specification](14-physical-schema-specification.md)
 
 ## Current status
 
@@ -36,19 +37,22 @@ This directory contains the database design and migration-readiness artifacts fo
 | Cross-table integrity audit | Documented |
 | ERD-confirmed PK/FK inventory | Consolidated |
 | Assignment requirements traceability | Documented against FULLSTACK_TASK1.pdf |
-| Approved business attributes and workflow semantics | Documented in document 12; exact PostgreSQL types/constraints still require engineering review |
-| Business decisions and appointment lifecycle | Approved and reconciled in documents 11–12 |
-| Final FK delete actions and indexes | Partially proposed; require finalization |
-| Role/tenant authorization matrix | Approved design intent documented in document 13; executable RLS remains pending |
+| Approved business attributes and workflow semantics | Approved in documents 11–12 |
+| Role/tenant authorization intent | Documented in document 13; executable RLS pending |
+| Week 01 physical column/type proposal | Documented in document 14; review gates remain |
+| FK delete actions and indexes | Proposed in document 14; require final technical approval |
+| Booking concurrency strategy | Requirements fixed; database-native implementation choice remains open |
 | SQL migrations | Not generated |
-| Supabase application | Not modified by these documentation commits |
+| Supabase application | Not modified |
 
 ## Important implementation boundary
 
-Do not treat a relationship diagram or assignment brief as a complete physical schema. The ERDs show the 44-table structure and key/FK columns. The approved business rules and proposed core physical attributes are now specified in documents 11–13. Document 08 remains the source for ERD-confirmed PK/FK columns. Exact PostgreSQL types, nullability, constraints, indexes, FK delete actions, executable RLS and privileged function hardening still require technical review. Deferred modules must not block the Week 01 core workflow.
+The ERDs define the 44-table relationship structure and ERD-confirmed key/FK columns. Documents 11–13 record approved business decisions and authorization intent. Document 14 proposes the Week 01 physical column types, nullability, defaults, constraints, indexes, FK actions, RLS boundaries and transaction requirements.
 
-No executable DDL is present in these specifications. Do not infer exact SQL definitions from proposed business attributes or generate placeholder migrations.
+Document 14 is a technical proposal, not executable DDL. Several engineering choices remain open, including canonical naming, idempotency storage, doctor-wide overlap enforcement, schedule versioning, retention and exact RLS/function implementation. Deferred modules must not block the Week 01 core workflow.
+
+No SQL is included in these specifications. Do not generate placeholder migrations or apply changes to Supabase before the physical and security review gates are approved.
 
 ## Recommended next implementation action
 
-Resolve the decision register in [10 — Assignment requirements traceability](10-assignment-requirements-traceability.md). Then complete the column-level schema and role/tenant authorization matrix. Only after review should ordered SQL migrations, RLS policies, transactional booking functions and database integration tests be generated and applied to a disposable Supabase environment first.
+Review document 14 and resolve its open technical decisions. Then complete a table-by-table security/RLS and privileged-function design review. Only after explicit approval of those gates should ordered SQL migrations and database tests be generated for a disposable Supabase environment. Applying anything to the user's live Supabase project requires separate explicit authorization.
