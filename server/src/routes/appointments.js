@@ -17,6 +17,12 @@ const cancelSchema = z.object({
   reason: z.string().max(1000).optional(),
 });
 
+const rescheduleSchema = z.object({
+  startAt: z.iso.datetime({ offset: true }),
+  idempotencyKey: z.string().min(16).max(128).regex(/^\S+$/),
+  reason: z.string().max(1000).optional(),
+});
+
 function sendRpcError(error, res, next) {
   const code = error?.code;
   if (code === "23505" && String(error.message).includes("IDEMPOTENCY_KEY_REUSED")) {
@@ -57,17 +63,21 @@ function sendRpcError(error, res, next) {
   }
   if (code === "55000") {
     const cutoffPassed = String(error.message).includes("CANCELLATION_CUTOFF_PASSED");
+    const rescheduleCutoffPassed = String(error.message).includes("RESCHEDULE_CUTOFF_PASSED");
     const noShowTooEarly = String(error.message).includes("NO_SHOW_NOT_YET_ELIGIBLE");
+    const codeValue = cutoffPassed
+      ? "CANCELLATION_CUTOFF_PASSED"
+      : rescheduleCutoffPassed
+        ? "RESCHEDULE_CUTOFF_PASSED"
+        : noShowTooEarly ? "NO_SHOW_NOT_YET_ELIGIBLE" : "INVALID_APPOINTMENT_STATE";
+    const message = cutoffPassed
+      ? "The patient cancellation cutoff has passed."
+      : rescheduleCutoffPassed
+        ? "The patient rescheduling cutoff has passed."
+        : noShowTooEarly ? "No-show can be recorded only 15 minutes after the scheduled start." : "The appointment is not in a state that permits this action.";
     return res.status(409).json({
       success: false,
-      error: {
-        code: cutoffPassed
-          ? "CANCELLATION_CUTOFF_PASSED"
-          : noShowTooEarly ? "NO_SHOW_NOT_YET_ELIGIBLE" : "INVALID_APPOINTMENT_STATE",
-        message: cutoffPassed
-          ? "The patient cancellation cutoff has passed."
-          : noShowTooEarly ? "No-show can be recorded only 15 minutes after the scheduled start." : "The appointment is not in a state that permits this action.",
-      },
+      error: { code: codeValue, message },
     });
   }
   return next(error);
@@ -130,6 +140,38 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
       });
       if (error) return sendRpcError(error, res, next);
       return res.status(200).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/:appointmentId/reschedule", authenticate, async (req, res, next) => {
+    const id = z.string().uuid().safeParse(req.params.appointmentId);
+    const parsed = rescheduleSchema.safeParse(req.body ?? {});
+    if (!id.success || !parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_REQUEST", message: "A valid appointment ID, timezone-aware startAt, idempotency key, and optional reason are required." },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("reschedule_appointment", {
+        p_original_appointment_id: id.data,
+        p_requested_start_at: new Date(parsed.data.startAt).toISOString(),
+        p_idempotency_key: parsed.data.idempotencyKey,
+        p_reason: parsed.data.reason ?? null,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(201).json({ success: true, data: data?.[0] ?? null });
     } catch (error) {
       return next(error);
     }
