@@ -12,7 +12,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $$$
 declare
   v_actor_id uuid := auth.uid();
   v_doctor_id uuid;
@@ -113,7 +113,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if auth.uid() is null then
     raise exception 'Authentication is required' using errcode = '28000';
@@ -142,7 +142,7 @@ begin
   order by dc.created_at asc
   limit 100;
 end;
-$;
+$$;
 
 revoke all on function public.list_pending_doctor_affiliations()
   from public, anon, authenticated;
