@@ -265,6 +265,10 @@ declare
   v_cancel_status text;
   v_complete_id uuid;
   v_no_show_id uuid;
+  v_affiliation_id uuid := '24000000-0000-4000-8000-000000000002';
+  v_reviewed_affiliation_id uuid;
+  v_pending_affiliation_count integer;
+  v_affiliation_unauthorized boolean := false;
   v_initial_status text;
   v_review_status text;
   v_different_payload_rejected boolean := false;
@@ -273,11 +277,15 @@ begin
 
   insert into auth.users (id, email) values
     ('20000000-0000-4000-8000-000000000001', 'ci.doctor@example.test'),
-    ('20000000-0000-4000-8000-000000000002', 'ci.patient2@example.test');
+    ('20000000-0000-4000-8000-000000000002', 'ci.patient2@example.test'),
+    ('20000000-0000-4000-8000-000000000003', 'ci.admin@example.test'),
+    ('20000000-0000-4000-8000-000000000004', 'ci.pendingdoctor@example.test');
 
   insert into public.profiles (id, full_name, email, phone_e164) values
     ('20000000-0000-4000-8000-000000000001', 'CI Synthetic Doctor', 'ci.doctor@example.test', '+14155552673'),
-    ('20000000-0000-4000-8000-000000000002', 'CI Synthetic Patient', 'ci.patient2@example.test', '+14155552674');
+    ('20000000-0000-4000-8000-000000000002', 'CI Synthetic Patient', 'ci.patient2@example.test', '+14155552674'),
+    ('20000000-0000-4000-8000-000000000003', 'CI Synthetic Admin', 'ci.admin@example.test', '+14155552675'),
+    ('20000000-0000-4000-8000-000000000004', 'CI Pending Doctor', 'ci.pendingdoctor@example.test', '+14155552676');
 
   insert into public.patients (profile_id, full_name, email, phone_e164)
   values ('20000000-0000-4000-8000-000000000002', 'CI Synthetic Patient', 'ci.patient2@example.test', '+14155552674');
@@ -304,6 +312,79 @@ begin
     '21000000-0000-4000-8000-000000000001',
     'approved', true
   );
+
+  insert into public.doctors (id, profile_id, professional_title)
+  values ('23000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000004', 'CI Pending Consultant');
+
+  insert into public.doctor_clinics (
+    id, doctor_id, clinic_id, verification_status, is_active
+  ) values (
+    '24000000-0000-4000-8000-000000000002',
+    '23000000-0000-4000-8000-000000000002',
+    '21000000-0000-4000-8000-000000000001',
+    'pending', false
+  );
+
+  insert into public.user_roles (profile_id, role_id)
+  select '20000000-0000-4000-8000-000000000003', r.id
+  from public.roles r where r.name = 'clinic_admin'
+  on conflict (profile_id, role_id) do nothing;
+
+  insert into public.clinic_admins (profile_id, clinic_id, is_active)
+  values ('20000000-0000-4000-8000-000000000003',
+          '21000000-0000-4000-8000-000000000001', true);
+
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000003',
+    true
+  );
+
+  select count(*) into v_pending_affiliation_count
+  from public.list_pending_doctor_affiliations()
+  where affiliation_id = v_affiliation_id
+    and doctor_full_name = 'CI Pending Doctor'
+    and clinic_name = 'CI Clinic One';
+
+  if v_pending_affiliation_count <> 1 then
+    raise exception 'Clinic admin should see only the pending affiliation in their clinic';
+  end if;
+
+  select public.review_doctor_affiliation(
+    v_affiliation_id, 'approved', 'CI synthetic clinic review'
+  ) into v_reviewed_affiliation_id;
+
+  if v_reviewed_affiliation_id <> v_affiliation_id
+     or not exists (
+       select 1 from public.doctor_clinics
+       where id = v_affiliation_id
+         and verification_status = 'approved'
+         and is_active
+         and approved_by_profile_id = '20000000-0000-4000-8000-000000000003'
+     )
+     or not exists (
+       select 1 from public.audit_logs
+       where entity_id = v_affiliation_id
+         and action = 'doctor_affiliation.approved'
+     ) then
+    raise exception 'Clinic admin review must activate the affiliation and record an audit event';
+  end if;
+
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '20000000-0000-4000-8000-000000000002',
+    true
+  );
+
+  begin
+    perform public.review_doctor_affiliation(v_affiliation_id, 'rejected', null);
+  exception when insufficient_privilege then
+    v_affiliation_unauthorized := true;
+  end;
+
+  if not v_affiliation_unauthorized then
+    raise exception 'A patient must not be able to review a doctor affiliation';
+  end if;
   insert into public.doctor_clinic_services (
     id, doctor_clinic_id, specialization_id, display_name,
     duration_minutes, slot_interval_minutes
