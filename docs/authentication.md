@@ -7,6 +7,7 @@ Status: **Email/password authentication and password recovery UI implemented**
 - Email/password sign-up and sign-in through Supabase Auth.
 - Persistent browser session and sign-out.
 - Email-verification messaging when sign-up does not return an active session.
+- Explicit signup confirmation redirect to the current MEDISLOT origin.
 - Password-reset email request.
 - Password-recovery callback handling and a new-password confirmation form.
 - Authenticated API identity endpoint: `GET /api/v1/auth/me`.
@@ -66,7 +67,7 @@ Restart both development processes after changing environment variables. Never c
 In **Authentication → URL Configuration**:
 
 - Set the Site URL to the deployed frontend's canonical origin when configuring a hosted environment.
-- Add `http://localhost:5173` to Redirect URLs for local password recovery.
+- Add `http://localhost:5173` to Redirect URLs for local email confirmation and password recovery.
 - Add the exact production frontend origin, for example `https://app.example.com`, to Redirect URLs.
 - Add any stable staging origin separately. Avoid broad wildcard redirect patterns.
 
@@ -76,7 +77,7 @@ In **Authentication → Providers → Email**:
 - Decide whether email confirmation is required. If enabled, users must verify their email before password sign-in succeeds.
 - Confirm the password recovery email template uses the Supabase recovery link variable (normally `{{ .ConfirmationURL }}`) and does not point users to an unrelated site.
 
-The app requests password recovery with `redirectTo: window.location.origin`. Supabase must allow that exact origin. On return, the Supabase client detects the recovery session from the URL and emits the `PASSWORD_RECOVERY` event; MEDISLOT then displays the new-password form.
+The app requests both signup email confirmation and password recovery with `window.location.origin` as the redirect destination. Supabase must allow that exact origin in Redirect URLs. During local development, this should be `http://localhost:5173`. On return from password recovery, the Supabase client detects the recovery session from the URL and emits the `PASSWORD_RECOVERY` event; MEDISLOT then displays the new-password form. Set the Supabase Site URL to the MEDISLOT frontend's canonical URL for the environment, not to another project such as Privacy Leak Detector.
 
 For production, configure a reliable custom SMTP provider in Supabase Auth and test delivery, sender-domain authentication, rate limits and recovery-link expiry. Supabase's default email service is intended for limited testing and may be rate-limited.
 
