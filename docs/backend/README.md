@@ -1,6 +1,6 @@
 # Backend foundation
 
-Status: **Implemented foundation; feature APIs are not yet enabled**
+Status: **Authentication, availability, appointment lifecycle API foundation and trusted expiry runner implemented**
 
 ## Runtime architecture
 
@@ -19,13 +19,13 @@ Status: **Implemented foundation; feature APIs are not yet enabled**
 
 Returns API status, timestamp and whether Supabase Auth configuration is present. It does not return environment values, credentials or database contents. This is a process/configuration health endpoint, not a full database readiness check.
 
-### `GET /api/v1/auth/me`
+#### `GET /api/v1/availability?serviceId=<uuid>&date=YYYY-MM-DD`\n\nPublic database-backed availability. The date is interpreted in the selected clinic's IANA timezone. The RPC applies clinic/doctor schedules, exceptions, breaks, unavailability, service duration/interval/buffers and cross-clinic doctor claims.\n\n### `POST /api/v1/appointments`\n\nAuthenticated patient booking. Requires `serviceId`, ISO `startAt` including an explicit timezone offset, and a 16–128 character `idempotencyKey`. The API forwards the verified user's access token to the database RPC; patient identity is derived from `auth.uid()`.\n\n### Appointment actions\n\nAll require a verified Supabase bearer token:\n\n- `POST /api/v1/appointments/:id/approve` — assigned doctor or clinic admin.\n- `POST /api/v1/appointments/:id/reject` — assigned doctor or clinic admin; optional reason.\n- `POST /api/v1/appointments/:id/cancel` — owning patient with idempotency key, or clinic admin with a reason.\n- `POST /api/v1/appointments/:id/reschedule` — owning patient or clinic admin; requires offset-aware `startAt` and idempotency key. Week 01 keeps the same service/doctor.\n- `POST /api/v1/appointments/:id/complete` — assigned doctor only.\n- `POST /api/v1/appointments/:id/no-show` — assigned doctor or clinic admin, at least 15 minutes after start.\n\n### `GET /api/v1/auth/me`
 
 Requires `Authorization: Bearer <supabase_access_token>`. The API verifies the token with Supabase Auth and returns only the authenticated user's Auth ID and email. It does not trust a user ID supplied in the request body.
 
 ## Environment
 
-Copy `server/env.example` to `server/.env` and configure the Supabase URL and publishable key. The server key is intentionally not used for ordinary identity verification.
+Copy `server/env.example` to `server/.env` and configure the Supabase URL and publishable key. Ordinary API requests use the publishable key plus the verified user's bearer token. `SUPABASE_SERVICE_ROLE_KEY` is optional and must be configured only on the server if you run the trusted expiry job; it must never be exposed through `VITE_*` or sent to browsers.
 
 Copy `client/.env.example` to `client/.env` when configuring browser-side Supabase features. Browser variables must never contain a Supabase service-role key.
 
@@ -55,23 +55,14 @@ The Vite development server proxies `/api` to `http://localhost:5000`.
 
 ## Automated tests and CI
 
-The server test suite uses Node's built-in test runner and real ephemeral HTTP servers. It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response and rejected CORS origins.
+The server test suite uses Node's built-in test runner and real ephemeral HTTP servers. It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response, rejected CORS origins, availability RPC, booking, cancellation, rescheduling, completion and no-show route behavior.
 
 GitHub Actions runs server tests, frontend ESLint and a client production build for pushes and pull requests targeting `main`.
 
-## Security boundaries and outstanding work
+## Database and lifecycle security
 
-This foundation deliberately does not claim to implement clinic authorization or tenant RLS. Authentication answers **who is signed in**; authorization must separately establish **which clinic, doctor, patient or organization the user may access**.
+The database command layer now implements authenticated patient booking, idempotency, doctor-wide advisory locking, 30-minute approval holds, approval/rejection, patient/admin cancellation, linked rescheduling, doctor completion, doctor/admin no-show, and a service-role-only pending expiry worker. Browser roles cannot directly mutate appointment lifecycle tables.
 
-The following are intentionally not enabled until the physical schema and role catalogue are finalized:
+The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
 
-- Profile bootstrap and role assignment.
-- Patient/doctor/clinic registration workflows.
-- Clinic, doctor, speciality and availability search.
-- Appointment creation, cancellation, slot claiming and waitlist operations.
-- Clinic/organization tenant authorization and RLS policies.
-- Document upload, verification, notification and review workflows.
-
-Do not add guessed table names, fields, role keys or appointment states to make these routes appear complete. Implement booking as a database transaction with concurrency-safe constraints/functions; a frontend availability check is not sufficient.
-
-Before production, configure trusted proxy behavior for the hosting platform, review rate-limit strategy for multiple instances, configure secrets in the deployment environment, test Auth/RLS with separate user roles, and run the mandatory project pre-launch security toolkit.
+Remaining work includes the frontend booking and staff dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
