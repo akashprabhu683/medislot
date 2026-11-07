@@ -82,7 +82,7 @@ Implementation consequence:
 - Reservation expiry, idempotency, cancellation and rescheduling must be consistent with the selected slot model.
 - A concurrent integration test must prove that two requests for the same doctor/service/time cannot both succeed.
 
-The exact mechanism is intentionally not selected in this document because the slot representation, buffers, interval and reservation lifecycle are still unresolved.
+The business rules are approved: 30-minute default interval and duration, zero-minute default buffer, 30-minute pending hold and doctor-wide overlap protection across clinics. The exact PostgreSQL implementation (range exclusion versus a locked canonical slot/claim model) remains an engineering choice and must be concurrency-tested.
 
 ## 5. Multi-clinic model reconciliation
 
