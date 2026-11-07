@@ -91,10 +91,6 @@ function App() {
   useEffect(() => {
     let active = true
     if (!user) {
-      setMyAppointments([])
-      setCanCancelAppointments(false)
-      setAppointmentsError('')
-      setAppointmentsLoading(false)
       return () => { active = false }
     }
 
