@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isSupabaseConfigured, supabase } from './lib/supabase.js'
 import { apiRequest, publicApiRequest } from './lib/api.js'
+import ScheduleManagementPanel from './ScheduleManagementPanel.jsx'
 import {
   ArrowRight,
   CalendarCheck,
@@ -734,6 +735,12 @@ function App() {
                   ))}
                 </div>
               </div>
+            )}
+            {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && (
+              <ScheduleManagementPanel
+                isClinicAdmin={appointmentActor.isClinicAdmin}
+                isDoctor={appointmentActor.isDoctor}
+              />
             )}
             {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
             {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
