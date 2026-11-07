@@ -1,6 +1,6 @@
 # MEDISLOT — Technical Implementation Decisions and Verified Status
 
-Status: **Engineering decision record only. No DDL, RLS, RPCs or PostgreSQL CI tests have been implemented.**
+Status: **Engineering decision record plus an initial unvalidated core-schema DDL migration. RLS policies, RPCs and PostgreSQL CI tests are not implemented.**
 Last repository/database audit: 2026-11-07.
 Authority: approved business decisions 01–16 and design documents 12–17.
 Target: Supabase PostgreSQL.
@@ -61,7 +61,7 @@ Atomic effects:
 - Rescheduling: linked replacement and atomic claim/state switch; approval-mode preserves original until replacement approval.
 - Completion/no-show: authorized state transition + history + audit.
 
-No such SQL command functions are present in the current migration directory.
+No such SQL command functions are present in the current migration directory. The only migration currently creates the core relational tables and indexes.
 
 ## 7. Numeric and time defaults
 | Field | Default | Rule |
@@ -100,8 +100,8 @@ No such SQL command functions are present in the current migration directory.
 | Business decisions/workflows | Documented and approved |
 | ERDs/physical schema proposal | Present as documentation |
 | Supabase CLI installation/link | Configured locally by user |
-| supabase/migrations/ | No SQL migration files on main |
-| Core schema DDL | Not implemented |
+| supabase/migrations/ | One initial core-schema DDL migration committed; not executed or validated |
+| Core schema DDL | Initial table/index migration committed; execution and validation pending |
 | RLS/grants/public views | Not implemented |
 | Patient/doctor bootstrap SQL | Not implemented |
 | Availability/lifecycle RPCs | Not implemented |
