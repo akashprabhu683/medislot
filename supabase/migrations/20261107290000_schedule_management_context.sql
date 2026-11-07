@@ -16,6 +16,21 @@ as $$
         'clinic_name', c.name,
         'timezone', c.timezone,
         'local_today', (now() at time zone c.timezone)::date,
+        'confirmation_mode', coalesce((
+          select bp.confirmation_mode
+          from public.clinic_booking_policies bp
+          where bp.clinic_id = c.id
+        ), 'instant'),
+        'patient_cancellation_cutoff_minutes', coalesce((
+          select bp.patient_cancellation_cutoff_minutes
+          from public.clinic_booking_policies bp
+          where bp.clinic_id = c.id
+        ), 120),
+        'policy_version', coalesce((
+          select bp.policy_version
+          from public.clinic_booking_policies bp
+          where bp.clinic_id = c.id
+        ), 1),
         'sessions', coalesce((
           select jsonb_agg(jsonb_build_object(
             'id', s.id,
