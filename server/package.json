@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "expire:pending": "node src/jobs/expirePendingAppointments.js"
   },
   "engines": {
     "node": ">=22"
