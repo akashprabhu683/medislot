@@ -12,7 +12,7 @@ These choices resolve technical questions from document 14 without reopening app
 | Topic | Recommended baseline | Reason |
 |---|---|---|
 | Idempotency | Dedicated `idempotency_requests` table, separate from slot reservations | Both instant and approval bookings need replay protection; a reservation row alone cannot represent every operation. |
-| Cross-clinic overlap | Dedicated doctor-wide `doctor_booking_claims` table with a PostgreSQL range exclusion constraint | A single conflict namespace across clinics and services is easier to enforce at the database boundary than application-only availability checks. |
+| Cross-clinic overlap | Dedicated doctor-wide `doctor_booking_claims` table with canonical transaction-scoped advisory lock and deterministic overlap query | A single conflict namespace across clinics and services; all claim writers serialize through the database command boundary. |
 | Buffer handling | Expand claim range by service buffer-before and buffer-after before inserting the claim | Prevents appointments from touching another appointment's required preparation/cleanup buffer. |
 | Schedule changes | Existing appointments retain their stored UTC instants and clinic timezone snapshot; schedule edits affect only future availability calculations and new bookings | Avoids silently moving or invalidating existing patient bookings. |
 | Booking policy changes | Continue the approved policy-version snapshot; policy changes apply only to new bookings | Preserves the approved business decision and reproducible history. |
@@ -48,7 +48,7 @@ A claim is created for every appointment and always belongs to that appointment,
 - start = appointment start − buffer_before
 - end = appointment end + buffer_after
 
-Only rows with claim_status = active participate in overlap exclusion. The appointment_id is required and unique, so a claim never switches between appointment and reservation ownership. A pending doctor-approval appointment has one separate slot_reservations row; instant-confirmed appointments have no reservation row. Use a partial PostgreSQL GiST exclusion constraint on doctor equality plus range overlap, after confirming the required GiST operator class/extension in a disposable database. Do not use expires_at > now() in an index predicate: time-dependent predicates are not immutable. Expiry is a transactional state transition.
+Only rows with claim_status = active participate in overlap checks. Every trusted command obtains the same doctor-scoped transaction advisory lock before expiring stale pending claims and checking the half-open buffered range against active claims. The appointment_id is required and unique, so a claim never switches between appointment and reservation ownership. A pending doctor-approval appointment has one separate slot_reservations row; instant-confirmed appointments have no reservation row. The advisory-lock protocol is the primary integrity mechanism for Week 01; a GiST exclusion constraint is deferred until extension/operator-class behavior is validated on the target Supabase version. Do not use expires_at > now() in an index predicate: time-dependent predicates are not immutable. Expiry is a transactional state transition.
 
 The claim table is not an independently editable user-facing resource. It is inserted, consumed, released and expired only within trusted booking lifecycle transactions.
 
@@ -67,7 +67,7 @@ The claim table is not an independently editable user-facing resource. It is ins
 
 ### 2.4 Important PostgreSQL implementation check
 
-Range exclusion is the preferred integrity backstop. Serialize every claim writer with one canonical doctor-scoped transaction lock; within that transaction expire stale pending claims and insert/update claims. The partial exclusion predicate uses immutable row state (claim_status = active), never now(). Validate range type, GiST operator class, extension availability and deadlock behavior in a disposable database. If unavailable, retain the doctor lock plus deterministic overlap query and prove every writer follows it. Never use an unprotected availability query.
+Week 01 uses the doctor-scoped transaction advisory lock plus deterministic overlap query as the selected mechanism. All claim writes must occur inside trusted database command functions. Multi-doctor operations acquire locks in ascending doctor UUID order. A hash collision may serialize unrelated doctors but cannot permit overlapping claims. A GiST exclusion constraint may be added later as a redundant backstop after disposable-database validation. Never use an unprotected availability query.
 
 ## 3. Idempotency model
 
@@ -200,3 +200,8 @@ This decision is recorded as Decision 16 in document 11 and reflected in documen
 - No Supabase database, policies, functions, storage, data or project settings changed.
 - No live credentials or patient data accessed.
 - This document defines design intent only; every executable database change remains behind the review gates above.
+
+
+## 12. Final engineering baseline
+
+The remaining engineering defaults are finalized in [18 — DDL Implementation Baseline](18-ddl-implementation-baseline.md). In particular, Week 01 selects advisory-lock serialization plus deterministic active-claim overlap checks, rather than requiring a GiST exclusion constraint before the target Supabase extension/operator classes are verified. Idempotency retention is 24 hours. Patient bootstrap derives identity from auth.uid().
