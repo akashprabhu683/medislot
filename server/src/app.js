@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { createAuthRouter } from "./routes/auth.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createAvailabilityRouter } from "./routes/availability.js";
+import { createDiscoveryRouter } from "./routes/discovery.js";
 import { createAppointmentsRouter } from "./routes/appointments.js";
 import { createSupabaseRpcClient } from "./lib/supabase.js";
 import { errorHandler, notFoundHandler } from "./middleware/errors.js";
@@ -52,6 +53,7 @@ export function createApp({
   app.use("/api/v1/health", createHealthRouter({ supabaseConfigured }));
   app.use("/api/v1/auth", createAuthRouter({ verifyAccessToken }));
   app.use("/api/v1/availability", createAvailabilityRouter({ createRpcClient: rpcClientFactory }));
+  app.use("/api/v1/discovery", createDiscoveryRouter({ createRpcClient: rpcClientFactory }));
   app.use("/api/v1/appointments", createAppointmentsRouter({
     verifyAccessToken,
     createRpcClient: rpcClientFactory,
