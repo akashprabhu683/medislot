@@ -66,7 +66,7 @@ See [backend documentation](docs/backend/README.md) and the [Supabase authentica
 
 Start with [the database documentation index](docs/database/README.md). The approved ERDs are in `docs/erd/`.
 
-The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, service-role-only clinic-admin provisioning, a schedule-aware availability RPC, atomic booking and lifecycle commands, a service-role-only pending expiry worker, authenticated clinic-hours/doctor-schedule replacement commands, and caller-scoped schedule editor context. Schedule updates serialize with booking writers and return future appointment conflicts without changing existing bookings. Full local Supabase validation and concurrency stress tests remain.
+The canonical database inventory and implementation baseline are documented in docs/database/. The Week 01 migrations create 29 core tables, apply least-privilege RLS and safe public discovery views, and add authenticated patient bootstrap, caller-bound doctor onboarding with pending clinic approval, service-role-only clinic-admin provisioning, a schedule-aware availability RPC, atomic booking and lifecycle commands, a service-role-only pending expiry worker, authenticated clinic-hours/doctor-schedule replacement commands, clinic booking-policy management, and caller-scoped schedule editor context. Schedule updates serialize with booking writers and return future appointment conflicts without changing existing bookings. Full local Supabase validation and concurrency stress tests remain.
 
 ## Implementation status
 
@@ -99,6 +99,7 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Service-role-only pending expiry worker and server cron command.
 - [ ] Full concurrency stress tests.
 - [x] Frontend weekly schedule editor for clinic administrators and doctors, with clinic-local times and appointment conflict feedback.
+- [x] Clinic-admin booking policy controls for instant/doctor approval and cancellation cutoff; existing appointments retain their policy snapshots.
 - [ ] Expanded patient and clinic dashboards for profile and analytics.
 - [ ] Storage, verification, notification, review and audit workflows.
 
