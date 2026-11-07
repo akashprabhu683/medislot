@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { isSupabaseConfigured, supabase } from './lib/supabase.js'
 import { apiRequest, publicApiRequest } from './lib/api.js'
 import ScheduleManagementPanel from './ScheduleManagementPanel.jsx'
+import ClinicAdminAnalyticsPanel from './ClinicAdminAnalyticsPanel.jsx'
 import {
   ArrowRight,
   CalendarCheck,
@@ -736,6 +737,7 @@ function App() {
                 </div>
               </div>
             )}
+            {appointmentActor.isClinicAdmin && <ClinicAdminAnalyticsPanel />}
             {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && (
               <ScheduleManagementPanel
                 isClinicAdmin={appointmentActor.isClinicAdmin}
