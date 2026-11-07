@@ -498,3 +498,42 @@ test("non-admin users cannot list pending doctor affiliations", async () => {
     assert.equal(body.error.code, "CLINIC_ADMIN_REQUIRED");
   });
 });
+
+
+test("doctor onboarding forwards validated identity and clinic details to the pending-affiliation RPC", async () => {
+  let rpcCall;
+  const doctorId = "29000000-0000-4000-8000-000000000009";
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doctor-user-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async (name, args) => {
+        rpcCall = { name, args };
+        return { data: doctorId, error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/doctors/onboard`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer doctor-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        fullName: "Synthetic Doctor",
+        phoneE164: "+919876543210",
+        professionalTitle: "Consultant",
+        bio: "Synthetic profile for integration testing.",
+        clinicId: "29000000-0000-4000-8000-000000000003",
+        specializationId: "29000000-0000-4000-8000-000000000004",
+        serviceName: "Consultation",
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.data.doctor_id, doctorId);
+    assert.equal(body.data.affiliation_status, "pending");
+    assert.equal(rpcCall.name, "bootstrap_doctor_profile");
+    assert.equal(rpcCall.args.p_phone_e164, "+919876543210");
+    assert.equal(rpcCall.args.p_clinic_id, "29000000-0000-4000-8000-000000000003");
+  });
+});
