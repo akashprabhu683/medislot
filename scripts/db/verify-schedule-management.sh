@@ -104,6 +104,31 @@ declare
 begin
   v_weekday := extract(isodow from v_date)::smallint;
 
+  begin
+    perform public.replace_clinic_operating_sessions(
+      '42000000-0000-4000-8000-000000000001',
+      jsonb_build_array(
+        jsonb_build_object(
+          'weekday', v_weekday,
+          'starts_at_local', '09:00',
+          'ends_at_local', '12:00',
+          'effective_from', v_date,
+          'effective_to', null
+        ),
+        jsonb_build_object(
+          'weekday', v_weekday,
+          'starts_at_local', '09:00',
+          'ends_at_local', '11:00',
+          'effective_from', v_date,
+          'effective_to', null
+        )
+      )
+    );
+    raise exception 'Overlapping clinic sessions must be rejected';
+  exception when invalid_parameter_value then
+    null;
+  end;
+
   v_result := public.replace_clinic_operating_sessions(
     '42000000-0000-4000-8000-000000000001',
     jsonb_build_array(jsonb_build_object(
