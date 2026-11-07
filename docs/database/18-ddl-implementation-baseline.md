@@ -130,6 +130,12 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - Every policy update increments `policy_version`, stores the updating profile and appends an audit event. New appointments snapshot the mode and policy version; existing appointments are never rewritten.
 - The caller-scoped schedule context returns the current clinic policy, defaulting to instant confirmation, 120-minute patient cancellation cutoff and policy version 1 when no explicit row exists.
 
+### 10.3 Implemented clinic-admin analytics
+
+- `get_clinic_admin_analytics(from_local_date, to_local_date)` is authenticated-only and requires at least one active clinic-admin membership.
+- Aggregates are scoped to the caller's active clinics, use each clinic's IANA local calendar date, and expose appointment status counts only (no patient-level details).
+- The inclusive date range is limited to 93 days. Pending approvals exclude expired holds.
+
 ## 11. Naming, FK and integrity conventions
 
 - Use singular semantic table names already established in the ERDs/docs (plural table names as currently specified).
