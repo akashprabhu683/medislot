@@ -1,6 +1,6 @@
 # MEDISLOT — DDL Implementation Baseline and Final Technical Decisions
 
-Status: **Core schema, RLS, onboarding, availability, appointment lifecycle and trusted schedule-management migrations authored; PostgreSQL 17 CI checks scheduled/under verification**
+Status: **Core schema, RLS, onboarding, availability, appointment lifecycle and trusted schedule-management migrations authored; PostgreSQL 17 CI checks pass**
 Scope: Week 01 core database only (29 tables/entities listed in document 17).
 This document resolves technical implementation choices without changing the approved business decisions.
 
@@ -121,7 +121,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 - Before mutation, commands acquire the same transaction-scoped doctor advisory lock used by booking writers. Clinic-wide edits lock every affiliated doctor in stable UUID order; doctor edits lock that doctor. This prevents schedule changes from racing with new bookings.
 - Commands return future pending/confirmed appointments that fall outside the proposed weekly sessions and write an audit event. Exceptions continue to take precedence over weekly schedules. Existing appointments and their UTC instants are never changed automatically.
 - `list_my_schedule_targets` returns only clinic and approved doctor-affiliation schedules the authenticated caller is authorized to manage.
-- Week 01 schedule editor supports recurring weekly sessions. Exception dates, recurring breaks, and service-specific hours remain available in the schema/availability engine but are not yet exposed in the schedule editor UI.
+- Week 01 schedule editor supports recurring weekly sessions. Exception-date editing, recurring break editing, and service-specific hours remain available in the schema/availability engine but are not exposed in the editor UI yet.
 
 ## 11. Naming, FK and integrity conventions
 
@@ -163,7 +163,7 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Pending expiry | Service-role-only batch worker implemented; CI verifies privilege boundary and expiry behavior |
 | Rescheduling | Implemented; instant and approval-mode preserve/reject/retry/atomic-switch tests passed in CI |
 | API availability/booking/review routes | Implemented; server route tests passed in CI |
-| Schedule mutation semantics | Resolved |
+| Schedule mutation semantics | Implemented; PostgreSQL 17 CI verifies role grants, caller-scoped targets, doctor self-management, clinic-admin management and conflict reporting |
 | Bounds and defaults | Resolved |
 | Disposable DB harness | PostgreSQL 17 CI applies migrations and passes targeted two-client double-booking race test; full local Supabase/Docker validation still required |
 | RLS/grants/privileged function implementation | Base RLS and function grants verified; full tenant-negative tests remain |
