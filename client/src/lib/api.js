@@ -37,3 +37,31 @@ export async function apiRequest(path, options = {}) {
 
   return payload?.data ?? payload;
 }
+
+
+export async function publicApiRequest(path, options = {}) {
+  if (!path.startsWith("/")) {
+    throw new Error("API paths must start with /.");
+  }
+
+  const headers = new Headers(options.headers ?? {});
+  headers.set("Accept", "application/json");
+  if (options.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const error = new Error(payload?.error?.message ?? `API request failed (${response.status}).`);
+    error.status = response.status;
+    error.code = payload?.error?.code ?? "API_REQUEST_FAILED";
+    throw error;
+  }
+
+  return payload?.data ?? payload;
+}
