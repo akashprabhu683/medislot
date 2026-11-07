@@ -34,3 +34,8 @@ export function createSupabaseRpcClient({ url, publishableKey, accessToken = nul
     },
   });
 }
+
+export function createSupabaseServiceClient({ url, serviceRoleKey }) {
+  if (!url || !serviceRoleKey) return null;
+  return createClient(url, serviceRoleKey, authOptions);
+}
