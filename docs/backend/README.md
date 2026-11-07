@@ -31,7 +31,7 @@ Public database-backed availability. The date is interpreted in the selected cli
 
 Authenticated patient booking. Requires `serviceId`, ISO `startAt` including an explicit timezone offset, and a 16–128 character `idempotencyKey`. The API forwards the verified user's access token to the database RPC; patient identity is derived from `auth.uid()`.
 
-### Appointment actions
+### `GET /api/v1/appointments/mine`\n\nAuthenticated appointment history. Patient records are filtered by the patient row resolved from the verified token; doctor/clinic-admin visibility remains constrained by database RLS.\n\n### Appointment actions
 
 All require a verified Supabase bearer token:
 
@@ -88,4 +88,4 @@ The database command layer now implements authenticated patient booking, idempot
 
 The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
 
-Remaining work includes the frontend booking and staff dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
+The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
