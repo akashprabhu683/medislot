@@ -144,3 +144,36 @@ test("schedule targets are loaded through an authenticated caller-scoped RPC", a
     assert.equal(body.data.clinics[0].clinic_id, clinicId);
   });
 });
+
+
+test("schedule mutation maps database authorization and validation failures safely", async () => {
+  let rpcError = { code: "42501", message: "internal permission detail" };
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "user" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async () => ({ data: null, error: rpcError }),
+    }),
+  }), async (baseUrl) => {
+    const url = `${baseUrl}/api/v1/schedules/clinics/${clinicId}/operating-hours`;
+    const options = {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer verified-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ sessions }),
+    };
+    const forbidden = await fetch(url, options);
+    const forbiddenBody = await forbidden.json();
+    assert.equal(forbidden.status, 403);
+    assert.equal(forbiddenBody.error.code, "SCHEDULE_FORBIDDEN");
+    assert.equal(forbiddenBody.error.message.includes("internal permission detail"), false);
+
+    rpcError = { code: "22023", message: "raw SQL validation detail" };
+    const invalid = await fetch(url, options);
+    const invalidBody = await invalid.json();
+    assert.equal(invalid.status, 400);
+    assert.equal(invalidBody.error.code, "INVALID_SCHEDULE");
+    assert.equal(invalidBody.error.message.includes("raw SQL validation detail"), false);
+  });
+});
