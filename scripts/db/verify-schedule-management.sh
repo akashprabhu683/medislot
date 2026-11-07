@@ -210,7 +210,7 @@ reset role;
 set local request.jwt.claim.sub = '41000000-0000-4000-8000-000000000003';
 set local role authenticated;
 
-do $
+do $schedule_test$
 declare
   v_denied boolean := false;
 begin
@@ -238,7 +238,7 @@ begin
     raise exception 'A patient must not modify clinic operating hours';
   end if;
 end
-$$;
+$schedule_test$;
 
 rollback;
 SQL
