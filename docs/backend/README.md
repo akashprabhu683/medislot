@@ -15,6 +15,10 @@ Status: **Authentication, availability, appointment lifecycle, schedule-manageme
 
 ## Available endpoints
 
+### `GET /api/v1/clinic-admin/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD`
+
+Clinic-admin-only appointment status aggregates for clinics assigned to the authenticated administrator. Each clinic's range is interpreted using its own IANA timezone. The inclusive range may not exceed 93 calendar days. Returns total appointments and pending, confirmed, completed, cancelled, rejected, expired, rescheduled and no-show counts; it does not expose patient-level records.
+
 ### `GET /api/v1/health`
 
 Returns API status, timestamp and whether Supabase Auth configuration is present. It does not return environment values, credentials or database contents. This is a process/configuration health endpoint, not a full database readiness check.
@@ -110,4 +114,4 @@ The database command layer now implements authenticated patient booking, idempot
 
 The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
 
-The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. The weekly schedule editor is available to clinic administrators and approved doctors. Clinic administrators can also configure booking confirmation and cancellation cutoff policy. Policy changes increment a version and affect new bookings only; existing appointment snapshots remain unchanged. Exception-date editing and recurring break editing remain deferred. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
+The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. The weekly schedule editor is available to clinic administrators and approved doctors. Clinic administrators can also configure booking confirmation and cancellation cutoff policy and view clinic-scoped appointment analytics. Policy changes increment a version and affect new bookings only; existing appointment snapshots remain unchanged. Exception-date editing and recurring break editing remain deferred. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
