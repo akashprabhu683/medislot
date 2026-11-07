@@ -49,7 +49,10 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     () => targets.doctor_affiliations.find((item) => item.doctor_clinic_id === selectedAffiliation),
     [targets.doctor_affiliations, selectedAffiliation],
   );
-  const resolvedTab = resolvedTab === "clinic" && !canEditClinic && canEditDoctor ? "doctor" : activeTab;
+  const canEditClinic = isClinicAdmin && targets.clinics.length > 0;
+  const canEditDoctor = (isDoctor || isClinicAdmin) && targets.doctor_affiliations.length > 0;
+
+  const resolvedTab = activeTab === "clinic" && !canEditClinic && canEditDoctor ? "doctor" : activeTab;
   const selectedTarget = resolvedTab === "clinic" ? clinic : affiliation;
 
   const loadTargets = useCallback(async () => {
@@ -69,9 +72,6 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
       setLoading(false);
     }
   }, []);
-
-  const canEditClinic = isClinicAdmin && targets.clinics.length > 0;
-  const canEditDoctor = (isDoctor || isClinicAdmin) && targets.doctor_affiliations.length > 0;
 
   useEffect(() => {
     // This effect intentionally starts an asynchronous API load.
