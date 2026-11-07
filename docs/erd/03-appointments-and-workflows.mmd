@@ -24,6 +24,7 @@ erDiagram
     uuid id PK
     uuid patient_id FK
     uuid doctor_clinic_service_id FK
+    uuid rescheduled_from_appointment_id FK
   }
   APPOINTMENT_HISTORY {
     uuid id PK
@@ -90,6 +91,7 @@ erDiagram
 
   PATIENTS ||--o{ APPOINTMENTS : books
   DOCTOR_CLINIC_SERVICES ||--o{ APPOINTMENTS : schedules
+  APPOINTMENTS ||--o{ APPOINTMENTS : replaces
   APPOINTMENTS ||--o{ APPOINTMENT_HISTORY : records
   PROFILES o|--o{ APPOINTMENT_HISTORY : acts
   APPOINTMENTS ||--o| APPOINTMENT_CANCELLATIONS : cancellation
