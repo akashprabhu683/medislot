@@ -1,6 +1,6 @@
 # MEDISLOT — Week 01 Migration Scope, Dependency Order and Verification Plan
 
-Status: **Design/execution plan plus one unvalidated core-schema migration. Database tests have not been run.**
+Status: **Migration plan plus 16 authored SQL migrations. PostgreSQL CI currently fails in its Supabase Auth test fixture; the migration chain is not yet validated end-to-end.**
 Authority: FULLSTACK_TASK1.pdf, approved decisions 01–16, documents 08–16 and the three ERDs.
 Target: Supabase PostgreSQL with Supabase Auth.
 Delivery boundary: Week 01 patient, doctor and clinic-administrator workflows. Multiple clinics remain supported.
@@ -67,12 +67,13 @@ Applying migrations to the connected/live Supabase project requires separate exp
 - Business decisions 01–16: approved and documented.
 - Assignment requirements: mapped.
 - Core/deferred migration scope and dependency order: documented.
-- Physical schema and RLS intent: design only.
-- supabase/migrations/: one initial core-schema migration exists on main; it has not been executed or validated.
-- Local/remote migration history: no records found.
-- RLS policies and trusted database command functions: not implemented. RLS is enabled fail-closed in the initial schema migration, with no client policies/grants yet.
-- PostgreSQL migration/CI harness: not present or verified.
-- Connected Supabase project: no application tables were found in public during the audit; no migration has been applied.
+- Physical schema: 29-table core schema is authored in the initial migration.
+- SQL migrations: 16 ordered migration files remain after removal of a duplicate core-schema file. They cover core schema, RLS/discovery, patient and doctor onboarding, availability, appointment booking and lifecycle, expiry, affiliation review, schedule/policy management and clinic-admin analytics.
+- RLS policies, least-privilege grants, public discovery views and trusted database command functions: authored in SQL; end-to-end PostgreSQL validation is pending.
+- PostgreSQL 17 CI harness: present. Latest database-migration workflow failed before applying the RLS migration because its minimal Auth fixture did not define auth.uid(). The fixture has now been corrected; a new run is required to establish the result.
+- A duplicate core-schema migration was removed so migration versions are unique.
+- Local/remote Supabase migration history: previously reported empty; recheck after the corrected disposable CI chain passes.
+- Connected Supabase project: no application tables were found in public during the earlier audit; no migration has been applied.
 - No live database changes have been made.
 
 ## 9. Sources of truth
