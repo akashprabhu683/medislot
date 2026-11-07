@@ -1,6 +1,6 @@
 # MEDISLOT — Technical Decisions and Database Security Design
 
-Status: **Proposed implementation baseline; review required before DDL**
+Status: **Security and technical design only; no executable database implementation exists yet.**
 Target: Supabase PostgreSQL + Express API
 Authority: documents 11–14 and the approved Week 01 assignment scope.
 Boundary: documentation only. No SQL, migrations, or Supabase changes are included.
@@ -189,17 +189,17 @@ This decision is recorded as Decision 16 in document 11 and reflected in documen
 ## 10. Review gates
 
 - Gate A: physical table scope, columns, ownership relationships and core numeric/time defaults are finalized in documents 14, 17 and 18.
-- Gate B: RLS policy intent and public data boundary are finalized in documents 15–16; base policies/views are implemented in the RLS migration. Full tenant-negative tests remain.
-- Gate C: core schema, RLS/public discovery and patient-bootstrap migrations are authored and pass the PostgreSQL 17 CI schema harness. Booking lifecycle commands and their workflow tests remain to be implemented.
+- Gate B: RLS policy intent and public data boundary are documented in documents 15–16; policies/views are not implemented. Tenant-negative tests remain.
+- Gate C: core schema, RLS/public discovery and patient-bootstrap migrations have not been authored or validated. Booking lifecycle commands and workflow tests are also not implemented.
 - Gate D: validate the complete migration chain on local Supabase/Docker, including booking concurrency and full role/tenant negative tests; complete security toolkit checks 00–27 plus B1–B7 before deployment.
 - Gate E: separate explicit approval is required before applying any migration to the user's connected/live Supabase project.
 
 ## 11. Explicit non-actions
 
-- SQL migration files now exist in the repository under supabase/migrations/; they have been tested against a disposable PostgreSQL 17 CI database.
+- No SQL migration files currently exist in the repository under supabase/migrations/; no disposable PostgreSQL migration tests have been run.
 - No connected/live Supabase database, policies, functions, storage, data or project settings have been changed.
 - No live credentials or patient data have been accessed.
-- The CI Auth schema is a minimal synthetic test fixture, not a connection to the user's Supabase project.
+- No CI Auth schema fixture or database migration test has been verified in the repository.
 
 
 ## 12. Final engineering baseline
