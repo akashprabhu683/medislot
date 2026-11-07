@@ -30,6 +30,7 @@ This directory contains the database design and migration-readiness artifacts fo
 - [15 — Technical decisions and RLS security design](15-technical-decisions-and-rls-security-design.md)
 - [16 — Table-by-table RLS and privileged operation matrix](16-rls-and-privileged-operation-matrix.md)
 - [17 — Week 01 migration scope, dependency order and verification plan](17-week01-migration-scope-and-order.md)
+- [18 — DDL implementation baseline and final technical decisions](18-ddl-implementation-baseline.md)
 
 ## Current status
 
@@ -41,7 +42,8 @@ This directory contains the database design and migration-readiness artifacts fo
 | RLS and privileged operations | Documents 15–16; executable policies and negative tests pending |
 | Week 01 core/deferred migration scope | Finalized in document 17 |
 | Dependency order, test gates and rollback plan | Defined in documents 09 and 17 |
-| SQL migrations | Not generated |
+| DDL engineering decisions | Finalized in document 18 |
+| SQL migrations | Authoring next; none applied |
 | Supabase database | Not modified |
 
 ## Implementation boundary
@@ -50,4 +52,4 @@ The 46-entity model is the complete documented architecture catalogue, not the r
 
 Patient booking is authenticated-only. Every patient row links to exactly one authenticated profile. Clinic is the Week 01 authorization boundary; only patient, doctor and clinic_admin are application roles. Doctor-wide buffered overlap across clinics, idempotency, pending holds and atomic appointment history are core integrity requirements.
 
-No SQL has been generated and Supabase has not been modified. SQL generation is a separate phase after the reservation/claim lifecycle, exact physical constraints, RLS/grants/functions and disposable-database proof are reviewed. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
+Engineering defaults are finalized in document 18. SQL authoring and disposable-database validation are the next implementation tasks. Supabase has not been modified. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
