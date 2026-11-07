@@ -32,7 +32,7 @@ begin
     where original.id = new.rescheduled_from_appointment_id
     for update of original;
 
-    if v_original_status <> 'confirmed'
+    if v_original_status is distinct from 'confirmed'
        or v_original_patient_id is distinct from new.patient_id then
       raise exception 'The original appointment is no longer eligible for replacement'
         using errcode = '55000';
@@ -249,6 +249,16 @@ begin
   if v_original_status <> 'confirmed' then
     raise exception 'Only a confirmed appointment may be rescheduled'
       using errcode = '55000';
+  end if;
+
+  if not exists (
+    select 1 from public.doctor_booking_claims c
+    where c.appointment_id = p_original_appointment_id
+      and c.doctor_id = v_doctor_id
+      and c.claim_status = 'active'
+  ) then
+    raise exception 'Original appointment has no active doctor claim'
+      using errcode = '23514';
   end if;
 
   select coalesce(p.patient_cancellation_cutoff_minutes, 120),
