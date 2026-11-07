@@ -10,8 +10,7 @@ function localToday() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-function editableSessions(rows = []) {
-  const today = localToday();
+function editableSessions(rows = [], today = localToday()) {
   return rows.map((row) => ({
     weekday: String(row.weekday),
     starts_at_local: row.starts_at_local,
@@ -87,7 +86,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
       return;
     }
     // Synchronize the editor draft with the newly selected target.
-    setSessions(editableSessions(selectedTarget.sessions));
+    setSessions(editableSessions(selectedTarget.sessions, selectedTarget.local_today || localToday()));
     setConflicts([]);
     setMessage("");
   }, [selectedTarget, resolvedTab]);
@@ -103,7 +102,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
       weekday: "1",
       starts_at_local: "09:00",
       ends_at_local: "17:00",
-      effective_from: localToday(),
+      effective_from: selectedTarget?.local_today || localToday(),
       effective_to: "",
     }]);
   }
@@ -195,10 +194,10 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                       <input type="time" required value={session.ends_at_local} onChange={(event) => updateSession(index, "ends_at_local", event.target.value)} />
                     </label>
                     <label>Effective from
-                      <input type="date" required min={localToday()} value={session.effective_from} onChange={(event) => updateSession(index, "effective_from", event.target.value)} />
+                      <input type="date" required min={selectedTarget.local_today || localToday()} value={session.effective_from} onChange={(event) => updateSession(index, "effective_from", event.target.value)} />
                     </label>
                     <label>Effective to
-                      <input type="date" min={session.effective_from || localToday()} value={session.effective_to} onChange={(event) => updateSession(index, "effective_to", event.target.value)} />
+                      <input type="date" min={session.effective_from || selectedTarget.local_today || localToday()} value={session.effective_to} onChange={(event) => updateSession(index, "effective_to", event.target.value)} />
                     </label>
                     <button className="button button-outline schedule-remove" type="button" onClick={() => setSessions((current) => current.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
                   </div>
