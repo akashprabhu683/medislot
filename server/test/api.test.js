@@ -229,3 +229,34 @@ test("appointment cancellation forwards idempotency and optional reason to the t
     assert.equal(rpcCall.args.p_reason, null);
   });
 });
+
+
+test("completion and no-show endpoints call their dedicated authenticated database commands", async () => {
+  const calls = [];
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "staff-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async (name, args) => {
+        calls.push({ name, args });
+        return { data: [{ appointment_id: args.p_appointment_id, appointment_status: "completed" }], error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    const appointmentId = "27000000-0000-4000-8000-000000000001";
+    const headers = { Authorization: "Bearer staff-token" };
+    const completed = await fetch(`${baseUrl}/api/v1/appointments/${appointmentId}/complete`, {
+      method: "POST",
+      headers,
+    });
+    const noShow = await fetch(`${baseUrl}/api/v1/appointments/${appointmentId}/no-show`, {
+      method: "POST",
+      headers,
+    });
+    assert.equal(completed.status, 200);
+    assert.equal(noShow.status, 200);
+    assert.deepEqual(calls.map((call) => call.name), [
+      "complete_appointment",
+      "mark_appointment_no_show",
+    ]);
+  });
+});
