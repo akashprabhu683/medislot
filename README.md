@@ -77,10 +77,14 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Week 01 core schema migration checked by PostgreSQL 17 CI.
 - [x] Least-privilege RLS baseline and public discovery views checked by CI.
 - [x] Authenticated patient bootstrap function checked with a synthetic Auth identity.
-- [x] Trusted doctor onboarding and service-role-only clinic-admin provisioning functions migration/permission checks passed.\n- [x] Database-backed schedule availability and atomic idempotent booking commands; synthetic behavior tests passed.\n- [x] Assigned-doctor/clinic-admin approval and rejection commands; synthetic behavior tests passed.\n- [x] Express API routes for public availability, authenticated booking, approval and rejection.
+- [x] Trusted doctor onboarding and service-role-only clinic-admin provisioning functions migration/permission checks passed.
+- [x] Database-backed schedule availability and atomic idempotent booking commands; synthetic behavior tests passed.
+- [x] Assigned-doctor/clinic-admin approval and rejection commands; synthetic behavior tests passed.
+- [x] Express API routes for public availability, authenticated booking, approval and rejection.
 - [ ] Booking lifecycle commands, full authorization/concurrency tests.
 - [ ] Clinic/doctor discovery backed by real database records.
-- [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.\n- [ ] Cancellation, rescheduling, completion/no-show, expiry worker, and concurrency stress tests.
+- [x] Database-backed service availability function authored with schedule precedence, breaks, unavailability, buffers and cross-clinic claim checks.
+- [ ] Cancellation, rescheduling, completion/no-show, expiry worker, and concurrency stress tests.
 - [ ] Patient and clinic dashboards.
 - [ ] Storage, verification, notification, review and audit workflows.
 
