@@ -74,10 +74,10 @@ The canonical database inventory and implementation baseline are documented in d
 - [x] Email/password sign-up, sign-in, sign-out and password recovery UI.
 - [x] API tests and CI workflow.
 - [x] Multi-clinic database relationship design and review documentation.
-- [x] Week 01 core physical schema migration authored (fail-closed; validation pending).
-- [ ] RLS policies, trusted database commands and authorization tests.
-- [ ] Authenticated profile bootstrap and approved role catalogue.
-- [ ] Tenant-aware RLS policies and authorization tests.
+- [x] Week 01 core physical schema migration authored and checked by PostgreSQL 17 CI (fail-closed).
+- [ ] Least-privilege RLS policies and trusted database commands.
+- [ ] Authenticated patient bootstrap and trusted doctor/clinic-admin provisioning.
+- [ ] Authorization and booking-concurrency tests.
 - [ ] Clinic/doctor discovery backed by real database records.
 - [ ] Availability calculation and transactional appointment booking.
 - [ ] Patient and clinic dashboards.
