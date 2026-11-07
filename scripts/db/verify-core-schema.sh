@@ -13,6 +13,8 @@ create table if not exists auth.users (
   email text unique,
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
+create or replace function auth.uid() returns uuid
+language sql stable as $ select null::uuid $;
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then
@@ -101,9 +103,24 @@ begin
   end if;
 
   if has_table_privilege('anon', 'public.appointments', 'SELECT')
+     or has_table_privilege('anon', 'public.clinics', 'SELECT')
      or has_table_privilege('authenticated', 'public.appointments', 'INSERT')
      or has_table_privilege('authenticated', 'public.doctor_booking_claims', 'UPDATE') then
-    raise exception 'Browser roles must not receive direct appointment/claim table privileges in schema phase';
+    raise exception 'Browser roles must not receive direct appointment/claim or anonymous base-table privileges';
+  end if;
+
+  if not has_table_privilege('anon', 'public.public_clinics', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.public_doctor_services', 'SELECT') then
+    raise exception 'Safe public discovery views must be readable by anon/authenticated';
+  end if;
+
+  if not has_column_privilege('authenticated', 'public.profiles', 'full_name', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.profiles', 'email', 'UPDATE') then
+    raise exception 'Profile updates must be restricted to approved non-credential columns';
+  end if;
+
+  if (select count(*) from pg_policies where schemaname = 'public') < 20 then
+    raise exception 'Expected explicit RLS policies for user-scoped reads';
   end if;
 end
 $$;
