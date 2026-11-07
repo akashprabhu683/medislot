@@ -77,6 +77,15 @@ Source of truth: the three approved Mermaid ERDs under `docs/erd/`.
 | clinic_reviews | `id uuid PK`; `appointment_id uuid FK → appointments.id`; `clinic_id uuid FK → clinics.id` |
 | audit_logs | `id uuid PK`; `actor_profile_id uuid nullable FK → profiles.id`; `organization_id uuid nullable FK → organizations.id`; `clinic_id uuid nullable FK → clinics.id` |
 
+### 4.1 Technical-support entities added after the original 44-table inventory
+
+| Table | ERD-confirmed columns |
+|---|---|
+| doctor_booking_claims | `id uuid PK`; `doctor_id uuid FK → doctors.id`; `clinic_id uuid FK → clinics.id`; `appointment_id uuid nullable FK → appointments.id`; `slot_reservation_id uuid nullable FK → slot_reservations.id` |
+| idempotency_requests | `id uuid PK`; `patient_id uuid FK → patients.id` |
+
+These two tables are implementation-support additions, not new user-facing features. `doctor_booking_claims` provides a single doctor-wide buffered-overlap namespace across clinics. `idempotency_requests` protects retries for instant bookings and other supported mutations. Their full proposed attributes and behavior are specified in [15 — Technical Decisions and RLS Security Design](15-technical-decisions-and-rls-security-design.md). Exactly one of appointment_id and slot_reservation_id should identify the current claim owner; enforce this in the eventual physical design.
+
 ## 5. Relationships and constraints that must be carried into DDL
 
 The following are design proposals or business-integrity requirements documented in the physical reviews. They are not all directly encoded by a simple FK.
@@ -153,4 +162,4 @@ These are approved business requirements and proposed physical attributes, not E
 
 ## 9. Completion status
 
-This file consolidates every key/FK column visible in the three ERDs into one canonical inventory for the 44-table model. It is complete **at the ERD-confirmed column level**, not a full physical DDL specification. Business decisions are now approved and reconciled in document 12; exact types, nullability, constraints, indexes, FK actions, RLS and function implementation still require engineering review before executable DDL.
+This file consolidates every key/FK column visible in the three ERDs into one canonical inventory. The original conceptual model contains 44 tables; two approved technical-support entities are now added to the appointment ERD, bringing the current documented model to 46 tables. It is complete **at the ERD-confirmed column level**, not a full physical DDL specification. Business decisions are now approved and reconciled in document 12; exact types, nullability, constraints, indexes, FK actions, RLS and function implementation still require engineering review before executable DDL.
