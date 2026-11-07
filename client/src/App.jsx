@@ -118,7 +118,20 @@ function App() {
       }
       setAuthPassword('')
     } catch (error) {
-      setAuthError(error.message || 'Authentication failed. Please try again.')
+      const errorMessage = error.message || 'Authentication failed. Please try again.'
+      const normalizedError = errorMessage.toLowerCase()
+      if (
+        authMode === 'reset' &&
+        (normalizedError.includes('email rate limit exceeded') ||
+          normalizedError.includes('over_email_send_rate_limit') ||
+          error.status === 429)
+      ) {
+        setAuthError(
+          'MEDISLOT has temporarily reached its email sending limit. Please wait before requesting another reset link. If you need frequent testing, the project administrator can configure a custom email provider in Supabase.'
+        )
+      } else {
+        setAuthError(errorMessage)
+      }
     } finally {
       setAuthLoading(false)
     }
