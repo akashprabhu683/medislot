@@ -212,7 +212,7 @@ begin
     raise exception 'Authentication required' using errcode = '42501';
   end if;
 
-  if jsonb_typeof(p_sessions) <> 'array' or jsonb_array_length(p_sessions) > 70 then
+  if p_sessions is null or jsonb_typeof(p_sessions) <> 'array' or jsonb_array_length(p_sessions) > 70 then
     raise exception 'Sessions must be an array containing at most 70 entries'
       using errcode = '22023';
   end if;
@@ -267,7 +267,8 @@ begin
       effective_from date,
       effective_to date
     )
-    where s.weekday not between 1 and 7
+    where s.weekday is null
+       or s.weekday not between 1 and 7
        or s.starts_at_local is null
        or s.ends_at_local is null
        or s.starts_at_local >= s.ends_at_local
