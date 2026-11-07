@@ -382,7 +382,10 @@ test("appointment list uses the verified user token and RLS-scoped database quer
           assert.equal(value, "patient-row-1");
           return this;
         },
-        limit() { return Promise.resolve({ data: [appointment], error: null }); },
+        limit() { return this; },
+        then(resolve, reject) {
+          return Promise.resolve({ data: [appointment], error: null }).then(resolve, reject);
+        },
       };
       return {
         rpc: async (name) => {
