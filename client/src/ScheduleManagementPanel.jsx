@@ -49,7 +49,8 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     () => targets.doctor_affiliations.find((item) => item.doctor_clinic_id === selectedAffiliation),
     [targets.doctor_affiliations, selectedAffiliation],
   );
-  const selectedTarget = activeTab === "clinic" ? clinic : affiliation;
+  const resolvedTab = resolvedTab === "clinic" && !canEditClinic && canEditDoctor ? "doctor" : activeTab;
+  const selectedTarget = resolvedTab === "clinic" ? clinic : affiliation;
 
   const loadTargets = useCallback(async () => {
     setLoading(true);
@@ -79,10 +80,6 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
   }, [loadTargets]);
 
   useEffect(() => {
-    if (!loading && activeTab === "clinic" && !canEditClinic && canEditDoctor) setActiveTab("doctor");
-  }, [loading, activeTab, canEditClinic, canEditDoctor]);
-
-  useEffect(() => {
     if (!selectedTarget) {
       // Synchronize the editor draft with the newly selected target.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -90,11 +87,10 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
       return;
     }
     // Synchronize the editor draft with the newly selected target.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSessions(editableSessions(selectedTarget.sessions));
     setConflicts([]);
     setMessage("");
-  }, [selectedTarget, activeTab]);
+  }, [selectedTarget, resolvedTab]);
 
   function updateSession(index, field, value) {
     setSessions((current) => current.map((session, rowIndex) => (
@@ -128,7 +124,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     }));
 
     try {
-      const path = activeTab === "clinic"
+      const path = resolvedTab === "clinic"
         ? `/api/v1/schedules/clinics/${selectedClinic}/operating-hours`
         : `/api/v1/schedules/doctor-affiliations/${selectedAffiliation}/weekly-schedule`;
       const result = await apiRequest(path, {
@@ -163,7 +159,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
         <>
           <div className="schedule-tabs" role="tablist" aria-label="Schedule type">
             {canEditClinic && <button type="button" role="tab" aria-selected={activeTab === "clinic"} className={activeTab === "clinic" ? "active" : ""} onClick={() => setActiveTab("clinic")}>Clinic hours</button>}
-            {canEditDoctor && <button type="button" role="tab" aria-selected={activeTab === "doctor"} className={activeTab === "doctor" ? "active" : ""} onClick={() => setActiveTab("doctor")}>Doctor hours</button>}
+            {canEditDoctor && <button type="button" role="tab" aria-selected={resolvedTab === "doctor"} className={activeTab === "doctor" ? "active" : ""} onClick={() => setActiveTab("doctor")}>Doctor hours</button>}
           </div>
 
           {activeTab === "clinic" && canEditClinic && (
