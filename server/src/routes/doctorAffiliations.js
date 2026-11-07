@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { createAuthenticate } from "../middleware/auth.js";
+import { createAuthenticate } from "../middleware/authenticate.js";
 
 const reviewSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
