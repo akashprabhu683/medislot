@@ -52,10 +52,10 @@ This directory contains the database design and migration-readiness artifacts fo
 
 The ERDs and document 08 define the original 44-table conceptual model plus two technical-support additions: doctor_booking_claims and idempotency_requests. Documents 11–13 record approved business decisions and authorization intent. Document 14 proposes Week 01 physical columns, types, constraints, indexes and FK actions. Document 15 recommends the database-level concurrency model, idempotency design, schedule-change behavior, retention defaults and table-group RLS/security boundaries.
 
-Documents 14–15 are technical proposals, not executable DDL. The remaining critical product decision is whether Week 01 permits guest bookings or requires every patient to have an authenticated account. Engineering details such as exact exclusion-constraint syntax, RLS expressions, grants and privileged function hardening must be proven in a disposable database. Deferred modules must not block the Week 01 core workflow.
+Documents 14–15 are technical proposals, not executable DDL. Patient booking identity is now approved as authenticated-only: every patient row must link to one authenticated profile, and guest booking is out of scope. Engineering details such as exact exclusion-constraint syntax, RLS expressions, grants and privileged function hardening must be proven in a disposable database. Deferred modules must not block the Week 01 core workflow.
 
 No SQL is included in these specifications. Do not generate placeholder migrations or apply changes to Supabase before the physical and security review gates are approved.
 
 ## Recommended next implementation action
 
-Review documents 14–15 and confirm the patient booking identity rule. Then finalize exact RLS expressions, grants and privileged-function implementation. Only after explicit approval of those gates should ordered SQL migrations and database tests be generated for a disposable Supabase environment. Applying anything to the user's live Supabase project requires separate explicit authorization.
+Review documents 14–15 and confirm the patient booking identity rule. Next finalize exact RLS expressions, grants and privileged-function implementation. Only after explicit approval of those gates should ordered SQL migrations and database tests be generated for a disposable Supabase environment. Applying anything to the user's live Supabase project requires separate explicit authorization.
