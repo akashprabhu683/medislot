@@ -1,0 +1,83 @@
+import { Router } from "express";
+import { z } from "zod";
+import { createAuthenticate } from "../middleware/authenticate.js";
+
+const sessionSchema = z.object({
+  weekday: z.number().int().min(1).max(7),
+  starts_at_local: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  ends_at_local: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  effective_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  effective_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+});
+
+const sessionsSchema = z.array(sessionSchema).max(70);
+
+function sendDatabaseUnavailable(res) {
+  return res.status(503).json({
+    success: false,
+    error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+  });
+}
+
+export function createScheduleManagementRouter({ verifyAccessToken, createRpcClient }) {
+  const router = Router();
+  const authenticate = createAuthenticate({ verifyAccessToken });
+
+  router.put("/clinics/:clinicId/operating-hours", authenticate, async (req, res, next) => {
+    const clinicId = z.string().uuid().safeParse(req.params.clinicId);
+    const sessions = sessionsSchema.safeParse(req.body?.sessions);
+    if (!clinicId.success || !sessions.success) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "INVALID_SCHEDULE",
+          message: "Provide a valid clinic ID and up to 70 weekly sessions with weekday, local start/end times and effective dates.",
+        },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) return sendDatabaseUnavailable(res);
+
+    try {
+      const { data, error } = await client.rpc("replace_clinic_operating_sessions", {
+        p_clinic_id: clinicId.data,
+        p_sessions: sessions.data,
+      });
+      if (error) return next(error);
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.put("/doctor-affiliations/:affiliationId/weekly-schedule", authenticate, async (req, res, next) => {
+    const affiliationId = z.string().uuid().safeParse(req.params.affiliationId);
+    const sessions = sessionsSchema.safeParse(req.body?.sessions);
+    if (!affiliationId.success || !sessions.success) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "INVALID_SCHEDULE",
+          message: "Provide a valid affiliation ID and up to 70 weekly sessions with weekday, local start/end times and effective dates.",
+        },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) return sendDatabaseUnavailable(res);
+
+    try {
+      const { data, error } = await client.rpc("replace_doctor_schedules", {
+        p_doctor_clinic_id: affiliationId.data,
+        p_sessions: sessions.data,
+      });
+      if (error) return next(error);
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  return router;
+}
