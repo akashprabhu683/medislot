@@ -1,6 +1,6 @@
 # MEDISLOT — DDL Implementation Baseline and Final Technical Decisions
 
-Status: **Engineering defaults selected; ready for migration authoring**
+Status: **Engineering defaults selected; core schema, RLS and patient bootstrap migrations authored**
 Scope: Week 01 core database only (29 tables/entities listed in document 17).
 This document resolves technical implementation choices without changing the approved business decisions.
 
