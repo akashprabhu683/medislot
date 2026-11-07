@@ -120,7 +120,7 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
 
       // Patients see only their own appointments; doctor/admin views are
       // further restricted by the appointments RLS policy.
-      if (patientId) query = query.eq("patient_id", patientId);
+      if (patientId && !actor.isDoctor && !actor.isClinicAdmin) query = query.eq("patient_id", patientId);
 
       const { data, error } = await query;
       if (error) return next(error);
