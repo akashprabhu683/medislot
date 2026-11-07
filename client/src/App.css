@@ -170,3 +170,12 @@
 .pending-affiliation-card span,.pending-affiliation-card small{color:#74838c;font-size:11px}
 .pending-affiliation-card p{margin:3px 0;color:#60737f;font-size:12px;line-height:1.5}
 @media(max-width:640px){.affiliation-review-panel{padding:14px}.pending-affiliation-card{align-items:flex-start;flex-direction:column}}
+
+.doctor-onboarding-panel{margin:22px 0;padding:20px;border:1px solid #e2e9ed;border-radius:14px;background:#fbfcfd}
+.doctor-onboarding-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:16px}
+.doctor-onboarding-form label{display:grid;gap:6px;color:#4e6573;font-size:11px;font-weight:750}
+.doctor-onboarding-form input,.doctor-onboarding-form select,.doctor-onboarding-form textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #dce6e9;border-radius:8px;background:#fff;color:#233f50;font:inherit;font-size:12px;outline:none}
+.doctor-onboarding-form input:focus,.doctor-onboarding-form select:focus,.doctor-onboarding-form textarea:focus{border-color:#159b8a;box-shadow:0 0 0 3px #159b8a16}
+.doctor-bio-field{grid-column:1/-1}
+.doctor-onboarding-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:640px){.doctor-onboarding-panel{padding:14px}.doctor-onboarding-form{grid-template-columns:1fr}.doctor-bio-field,.doctor-onboarding-actions{grid-column:auto}}
