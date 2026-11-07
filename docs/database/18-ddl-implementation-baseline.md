@@ -125,7 +125,8 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Profile/patient bootstrap | Implemented and synthetic identity test passed |
 | Doctor onboarding | Implemented and migration CI passed; behavioral onboarding tests pending |
 | Clinic-admin provisioning | Implemented and permission assertions passed in CI |
-| Availability query | Implemented; migration and grant checks passed, behavioral fixture CI pending |\n| Schedule mutation semantics | Resolved |
+| Availability query | Implemented; migration and grant checks passed, behavioral fixture CI pending |
+| Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
 | Disposable DB harness | PostgreSQL 17 CI applies migrations; full local Supabase/Docker validation still required |
 | RLS/grants/privileged function implementation | Base RLS and function grants verified; full tenant-negative tests remain |
