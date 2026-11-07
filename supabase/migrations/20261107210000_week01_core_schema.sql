@@ -421,4 +421,41 @@ VALUES
   ('clinic_admin', 'Clinic-scoped administrator')
 ON CONFLICT (name) DO NOTHING;
 
+
+-- Fail closed while the later reviewed policy migration is being developed.
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.patients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinic_admins ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.specializations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinic_specializations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_specializations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_clinics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_clinic_services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinic_operating_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinic_operating_exceptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinic_operating_exception_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_schedules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_schedule_breaks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_schedule_exceptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_schedule_exception_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_schedule_exception_breaks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_unavailability ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinic_booking_policies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.appointment_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.appointment_cancellations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.slot_reservations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctor_booking_claims ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.idempotency_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- Do not inherit broad Supabase default table/function privileges.
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM PUBLIC, anon, authenticated;
+
 COMMIT;
