@@ -1,10 +1,10 @@
 # MEDISLOT — Existing Express API to Database Contract
 
-Status: **Source-code inventory; this is a contract to implement, not evidence that the database functions/views exist.**
+Status: **Source-code/API contract inventory cross-checked against authored SQL migrations. Runtime behavior and full PostgreSQL validation remain pending.**
 Audited: 2026-11-07
 Source: current `main` Express route modules under `server/src/routes/`.
 
-This document records the exact PostgREST RPC names, argument names and public view/table access used by the existing server. Migration DDL must satisfy these contracts or the application code and this document must be changed together.
+This document records the exact PostgREST RPC names, argument names and public view/table access used by the existing server. The migration chain contains SQL definitions for the listed views and RPCs. This document remains the API contract: migration definitions and route argument names must stay aligned, and CI/integration tests must verify the contract.
 
 ## 1. Public discovery and availability
 
@@ -68,16 +68,16 @@ Schedule commands must enforce assigned clinic-admin/doctor permissions, validat
 
 ## 6. Required database object checklist
 
-- [ ] Four safe public discovery views.
-- [ ] Identity helper functions: current_patient_id, current_user_has_role.
-- [ ] Doctor onboarding and affiliation review RPCs.
-- [ ] Availability RPC.
-- [ ] Appointment lifecycle RPCs.
-- [ ] Schedule/policy/analytics RPCs.
-- [ ] RLS and least-privilege grants for every exposed table/view/function.
-- [ ] Transactional history and audit writes.
-- [ ] Synthetic integration tests for every RPC and view contract.
+- [x] Four safe public discovery views are defined in the RLS/discovery migration; exposure tests remain pending.
+- [x] Identity helper functions: current_patient_id, current_user_has_role.
+- [x] Doctor onboarding and affiliation review RPCs.
+- [x] Availability RPC.
+- [x] Appointment lifecycle RPCs.
+- [x] Schedule/policy/analytics RPCs.
+- [x] RLS and least-privilege grants are authored; policy-negative verification remains pending.
+- [x] Transactional history and audit writes are authored in lifecycle commands; rollback/integration tests remain pending.
+- [ ] Synthetic integration tests for every RPC and view contract have not yet been demonstrated as passing.
 
 ## 7. Important implementation boundary
 
-The repository currently contains the Express callers, not the SQL implementations. A successful mocked Express test does not prove an RPC exists or behaves correctly in PostgreSQL. Before enabling the database-backed features, every contract above must be implemented in migrations and tested against a disposable PostgreSQL/Supabase-compatible environment. The connected Supabase project remains untouched until separate explicit approval.
+The repository contains both Express callers and authored SQL implementations. A successful mocked Express test does not prove an RPC exists or behaves correctly in PostgreSQL. The current database-migration workflow failed at the RLS migration because its test fixture lacked auth.uid(); the fixture has been corrected and the workflow must be rerun. Do not enable database-backed features until the full migration chain and synthetic authorization/workflow tests pass against disposable PostgreSQL. The connected Supabase project remains untouched until separate explicit approval.
