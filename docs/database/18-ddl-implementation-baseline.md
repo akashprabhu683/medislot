@@ -146,7 +146,8 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Atomic booking | Implemented; migration, idempotency replay/mismatch and stale-hold tests passed in CI |
 | Approval/rejection | Implemented; doctor approval and clinic-admin rejection behavior tests passed in CI |
 | Cancellation | Implemented; patient cancellation and idempotent retry tests passed in CI |
-| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |\n| Rescheduling | Implemented; approval-mode preserve/reject/retry/atomic-switch tests passed in CI |
+| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |
+| Rescheduling | Implemented; approval-mode preserve/reject/retry/atomic-switch tests passed in CI |
 | API availability/booking/review routes | Implemented; server route tests running |
 | Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
