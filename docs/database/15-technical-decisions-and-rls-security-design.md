@@ -49,7 +49,7 @@ A claim is active while a confirmed appointment occupies the slot or while a pen
 - start = appointment start − buffer_before
 - end = appointment end + buffer_after
 
-Only active claims participate in overlap exclusion. The database should enforce no overlapping active ranges for the same doctor, regardless of clinic. A PostgreSQL GiST exclusion constraint combining doctor equality and range overlap is the preferred implementation; confirm required extension availability in the disposable database before generating DDL.
+Only rows with claim_status = active participate in overlap exclusion. Use a partial PostgreSQL GiST exclusion constraint on doctor equality plus range overlap, after confirming the required GiST operator class/extension in a disposable database. Do not use expires_at > now() in an index predicate: time-dependent predicates are not immutable. Expiry is a transactional state transition.
 
 The claim table is not an independently editable user-facing resource. It is inserted, consumed, released and expired only within trusted booking lifecycle transactions.
 
@@ -62,13 +62,13 @@ The claim table is not an independently editable user-facing resource. It is ins
 - Approval-mode rescheduling retains the original confirmed claim until the replacement is approved; both claims must coexist only if their buffered intervals do not overlap.
 - Instant-mode rescheduling creates the replacement and switches claim ownership in one transaction.
 - Completion/no-show do not release a claim early; the claim represents a scheduled time interval, not the appointment's later administrative status.
-- A delayed expiry worker cannot leave an expired hold blocking a new booking. The booking transaction must first treat expired pending claims as releasable under the same doctor lock/serialization strategy.
+- Before inserting a claim, the booking transaction acquires the canonical doctor-scoped transaction lock, marks that doctor's expired pending claims released, then inserts the new claim. The cleanup worker performs the same transition; it is not the correctness mechanism.
 
 **Required tests:** parallel conflicting inserts for one doctor across clinics; buffer-edge conflicts; pending expiry racing with a new booking; approval racing with cancellation; reschedule approval/rejection; transaction rollback after claim insertion.
 
 ### 2.4 Important PostgreSQL implementation check
 
-Range exclusion is preferred over a hand-written check-then-insert. The exact range type, partial/exclusion predicate and extension dependencies must be validated in a disposable PostgreSQL/Supabase-compatible database. If partial exclusion cannot express the desired active-claim condition cleanly, use a dedicated active-claims relation or a rigorously tested doctor-scoped transaction lock. Do not fall back to an unprotected availability query.
+Range exclusion is the preferred integrity backstop. Serialize every claim writer with one canonical doctor-scoped transaction lock; within that transaction expire stale pending claims and insert/update claims. The partial exclusion predicate uses immutable row state (claim_status = active), never now(). Validate range type, GiST operator class, extension availability and deadlock behavior in a disposable database. If unavailable, retain the doctor lock plus deterministic overlap query and prove every writer follows it. Never use an unprotected availability query.
 
 ## 3. Idempotency model
 
@@ -190,7 +190,7 @@ This decision is recorded as Decision 16 in document 11 and reflected in documen
 ## 10. Review gates
 
 - Gate A: complete owner review of document 14 physical schema proposal and the two proposed integrity tables.
-- Gate B: complete owner review of this RLS/security design, including authenticated-only patient ownership.
+- Gate B: complete owner review of this RLS/security design and companion document 16, including table-level access, grants and privileged operations. Authenticated-only patient identity is already approved.
 - Gate C: only after A and B, generate migrations and automated database tests.
 - Gate D: test on a disposable Supabase environment and complete the mandatory pre-launch security toolkit checks 00–27 plus bonus B1–B7 before deployment.
 - Gate E: separate explicit approval before applying any migration to the user's live Supabase project.
