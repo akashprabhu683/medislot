@@ -14,7 +14,9 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
 create or replace function auth.uid() returns uuid
-language sql stable as $$ select null::uuid $$;
+language sql stable as $
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$;
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then
@@ -122,8 +124,56 @@ begin
   if (select count(*) from pg_policies where schemaname = 'public') < 20 then
     raise exception 'Expected explicit RLS policies for user-scoped reads';
   end if;
+
+  if has_function_privilege('anon', 'public.bootstrap_patient_profile(text,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.bootstrap_patient_profile(text,text)', 'EXECUTE') then
+    raise exception 'Patient bootstrap must be callable only by authenticated users';
+  end if;
 end
 $$;
 SQL
 
 echo "MEDISLOT core schema verification passed."
+
+
+# Exercise trusted patient bootstrap with a synthetic Auth identity. This uses
+# a transaction-local JWT subject and rolls all fixture data back afterward.
+"${PSQL[@]}" <<'SQL'
+insert into auth.users (id, email)
+values ('10000000-0000-4000-8000-000000000001', 'ci.patient@example.test');
+
+begin;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select public.bootstrap_patient_profile('CI Synthetic Patient', '+14155552671');
+select public.bootstrap_patient_profile('CI Synthetic Patient Updated', '+14155552672');
+reset role;
+
+do $$
+begin
+  if (select count(*) from public.patients
+      where profile_id = '10000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Patient bootstrap must be idempotent';
+  end if;
+  if not exists (
+    select 1 from public.patients
+    where profile_id = '10000000-0000-4000-8000-000000000001'
+      and full_name = 'CI Synthetic Patient Updated'
+      and phone_e164 = '+14155552672'
+  ) then
+    raise exception 'Patient bootstrap must update only the authenticated patient profile';
+  end if;
+  if not exists (
+    select 1 from public.user_roles ur
+    join public.roles r on r.id = ur.role_id
+    where ur.profile_id = '10000000-0000-4000-8000-000000000001'
+      and r.name = 'patient'
+  ) then
+    raise exception 'Patient bootstrap must assign the patient role';
+  end if;
+end
+$$;
+rollback;
+delete from auth.users where id = '10000000-0000-4000-8000-000000000001';
+SQL
+
