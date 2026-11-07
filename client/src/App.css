@@ -158,3 +158,15 @@
 .appointment-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .appointment-slot-list{flex-basis:100%;justify-content:flex-end;max-width:520px}
 @media(max-width:640px){.appointment-actions{justify-content:flex-start}.appointment-slot-list{justify-content:flex-start}}
+
+.affiliation-review-panel{margin:24px 0;padding:20px;border:1px solid #e2e9ed;border-radius:14px;background:#fbfcfd}
+.affiliation-review-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.affiliation-review-heading h3{margin:4px 0 0;color:#203b4d;font-size:17px}
+.affiliation-review-heading>span{padding:5px 9px;border-radius:7px;background:#edf5f4;color:#26766c;font-size:11px;font-weight:750}
+.pending-affiliation-list{display:grid;gap:10px}
+.pending-affiliation-card{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px;border:1px solid #e6edef;border-radius:10px;background:#fff}
+.pending-affiliation-card>div:first-child{display:grid;gap:4px}
+.pending-affiliation-card strong{color:#233f50;font-size:13px}
+.pending-affiliation-card span,.pending-affiliation-card small{color:#74838c;font-size:11px}
+.pending-affiliation-card p{margin:3px 0;color:#60737f;font-size:12px;line-height:1.5}
+@media(max-width:640px){.affiliation-review-panel{padding:14px}.pending-affiliation-card{align-items:flex-start;flex-direction:column}}
