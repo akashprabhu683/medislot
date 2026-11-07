@@ -72,3 +72,6 @@ jobs:
         run: |
           bash scripts/db/verify-core-schema.sh
           bash scripts/db/verify-schedule-management.sh
+          psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f supabase/seed.sql
+          bash scripts/db/verify-booking-lifecycle-and-rls.sh
+          bash scripts/db/verify-concurrency-and-cross-clinic.sh
