@@ -116,3 +116,31 @@ test("schedule management requires authentication", async () => {
     assert.equal(response.status, 401);
   });
 });
+
+
+test("schedule targets are loaded through an authenticated caller-scoped RPC", async () => {
+  let receivedToken;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "clinic-admin" }, error: null }),
+    createRpcClient: (accessToken) => {
+      receivedToken = accessToken;
+      return {
+        rpc: async (name) => {
+          assert.equal(name, "list_my_schedule_targets");
+          return {
+            data: { clinics: [{ clinic_id: clinicId }], doctor_affiliations: [] },
+            error: null,
+          };
+        },
+      };
+    },
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/targets`, {
+      headers: { Authorization: "Bearer verified-token" },
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(receivedToken, "verified-token");
+    assert.equal(body.data.clinics[0].clinic_id, clinicId);
+  });
+});
