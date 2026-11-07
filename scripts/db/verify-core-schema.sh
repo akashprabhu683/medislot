@@ -129,6 +129,17 @@ begin
      or not has_function_privilege('authenticated', 'public.bootstrap_patient_profile(text,text)', 'EXECUTE') then
     raise exception 'Patient bootstrap must be callable only by authenticated users';
   end if;
+
+  if has_function_privilege('anon', 'public.bootstrap_doctor_profile(text,text,text,text,uuid,uuid,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.bootstrap_doctor_profile(text,text,text,text,uuid,uuid,text)', 'EXECUTE') then
+    raise exception 'Doctor bootstrap must be callable only by authenticated users';
+  end if;
+
+  if has_function_privilege('anon', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.provision_clinic_admin(uuid,uuid)', 'EXECUTE') then
+    raise exception 'Clinic-admin provisioning must be executable only by service_role';
+  end if;
 end
 $$;
 SQL
