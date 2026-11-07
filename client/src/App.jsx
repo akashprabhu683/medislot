@@ -299,7 +299,10 @@ function App() {
     try {
       const result = await apiRequest(`/api/v1/appointments/${appointmentId}/cancel`, {
         method: 'POST',
-        body: JSON.stringify({\n          idempotencyKey: globalThis.crypto.randomUUID(),\n          ...(appointmentActor.isClinicAdmin ? { reason: 'Cancelled by clinic administrator' } : {}),\n        }),
+        body: JSON.stringify({
+          idempotencyKey: globalThis.crypto.randomUUID(),
+          ...(appointmentActor.isClinicAdmin ? { reason: 'Cancelled by clinic administrator' } : {}),
+        }),
       })
       setAppointmentActionMessage(
         result.appointment_status === 'cancelled'
