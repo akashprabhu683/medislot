@@ -11,6 +11,10 @@ const sessionSchema = z.object({
 });
 
 const sessionsSchema = z.array(sessionSchema).max(70);
+const bookingPolicySchema = z.object({
+  confirmationMode: z.enum(["instant", "doctor_approval"]),
+  patientCancellationCutoffMinutes: z.number().int().min(0).max(10080),
+});
 
 function handleScheduleRpcError(error, res, next) {
   if (error?.code === "22023") {
@@ -47,6 +51,35 @@ export function createScheduleManagementRouter({ verifyAccessToken, createRpcCli
       const { data, error } = await client.rpc("list_my_schedule_targets");
       if (error) return next(error);
       return res.status(200).json({ success: true, data: data ?? { clinics: [], doctor_affiliations: [] } });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.put("/clinics/:clinicId/booking-policy", authenticate, async (req, res, next) => {
+    const clinicId = z.string().uuid().safeParse(req.params.clinicId);
+    const parsed = bookingPolicySchema.safeParse(req.body ?? {});
+    if (!clinicId.success || !parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "INVALID_BOOKING_POLICY",
+          message: "Provide a valid clinic ID, confirmation mode and cancellation cutoff from 0 to 10080 minutes.",
+        },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) return sendDatabaseUnavailable(res);
+
+    try {
+      const { data, error } = await client.rpc("update_clinic_booking_policy", {
+        p_clinic_id: clinicId.data,
+        p_confirmation_mode: parsed.data.confirmationMode,
+        p_patient_cancellation_cutoff_minutes: parsed.data.patientCancellationCutoffMinutes,
+      });
+      if (error) return handleScheduleRpcError(error, res, next);
+      return res.status(200).json({ success: true, data });
     } catch (error) {
       return next(error);
     }
