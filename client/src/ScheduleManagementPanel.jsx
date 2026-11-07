@@ -69,6 +69,9 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     }
   }, []);
 
+  const canEditClinic = isClinicAdmin && targets.clinics.length > 0;
+  const canEditDoctor = (isDoctor || isClinicAdmin) && targets.doctor_affiliations.length > 0;
+
   useEffect(() => {
     void loadTargets();
   }, [loadTargets]);
@@ -139,9 +142,6 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
       setSaveLoading(false);
     }
   }
-
-  const canEditClinic = isClinicAdmin && targets.clinics.length > 0;
-  const canEditDoctor = (isDoctor || isClinicAdmin) && targets.doctor_affiliations.length > 0;
 
   return (
     <section className="schedule-management-panel">
