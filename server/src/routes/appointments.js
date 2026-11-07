@@ -87,6 +87,28 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
   const router = Router();
   const authenticate = createAuthenticate({ verifyAccessToken });
 
+  router.get("/mine", authenticate, async (req, res, next) => {
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client
+        .from("appointments")
+        .select("id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id")
+        .order("scheduled_start_at", { ascending: false })
+        .limit(100);
+      if (error) return next(error);
+      return res.status(200).json({ success: true, data: { appointments: data ?? [] } });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post("/", authenticate, async (req, res, next) => {
     const parsed = bookingSchema.safeParse(req.body);
     if (!parsed.success) {
