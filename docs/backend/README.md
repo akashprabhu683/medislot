@@ -19,7 +19,26 @@ Status: **Authentication, availability, appointment lifecycle API foundation and
 
 Returns API status, timestamp and whether Supabase Auth configuration is present. It does not return environment values, credentials or database contents. This is a process/configuration health endpoint, not a full database readiness check.
 
-#### `GET /api/v1/availability?serviceId=<uuid>&date=YYYY-MM-DD`\n\nPublic database-backed availability. The date is interpreted in the selected clinic's IANA timezone. The RPC applies clinic/doctor schedules, exceptions, breaks, unavailability, service duration/interval/buffers and cross-clinic doctor claims.\n\n### `POST /api/v1/appointments`\n\nAuthenticated patient booking. Requires `serviceId`, ISO `startAt` including an explicit timezone offset, and a 16–128 character `idempotencyKey`. The API forwards the verified user's access token to the database RPC; patient identity is derived from `auth.uid()`.\n\n### Appointment actions\n\nAll require a verified Supabase bearer token:\n\n- `POST /api/v1/appointments/:id/approve` — assigned doctor or clinic admin.\n- `POST /api/v1/appointments/:id/reject` — assigned doctor or clinic admin; optional reason.\n- `POST /api/v1/appointments/:id/cancel` — owning patient with idempotency key, or clinic admin with a reason.\n- `POST /api/v1/appointments/:id/reschedule` — owning patient or clinic admin; requires offset-aware `startAt` and idempotency key. Week 01 keeps the same service/doctor.\n- `POST /api/v1/appointments/:id/complete` — assigned doctor only.\n- `POST /api/v1/appointments/:id/no-show` — assigned doctor or clinic admin, at least 15 minutes after start.\n\n### `GET /api/v1/auth/me`
+### `GET /api/v1/availability?serviceId=<uuid>&date=YYYY-MM-DD`
+
+Public database-backed availability. The date is interpreted in the selected clinic's IANA timezone. The RPC applies clinic/doctor schedules, exceptions, breaks, unavailability, service duration/interval/buffers and cross-clinic doctor claims.
+
+### `POST /api/v1/appointments`
+
+Authenticated patient booking. Requires `serviceId`, ISO `startAt` including an explicit timezone offset, and a 16–128 character `idempotencyKey`. The API forwards the verified user's access token to the database RPC; patient identity is derived from `auth.uid()`.
+
+### Appointment actions
+
+All require a verified Supabase bearer token:
+
+- `POST /api/v1/appointments/:id/approve` — assigned doctor or clinic admin.
+- `POST /api/v1/appointments/:id/reject` — assigned doctor or clinic admin; optional reason.
+- `POST /api/v1/appointments/:id/cancel` — owning patient with idempotency key, or clinic admin with a reason.
+- `POST /api/v1/appointments/:id/reschedule` — owning patient or clinic admin; requires offset-aware `startAt` and idempotency key. Week 01 keeps the same service/doctor.
+- `POST /api/v1/appointments/:id/complete` — assigned doctor only.
+- `POST /api/v1/appointments/:id/no-show` — assigned doctor or clinic admin, at least 15 minutes after start.
+
+### `GET /api/v1/auth/me`
 
 Requires `Authorization: Bearer <supabase_access_token>`. The API verifies the token with Supabase Auth and returns only the authenticated user's Auth ID and email. It does not trust a user ID supplied in the request body.
 
