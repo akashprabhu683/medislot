@@ -74,6 +74,16 @@ begin
     raise exception 'Appointment not found' using errcode = 'P0002';
   end if;
 
+  -- Revalidate tenant membership after acquiring the doctor and appointment locks.
+  if (v_actor_role = 'clinic_admin' and not public.is_clinic_admin_for(v_clinic_id))
+     or (v_actor_role = 'doctor' and (
+       not public.current_user_has_role('doctor')
+       or public.current_doctor_id() is distinct from v_doctor_id
+     )) then
+    raise exception 'Appointment review authorization changed during the request'
+      using errcode = '42501';
+  end if;
+
   -- Safe retries of the same decision return the already-final result.
   if (p_decision = 'approve' and v_status = 'confirmed')
      or (p_decision = 'reject' and v_status = 'rejected') then
