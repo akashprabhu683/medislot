@@ -7,6 +7,19 @@ PSQL=(psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1)
 "${PSQL[@]}" <<'SQL'
 begin;
 
+do $
+begin
+  if has_function_privilege('anon', 'public.list_my_schedule_targets()', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.list_my_schedule_targets()', 'EXECUTE')
+     or has_function_privilege('anon', 'public.replace_clinic_operating_sessions(uuid,jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.replace_clinic_operating_sessions(uuid,jsonb)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.replace_doctor_schedules(uuid,jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.replace_doctor_schedules(uuid,jsonb)', 'EXECUTE') then
+    raise exception 'Schedule context and mutation RPCs must be authenticated-only';
+  end if;
+end
+$;
+
 insert into auth.users (id, email) values
   ('41000000-0000-4000-8000-000000000001', 'schedule.admin@example.test'),
   ('41000000-0000-4000-8000-000000000002', 'schedule.doctor@example.test'),
@@ -87,6 +100,7 @@ declare
   v_date date := (now() at time zone 'Asia/Kolkata')::date + 1;
   v_weekday smallint;
   v_result jsonb;
+  v_targets jsonb;
 begin
   v_weekday := extract(isodow from v_date)::smallint;
 
@@ -106,6 +120,19 @@ begin
      or v_result->'conflicts'->0->>'appointment_id' <> '47000000-0000-4000-8000-000000000001' then
     raise exception 'Clinic schedule command must save and return the affected appointment conflict';
   end if;
+
+  v_targets := public.list_my_schedule_targets();
+  if jsonb_array_length(v_targets->'clinics') <> 1
+     or jsonb_array_length(v_targets->'doctor_affiliations') <> 1 then
+    raise exception 'Schedule context must return only the clinic and approved affiliation managed by this caller';
+  end if;
+
+  -- The doctor can manage their own approved clinic affiliation without admin membership.
+  perform pg_catalog.set_config(
+    'request.jwt.claim.sub',
+    '41000000-0000-4000-8000-000000000002',
+    true
+  );
 
   v_result := public.replace_doctor_schedules(
     '45000000-0000-4000-8000-000000000001',
