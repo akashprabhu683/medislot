@@ -193,3 +193,146 @@ rollback;
 delete from auth.users where id = '10000000-0000-4000-8000-000000000001';
 SQL
 
+
+
+# Exercise availability precedence and doctor-wide cross-clinic claim exclusion.
+# All fixture rows are synthetic and rolled back.
+"${PSQL[@]}" <<'SQL'
+begin;
+
+do $$
+declare
+  v_date date := (now() at time zone 'Asia/Kolkata')::date + 1;
+  v_weekday smallint;
+  v_before integer;
+  v_after_claim integer;
+  v_after_closure integer;
+  v_schedule_id uuid;
+begin
+  v_weekday := extract(isodow from v_date)::smallint;
+
+  insert into auth.users (id, email) values
+    ('20000000-0000-4000-8000-000000000001', 'ci.doctor@example.test'),
+    ('20000000-0000-4000-8000-000000000002', 'ci.patient2@example.test');
+
+  insert into public.profiles (id, full_name, email, phone_e164) values
+    ('20000000-0000-4000-8000-000000000001', 'CI Synthetic Doctor', 'ci.doctor@example.test', '+14155552673'),
+    ('20000000-0000-4000-8000-000000000002', 'CI Synthetic Patient', 'ci.patient2@example.test', '+14155552674');
+
+  insert into public.patients (profile_id, full_name, email, phone_e164)
+  values ('20000000-0000-4000-8000-000000000002', 'CI Synthetic Patient', 'ci.patient2@example.test', '+14155552674');
+
+  insert into public.clinics (
+    id, name, address_line1, city, state, country_code,
+    contact_phone, contact_email, timezone
+  ) values
+    ('21000000-0000-4000-8000-000000000001', 'CI Clinic One', '1 Test Road', 'Chennai', 'Tamil Nadu', 'IN', '+914400000001', 'clinic1@example.test', 'Asia/Kolkata'),
+    ('21000000-0000-4000-8000-000000000002', 'CI Clinic Two', '2 Test Road', 'Chennai', 'Tamil Nadu', 'IN', '+914400000002', 'clinic2@example.test', 'Asia/Kolkata');
+
+  insert into public.specializations (id, name)
+  values ('22000000-0000-4000-8000-000000000001', 'CI General Medicine');
+  insert into public.clinic_specializations (clinic_id, specialization_id)
+  values ('21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001');
+
+  insert into public.doctors (id, profile_id, professional_title)
+  values ('23000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'MD');
+  insert into public.doctor_clinics (
+    id, doctor_id, clinic_id, verification_status, is_active
+  ) values (
+    '24000000-0000-4000-8000-000000000001',
+    '23000000-0000-4000-8000-000000000001',
+    '21000000-0000-4000-8000-000000000001',
+    'approved', true
+  );
+  insert into public.doctor_clinic_services (
+    id, doctor_clinic_id, specialization_id, display_name,
+    duration_minutes, slot_interval_minutes
+  ) values (
+    '25000000-0000-4000-8000-000000000001',
+    '24000000-0000-4000-8000-000000000001',
+    '22000000-0000-4000-8000-000000000001',
+    'CI Consultation', 30, 30
+  );
+
+  insert into public.clinic_operating_sessions (
+    clinic_id, weekday, starts_at_local, ends_at_local, effective_from
+  ) values (
+    '21000000-0000-4000-8000-000000000001',
+    v_weekday, '09:00', '12:00', v_date - 1
+  );
+
+  insert into public.doctor_schedules (
+    id, doctor_clinic_id, weekday, starts_at_local, ends_at_local, effective_from
+  ) values (
+    '26000000-0000-4000-8000-000000000001',
+    '24000000-0000-4000-8000-000000000001',
+    v_weekday, '09:00', '12:00', v_date - 1
+  );
+  v_schedule_id := '26000000-0000-4000-8000-000000000001';
+
+  insert into public.doctor_schedule_breaks (
+    doctor_schedule_id, starts_at_local, ends_at_local, label
+  ) values (v_schedule_id, '10:00', '10:30', 'CI break');
+
+  select count(*) into v_before
+  from public.get_service_availability(
+    '25000000-0000-4000-8000-000000000001', v_date
+  );
+  if v_before <> 5 then
+    raise exception 'Expected 5 slots after subtracting one 30-minute break, found %', v_before;
+  end if;
+
+  insert into public.appointments (
+    id, patient_id, doctor_clinic_service_id, booking_reference,
+    scheduled_start_at, scheduled_end_at, clinic_timezone, status,
+    confirmation_mode_snapshot, booking_policy_version
+  ) values (
+    '27000000-0000-4000-8000-000000000001',
+    (select id from public.patients where profile_id = '20000000-0000-4000-8000-000000000002'),
+    '25000000-0000-4000-8000-000000000001',
+    'CI-CROSS-CLINIC-CLAIM',
+    (v_date + time '11:00') at time zone 'Asia/Kolkata',
+    (v_date + time '11:30') at time zone 'Asia/Kolkata',
+    'Asia/Kolkata', 'confirmed', 'instant', 1
+  );
+
+  -- Deliberately attach the same doctor's active claim to another clinic.
+  insert into public.doctor_booking_claims (
+    doctor_id, clinic_id, appointment_id, claim_start_at, claim_end_at, claim_status
+  ) values (
+    '23000000-0000-4000-8000-000000000001',
+    '21000000-0000-4000-8000-000000000002',
+    '27000000-0000-4000-8000-000000000001',
+    (v_date + time '11:00') at time zone 'Asia/Kolkata',
+    (v_date + time '11:30') at time zone 'Asia/Kolkata',
+    'active'
+  );
+
+  select count(*) into v_after_claim
+  from public.get_service_availability(
+    '25000000-0000-4000-8000-000000000001', v_date
+  );
+  if v_after_claim <> 4 then
+    raise exception 'Expected cross-clinic doctor claim to remove one slot; found %', v_after_claim;
+  end if;
+
+  insert into public.clinic_operating_exceptions (
+    clinic_id, exception_date, exception_type, reason, created_by_profile_id
+  ) values (
+    '21000000-0000-4000-8000-000000000001',
+    v_date, 'closed', 'CI closure precedence test',
+    '20000000-0000-4000-8000-000000000001'
+  );
+
+  select count(*) into v_after_closure
+  from public.get_service_availability(
+    '25000000-0000-4000-8000-000000000001', v_date
+  );
+  if v_after_closure <> 0 then
+    raise exception 'Clinic closure must override regular hours; found % slots', v_after_closure;
+  end if;
+end
+$$;
+
+rollback;
+SQL
