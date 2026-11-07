@@ -297,3 +297,67 @@ test("reschedule endpoint forwards the original appointment, offset-aware time a
     assert.equal(rpcCall.args.p_requested_start_at, "2026-11-10T05:00:00.000Z");
   });
 });
+
+
+test("public discovery returns only clinics with approved doctor services", async () => {
+  const clinic = {
+    id: "21000000-0000-4000-8000-000000000001",
+    name: "Synthetic Clinic",
+    city: "Chennai",
+    timezone: "Asia/Kolkata",
+  };
+  const specialization = {
+    id: "22000000-0000-4000-8000-000000000001",
+    name: "Cardiology",
+  };
+  const affiliation = {
+    doctor_clinic_id: "24000000-0000-4000-8000-000000000001",
+    doctor_id: "23000000-0000-4000-8000-000000000001",
+    clinic_id: clinic.id,
+    full_name: "Synthetic Doctor",
+    professional_title: "MD",
+    bio: null,
+  };
+  const service = {
+    id: "25000000-0000-4000-8000-000000000001",
+    doctor_clinic_id: affiliation.doctor_clinic_id,
+    doctor_id: affiliation.doctor_id,
+    clinic_id: clinic.id,
+    specialization_id: specialization.id,
+    display_name: "Cardiology Consultation",
+    duration_minutes: 30,
+  };
+  const rows = {
+    public_clinics: [clinic],
+    public_specializations: [specialization],
+    public_doctor_clinics: [affiliation],
+    public_doctor_services: [service],
+  };
+
+  await withServer(createApp({
+    createRpcClient: () => ({
+      from(table) {
+        const query = {
+          select() { return this; },
+          order() { return this; },
+          limit() { return this; },
+          ilike() { return this; },
+          in() { return this; },
+          then(resolve, reject) {
+            return Promise.resolve({ data: rows[table] ?? [], error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/api/v1/discovery?city=Chennai&specialty=Cardiology`,
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.clinics.length, 1);
+    assert.equal(body.data.clinics[0].doctors[0].full_name, "Synthetic Doctor");
+    assert.equal(body.data.clinics[0].doctors[0].services[0].display_name, "Cardiology Consultation");
+  });
+});
