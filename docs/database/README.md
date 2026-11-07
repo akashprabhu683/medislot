@@ -27,12 +27,13 @@ This directory contains the database design and migration-readiness artifacts fo
 - [12 — Approved business schema and workflow specification](12-approved-business-schema-and-workflow-specification.md)
 - [13 — Role, tenant authorization and workflow matrix](13-role-tenant-authorization-matrix.md)
 - [14 — Week 01 physical schema specification](14-physical-schema-specification.md)
+- [15 — Technical decisions and RLS security design](15-technical-decisions-and-rls-security-design.md)
 
 ## Current status
 
 | Workstream | Status |
 |---|---|
-| ERD relationship inventory | Documented — 44 unique tables |
+| ERD relationship inventory | Documented — 44 original conceptual tables + 2 technical-support additions (46 total) |
 | Physical design reviews | Six review documents committed |
 | Cross-table integrity audit | Documented |
 | ERD-confirmed PK/FK inventory | Consolidated |
@@ -41,18 +42,20 @@ This directory contains the database design and migration-readiness artifacts fo
 | Role/tenant authorization intent | Documented in document 13; executable RLS pending |
 | Week 01 physical column/type proposal | Documented in document 14; review gates remain |
 | FK delete actions and indexes | Proposed in document 14; require final technical approval |
-| Booking concurrency strategy | Requirements fixed; database-native implementation choice remains open |
+| Booking concurrency strategy | Proposed doctor-wide buffered claim table + PostgreSQL range exclusion; disposable-database proof pending |
+| Idempotency | Dedicated idempotency_requests table proposed for booking and mutation retries |
+| RLS/security design | Table-group policy intent documented in document 15; executable policies and negative tests pending |
 | SQL migrations | Not generated |
 | Supabase application | Not modified |
 
 ## Important implementation boundary
 
-The ERDs define the 44-table relationship structure and ERD-confirmed key/FK columns. Documents 11–13 record approved business decisions and authorization intent. Document 14 proposes the Week 01 physical column types, nullability, defaults, constraints, indexes, FK actions, RLS boundaries and transaction requirements.
+The ERDs and document 08 define the original 44-table conceptual model plus two technical-support additions: doctor_booking_claims and idempotency_requests. Documents 11–13 record approved business decisions and authorization intent. Document 14 proposes Week 01 physical columns, types, constraints, indexes and FK actions. Document 15 recommends the database-level concurrency model, idempotency design, schedule-change behavior, retention defaults and table-group RLS/security boundaries.
 
-Document 14 is a technical proposal, not executable DDL. Several engineering choices remain open, including canonical naming, idempotency storage, doctor-wide overlap enforcement, schedule versioning, retention and exact RLS/function implementation. Deferred modules must not block the Week 01 core workflow.
+Documents 14–15 are technical proposals, not executable DDL. The remaining critical product decision is whether Week 01 permits guest bookings or requires every patient to have an authenticated account. Engineering details such as exact exclusion-constraint syntax, RLS expressions, grants and privileged function hardening must be proven in a disposable database. Deferred modules must not block the Week 01 core workflow.
 
 No SQL is included in these specifications. Do not generate placeholder migrations or apply changes to Supabase before the physical and security review gates are approved.
 
 ## Recommended next implementation action
 
-Review document 14 and resolve its open technical decisions. Then complete a table-by-table security/RLS and privileged-function design review. Only after explicit approval of those gates should ordered SQL migrations and database tests be generated for a disposable Supabase environment. Applying anything to the user's live Supabase project requires separate explicit authorization.
+Review documents 14–15 and confirm the patient booking identity rule. Then finalize exact RLS expressions, grants and privileged-function implementation. Only after explicit approval of those gates should ordered SQL migrations and database tests be generated for a disposable Supabase environment. Applying anything to the user's live Supabase project requires separate explicit authorization.
