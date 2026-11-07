@@ -135,7 +135,9 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Clinic-admin provisioning | Implemented; service_role-only permission assertion passed in CI |
 | Availability query | Implemented; PostgreSQL 17 migration and schedule/claim behavior tests passed |
 | Atomic booking | Implemented; migration, idempotency replay/mismatch and stale-hold tests passed in CI |
-| Approval/rejection | Implemented; doctor approval and clinic-admin rejection behavior tests passed in CI |\n| Cancellation | Implemented; patient cancellation and idempotent retry tests passed in CI |\n| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |
+| Approval/rejection | Implemented; doctor approval and clinic-admin rejection behavior tests passed in CI |
+| Cancellation | Implemented; patient cancellation and idempotent retry tests passed in CI |
+| Completion/no-show | Implemented; assigned-doctor completion and clinic-admin no-show tests passed in CI |
 | API availability/booking/review routes | Implemented; server route tests running |
 | Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
