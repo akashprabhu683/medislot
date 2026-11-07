@@ -154,3 +154,7 @@
 .status-cancelled,.status-rejected,.status-expired,.status-no_show{background:#f8eeee;color:#9a4d4d}
 .appointment-state{margin-top:20px;color:#75848e;font-size:13px}
 @media(max-width:640px){.appointment-card{align-items:flex-start;flex-direction:column}}
+
+.appointment-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.appointment-slot-list{flex-basis:100%;justify-content:flex-end;max-width:520px}
+@media(max-width:640px){.appointment-actions{justify-content:flex-start}.appointment-slot-list{justify-content:flex-start}}
