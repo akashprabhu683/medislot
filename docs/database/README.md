@@ -43,7 +43,7 @@ This directory contains the database design and migration-readiness artifacts fo
 | Week 01 core/deferred migration scope | Finalized in document 17 |
 | Dependency order, test gates and rollback plan | Defined in documents 09 and 17 |
 | DDL engineering decisions | Finalized in document 18 |
-| SQL migrations | Core schema, RLS/public views and patient bootstrap migrations authored; PostgreSQL 17 CI verification passed |
+| SQL migrations | Core schema, RLS/public views and patient bootstrap migrations passed PostgreSQL 17 CI; doctor/admin onboarding migration authored and awaiting CI verification |
 | Supabase database | Not modified |
 
 ## Implementation boundary
@@ -52,4 +52,4 @@ The 46-entity model is the complete documented architecture catalogue, not the r
 
 Patient booking is authenticated-only. Every patient row links to exactly one authenticated profile. Clinic is the Week 01 authorization boundary; only patient, doctor and clinic_admin are application roles. Doctor-wide buffered overlap across clinics, idempotency, pending holds and atomic appointment history are core integrity requirements.
 
-Engineering defaults are finalized in document 18. The core schema, RLS/public discovery and authenticated patient-bootstrap migrations have passed PostgreSQL 17 CI checks against a disposable database. Booking lifecycle commands and full authorization/concurrency tests remain. Supabase has not been modified. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
+Engineering defaults are finalized in document 18. The core schema, RLS/public discovery and authenticated patient-bootstrap migrations have passed PostgreSQL 17 CI checks against a disposable database. Doctor/admin onboarding commands are now authored; booking lifecycle commands, full authorization/concurrency tests and full local Supabase validation remain. Supabase has not been modified. Applying migrations to the connected/live Supabase project requires separate explicit authorization.
