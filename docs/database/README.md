@@ -23,6 +23,7 @@ This directory contains the database design and migration-readiness artifacts fo
 - [08 — Canonical 44-table ERD column inventory](08-canonical-schema-column-inventory.md)
 - [09 — Migration architecture and execution plan](09-migration-architecture-and-execution-plan.md)
 - [10 — Internship assignment requirements traceability and scope audit](10-assignment-requirements-traceability.md)
+- [11 — Business decision register](11-business-decision-register.md)
 
 ## Current status
 
