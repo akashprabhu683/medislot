@@ -123,10 +123,10 @@ This avoids a signup trigger that could fail the Supabase Auth signup transactio
 | Doctor-wide overlap strategy | Resolved: transaction advisory lock + deterministic overlap query |
 | Idempotency retention/scope | Resolved: patient+operation+key, 24 hours |
 | Profile/patient bootstrap | Implemented and synthetic identity test passed |
-| Doctor onboarding | Implemented and migration CI passed; behavioral onboarding tests pending |
-| Clinic-admin provisioning | Implemented and permission assertions passed in CI |
-| Availability query | Implemented; migration and grant checks passed, behavioral fixture CI pending |
-| Schedule mutation semantics | Resolved |
+| Doctor onboarding | Implemented; migration CI passed, behavioral onboarding tests pending |
+| Clinic-admin provisioning | Implemented; service_role-only permission assertion passed in CI |
+| Availability query | Implemented; PostgreSQL 17 migration and schedule/claim behavior tests passed |
+| Atomic booking | Implemented; migration, idempotency replay/mismatch and stale-hold tests passed in CI |\n| Approval/rejection | Implemented; doctor approval and clinic-admin rejection behavior tests passed in CI |\n| API availability/booking/review routes | Implemented; server route tests running |\n| Schedule mutation semantics | Resolved |
 | Bounds and defaults | Resolved |
 | Disposable DB harness | PostgreSQL 17 CI applies migrations; full local Supabase/Docker validation still required |
 | RLS/grants/privileged function implementation | Base RLS and function grants verified; full tenant-negative tests remain |
