@@ -70,17 +70,35 @@ As explicitly documented in `14-physical-schema-specification.md` and `17-week01
 
 ---
 
-## 3. Hosted Supabase Deployment Readiness Checklist
+## 3. Hosted Supabase Deployment Readiness Checklist & Staging-First Procedure
 
 When authorized to deploy to the hosted Supabase instance:
 
-- [ ] Verify Supabase project is linked via `supabase link --project-ref <ref>`.
-- [ ] Confirm no local development commands (`supabase db reset`) target production.
-- [ ] Run dry-run migration check against hosted database.
-- [ ] Execute migrations sequentially:
-  ```bash
-  supabase db push
-  ```
+### Safe Staging-First Procedure
+1. **Link Verification**: Confirm that the target project is linked via `supabase link --project-ref <ref>` and that active environment credentials target the intended environment (staging first, production during maintenance).
+2. **Inspection & Dry-Run**:
+   ```bash
+   # List remote migration history vs local files
+   supabase migration list --remote
+
+   # Dry-run pending migration push without applying changes
+   supabase db push --dry-run --remote
+   ```
+3. **Targeted Migration Application**:
+   Apply pending migrations using explicit remote targeting:
+   ```bash
+   supabase migration up --remote
+   # or: supabase db push --remote
+   ```
+   > [!IMPORTANT]
+   > Do not run `supabase migration up` or `supabase db push` without `--remote`, as unqualified commands default to local Docker containers. Never execute `supabase db reset` against remote environments.
+4. **Post-Deployment Verification**:
+   ```bash
+   # Confirm migration status is synchronized
+   supabase migration list --remote
+   ```
+
+### Post-Deployment Checklist
 - [ ] Verify that all 29 tables have RLS enabled on the hosted project.
 - [ ] Confirm the 4 public discovery views (`public_clinics`, `public_specializations`, `public_doctor_clinics`, `public_doctor_services`) are exposed in PostgREST schema cache.
 - [ ] Register production clinic administrator accounts using the trusted onboarding flow.

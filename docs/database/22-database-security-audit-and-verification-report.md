@@ -66,7 +66,13 @@ All 29 core tables have Row Level Security explicitly enabled (`c.relrowsecurity
 
 Every database function across all 17 migrations was inspected for search path safety, security definer grants, and parameter sanitization:
 
-- **Explicit Search Path**: 100% of functions define `set search_path = ''` and schema-qualify all referenced tables, types, and functions (`public.`, `auth.`, `pg_catalog.`, `extensions.`).
+- **Explicit Empty Search Path (`set search_path = ''`)**:
+  - 100% of functions define `set search_path = ''` and schema-qualify all referenced tables, views, and functions (`public.`, `auth.`, `pg_catalog.`, `extensions.`).
+  - **Security Evaluation vs `search_path = public, pg_catalog, pg_temp`**:
+    - If `search_path` were set to `public, pg_catalog, pg_temp`, placing `public` before `pg_catalog` would allow any role with `CREATE` privileges on schema `public` to create functions or operators that shadow built-in `pg_catalog` routines. Furthermore, having `pg_temp` in the search path could allow session-local temporary objects to hijack function resolution.
+    - By enforcing `set search_path = ''`, PostgreSQL disables implicit searching of both `public` and `pg_temp`. All object lookups must be explicitly schema-qualified. This eliminates temporary object hijacking, search path manipulation, and operator shadowing.
+  - **Automated Regression Verification**:
+    - Integration test suite (`scripts/db/verify-booking-lifecycle-and-rls.sh`, Test 21) queries `pg_catalog.pg_proc` to verify that 100% of `SECURITY DEFINER` functions in schema `public` explicitly configure an empty `search_path`.
 - **Least Privilege Grants**:
   - `bootstrap_patient_profile`: `REVOKE ALL FROM PUBLIC, ANON`; `GRANT TO authenticated`.
   - `bootstrap_doctor_profile`: `REVOKE ALL FROM PUBLIC, ANON`; `GRANT TO authenticated`.

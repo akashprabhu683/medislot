@@ -522,7 +522,7 @@ begin
   end;
 
   -----------------------------------------------------------------------------
-  -- TEST 16: Expired pending holds releasing slots (via expiry worker)
+  -- TEST 15: Expired pending holds releasing slots (via expiry worker)
   -----------------------------------------------------------------------------
   declare
     v_appt_exp record;
@@ -538,7 +538,7 @@ begin
     );
 
     if v_appt_exp.appointment_status <> 'pending' then
-      raise exception 'Test 16 Failed: Expected pending status';
+      raise exception 'Test 15 Failed: Expected pending status';
     end if;
 
     -- Simulate hold timeout
@@ -557,7 +557,7 @@ begin
     end;
 
     if not v_err_caught then
-      raise exception 'Test 16 Failed: Regular authenticated user must not be able to execute background worker';
+      raise exception 'Test 15 Failed: Regular authenticated user must not be able to execute background worker';
     end if;
 
     -- Run expiry worker as authorized service_role
@@ -565,23 +565,23 @@ begin
     v_expired_count := public.expire_pending_appointments(50);
 
     if v_expired_count < 1 then
-      raise exception 'Test 16 Failed: Expiry worker did not report expired appointment';
+      raise exception 'Test 15 Failed: Expiry worker did not report expired appointment';
     end if;
 
     reset role;
     if (select status from public.appointments where id = v_appt_exp.appointment_id) <> 'expired' then
-      raise exception 'Test 16 Failed: Appointment status not updated to expired';
+      raise exception 'Test 15 Failed: Appointment status not updated to expired';
     end if;
     if (select claim_status from public.doctor_booking_claims where appointment_id = v_appt_exp.appointment_id) <> 'expired' then
-      raise exception 'Test 16 Failed: Doctor claim not marked expired';
+      raise exception 'Test 15 Failed: Doctor claim not marked expired';
     end if;
     if (select status from public.slot_reservations where appointment_id = v_appt_exp.appointment_id) <> 'expired' then
-      raise exception 'Test 16 Failed: Slot reservation not marked expired';
+      raise exception 'Test 15 Failed: Slot reservation not marked expired';
     end if;
   end;
 
   -----------------------------------------------------------------------------
-  -- TEST 17: Approval-based rescheduling (linked replacement approval)
+  -- TEST 16: Approval-based rescheduling (linked replacement approval)
   -----------------------------------------------------------------------------
   declare
     v_orig_appr record;
@@ -611,16 +611,16 @@ begin
     );
 
     if v_repl_appr.appointment_status <> 'pending' then
-      raise exception 'Test 17 Failed: In approval mode, replacement appointment must be pending';
+      raise exception 'Test 16 Failed: In approval mode, replacement appointment must be pending';
     end if;
 
     -- Original appointment must REMAIN confirmed until replacement is approved
     reset role;
     if (select status from public.appointments where id = v_orig_appr.appointment_id) <> 'confirmed' then
-      raise exception 'Test 17 Failed: Original appointment must remain confirmed while replacement is pending';
+      raise exception 'Test 16 Failed: Original appointment must remain confirmed while replacement is pending';
     end if;
     if (select claim_status from public.doctor_booking_claims where appointment_id = v_orig_appr.appointment_id) <> 'active' then
-      raise exception 'Test 17 Failed: Original appointment claim must remain active while replacement is pending';
+      raise exception 'Test 16 Failed: Original appointment claim must remain active while replacement is pending';
     end if;
 
     -- Now approve the replacement appointment
@@ -631,18 +631,18 @@ begin
     -- Original must now be rescheduled and its claim released; replacement confirmed and active
     reset role;
     if (select status from public.appointments where id = v_orig_appr.appointment_id) <> 'rescheduled' then
-      raise exception 'Test 17 Failed: Original appointment must transition to rescheduled after replacement approval';
+      raise exception 'Test 16 Failed: Original appointment must transition to rescheduled after replacement approval';
     end if;
     if (select claim_status from public.doctor_booking_claims where appointment_id = v_orig_appr.appointment_id) <> 'released' then
-      raise exception 'Test 17 Failed: Original claim must be released after replacement approval';
+      raise exception 'Test 16 Failed: Original claim must be released after replacement approval';
     end if;
     if (select status from public.appointments where id = v_repl_appr.appointment_id) <> 'confirmed' then
-      raise exception 'Test 17 Failed: Replacement appointment must be confirmed';
+      raise exception 'Test 16 Failed: Replacement appointment must be confirmed';
     end if;
   end;
 
   -----------------------------------------------------------------------------
-  -- TEST 18: Rejected replacement keeps original appointment confirmed
+  -- TEST 17: Rejected replacement keeps original appointment confirmed
   -----------------------------------------------------------------------------
   declare
     v_orig_rej record;
@@ -676,22 +676,22 @@ begin
 
     reset role;
     if (select status from public.appointments where id = v_repl_rej.appointment_id) <> 'rejected' then
-      raise exception 'Test 18 Failed: Replacement must transition to rejected';
+      raise exception 'Test 17 Failed: Replacement must transition to rejected';
     end if;
     if (select claim_status from public.doctor_booking_claims where appointment_id = v_repl_rej.appointment_id) <> 'released' then
-      raise exception 'Test 18 Failed: Replacement claim must be released';
+      raise exception 'Test 17 Failed: Replacement claim must be released';
     end if;
     -- Original appointment MUST remain confirmed and protected!
     if (select status from public.appointments where id = v_orig_rej.appointment_id) <> 'confirmed' then
-      raise exception 'Test 18 Failed: Original appointment must remain confirmed when replacement is rejected';
+      raise exception 'Test 17 Failed: Original appointment must remain confirmed when replacement is rejected';
     end if;
     if (select claim_status from public.doctor_booking_claims where appointment_id = v_orig_rej.appointment_id) <> 'active' then
-      raise exception 'Test 18 Failed: Original appointment claim must remain active';
+      raise exception 'Test 17 Failed: Original appointment claim must remain active';
     end if;
   end;
 
   -----------------------------------------------------------------------------
-  -- TEST 19: Approval racing with patient cancellation
+  -- TEST 18: Approval racing with patient cancellation
   -----------------------------------------------------------------------------
   declare
     v_appt_race record;
@@ -722,12 +722,12 @@ begin
     end;
 
     if not v_err_caught then
-      raise exception 'Test 19 Failed: Doctor cannot approve an already cancelled appointment';
+      raise exception 'Test 18 Failed: Doctor cannot approve an already cancelled appointment';
     end if;
   end;
 
   -----------------------------------------------------------------------------
-  -- TEST 20: Doctor and Clinic Admin Tenant Isolation
+  -- TEST 19: Doctor and Clinic Admin Tenant Isolation
   -----------------------------------------------------------------------------
   -- Clinic 1 Admin cannot view appointments of Clinic 2
   set local role authenticated;
@@ -739,7 +739,7 @@ begin
   where dc.clinic_id = 'c2222222-0000-4000-8000-000000000002';
 
   if v_rls_test_count <> 0 then
-    raise exception 'Test 20 Failed: Clinic 1 admin must not see Clinic 2 appointments';
+    raise exception 'Test 19 Failed: Clinic 1 admin must not see Clinic 2 appointments';
   end if;
 
   -- Clinic 1 Admin cannot update Clinic 2 booking policy
@@ -755,7 +755,7 @@ begin
   end;
 
   if not v_err_caught then
-    raise exception 'Test 20 Failed: Clinic 1 admin must not be able to modify Clinic 2 policy';
+    raise exception 'Test 19 Failed: Clinic 1 admin must not be able to modify Clinic 2 policy';
   end if;
 
   -- Doctor 2 (Dr. Patel @ Metro) cannot see Dr. Sharma's appointments at Clinic 2
@@ -767,11 +767,11 @@ begin
   where dc.clinic_id = 'c2222222-0000-4000-8000-000000000002';
 
   if v_rls_test_count <> 0 then
-    raise exception 'Test 20 Failed: Doctor Patel must not see Doctor Sharma appointments at Clinic 2';
+    raise exception 'Test 19 Failed: Doctor Patel must not see Doctor Sharma appointments at Clinic 2';
   end if;
 
   -----------------------------------------------------------------------------
-  -- TEST 15: Security & RLS Isolation
+  -- TEST 20: Security & RLS Isolation
   -----------------------------------------------------------------------------
   -- Patient Alpha must NOT see Patient Beta's appointments
   set local role authenticated;
@@ -781,7 +781,7 @@ begin
   where patient_id = 'ba111111-0000-4000-8000-000000000001';
 
   if v_rls_test_count <> 0 then
-    raise exception 'Test 15 Failed: RLS breach! Patient Beta can read Patient Alpha appointments';
+    raise exception 'Test 20 Failed: RLS breach! Patient Beta can read Patient Alpha appointments';
   end if;
 
   -- Doctor cannot self-approve their own affiliation request
@@ -798,7 +798,7 @@ begin
   end;
 
   if not v_err_caught then
-    raise exception 'Test 15 Failed: Doctor must not be able to review/approve their own affiliation';
+    raise exception 'Test 20 Failed: Doctor must not be able to review/approve their own affiliation';
   end if;
 
   -- Anonymous users cannot invoke privileged functions
@@ -815,7 +815,7 @@ begin
   end;
 
   if not v_err_caught then
-    raise exception 'Test 15 Failed: Anonymous caller must not be able to execute create_appointment';
+    raise exception 'Test 20 Failed: Anonymous caller must not be able to execute create_appointment';
   end if;
 
   -- Browser authenticated role cannot directly write to base appointments table
@@ -834,7 +834,26 @@ begin
   end;
 
   if not v_err_caught then
-    raise exception 'Test 15 Failed: Direct INSERT into appointments base table must be forbidden to authenticated role';
+    raise exception 'Test 20 Failed: Direct INSERT into appointments base table must be forbidden to authenticated role';
+  end if;
+
+  -----------------------------------------------------------------------------
+  -- TEST 21: SECURITY DEFINER Search Path Enforcement
+  -----------------------------------------------------------------------------
+  reset role;
+  select count(*) into v_audit_count
+  from pg_catalog.pg_proc p
+  join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.prosecdef = true
+    and not exists (
+      select 1
+      from pg_catalog.unnest(p.proconfig) as cfg
+      where cfg in ('search_path=', 'search_path=""', 'search_path=''''')
+    );
+
+  if v_audit_count <> 0 then
+    raise exception 'Test 21 Failed: % SECURITY DEFINER function(s) in schema public lack secure empty search_path', v_audit_count;
   end if;
 
 end;

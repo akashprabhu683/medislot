@@ -106,3 +106,25 @@ bash scripts/db/verify-concurrency-and-cross-clinic.sh
 ## 5. CI Integration
 
 Both `.github/workflows/ci.yml` and `.github/workflows/database-migrations.yml` automate this pipeline on every pull request and push to `main` using PostgreSQL 17 service containers. CI fails immediately if any assertion or concurrency check fails.
+
+## 6. Safe Deployment Procedure (Staging-First)
+
+For linked Supabase projects (Supabase CLI v3.0.0+):
+
+1. **Verify Link and Migration Drift**:
+   ```bash
+   supabase migration list --remote
+   ```
+2. **Dry-Run Remote Application**:
+   ```bash
+   supabase db push --dry-run --remote
+   ```
+3. **Apply Pending Migrations to Target Project**:
+   ```bash
+   # Explicitly pass --remote to target the linked project instead of local Docker
+   supabase migration up --remote
+   ```
+4. **Confirm Application**:
+   ```bash
+   supabase migration list --remote
+   ```
