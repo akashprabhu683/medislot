@@ -1,21 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./lib/api.js";
 import {
-  ArrowCounterClockwise,
   Buildings,
   CalendarCheck,
   CheckCircle,
   Clock,
-  EnvelopeSimple,
-  FirstAidKit,
   Funnel,
   MapPin,
-  Phone,
   ShieldCheck,
   Stethoscope,
-  Tag,
   UserCheck,
-  Warning,
   XCircle,
 } from "@phosphor-icons/react";
 
@@ -89,6 +83,7 @@ const numberFormat = new Intl.NumberFormat("en-IN");
 export default function ClinicAdminDashboardPanel({
   adminProfile,
   pendingAffiliations = [],
+  affiliationsLoading = false,
   onAffiliationReview,
   affiliationActionLoading = "",
   affiliationMessage = "",
@@ -193,6 +188,7 @@ export default function ClinicAdminDashboardPanel({
     }
   }, [analyticsFrom, analyticsTo]);
 
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     void loadAdminClinics();
     void loadScheduleTargets();
@@ -240,6 +236,7 @@ export default function ClinicAdminDashboardPanel({
       editableSessions(activeDoctorAffiliation.sessions, activeDoctorAffiliation.local_today || localToday()),
     );
   }, [activeDoctorAffiliation]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Filtered appointments by selected clinic
   const filteredAppointments = useMemo(() => {
@@ -382,10 +379,21 @@ export default function ClinicAdminDashboardPanel({
               <span className="admin-verified-badge">
                 <ShieldCheck size={14} weight="fill" /> Authorized Administrator
               </span>
+              {adminProfile?.email && (
+                <span className="admin-email-tag" style={{ fontSize: "11px", color: "#6a7d8c" }}>
+                  ({adminProfile.email})
+                </span>
+              )}
             </div>
             <p className="admin-subtext">
               Configure clinic operating hours, booking confirmation policies, doctor affiliations, and clinic performance.
             </p>
+            {clinicsLoading && (
+              <p className="appointment-state" style={{ margin: "6px 0" }}>Loading authorized clinics…</p>
+            )}
+            {clinicsError && (
+              <p className="booking-feedback error" role="alert" style={{ margin: "6px 0" }}>{clinicsError}</p>
+            )}
             {adminClinics.length > 0 && (
               <div className="admin-clinics-pill-bar">
                 <span className="pill-bar-label">Authorized Clinics:</span>
@@ -553,7 +561,11 @@ export default function ClinicAdminDashboardPanel({
             </p>
           )}
 
-          {pendingAffiliations.length === 0 ? (
+          {affiliationsLoading && (
+            <p className="appointment-state">Loading affiliation requests…</p>
+          )}
+
+          {!affiliationsLoading && pendingAffiliations.length === 0 ? (
             <div className="empty-discovery-state">
               <CheckCircle size={36} color="#159b8a" />
               <p>There are no pending doctor affiliation requests for your clinics.</p>
@@ -677,6 +689,10 @@ export default function ClinicAdminDashboardPanel({
           <p className="section-description">
             Manage weekly facility hours, appointment confirmation mode, and patient cancellation cutoff windows.
           </p>
+
+          {scheduleLoading && (
+            <p className="appointment-state">Loading clinic schedules and booking policies…</p>
+          )}
 
           {scheduleTargets.clinics.length > 1 && (
             <div className="appointments-filter-bar">

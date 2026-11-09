@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { isSupabaseConfigured, supabase } from './lib/supabase.js'
 import { apiRequest, publicApiRequest } from './lib/api.js'
-import ScheduleManagementPanel from './ScheduleManagementPanel.jsx'
-import ClinicAdminAnalyticsPanel from './ClinicAdminAnalyticsPanel.jsx'
 import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
 import ClinicAdminDashboardPanel from './ClinicAdminDashboardPanel.jsx'
 import {
@@ -183,11 +181,7 @@ function App() {
   }, [user, appointmentActor.isClinicAdmin])
 
   useEffect(() => {
-    if (!user || !appointmentActor.isDoctor) {
-      setDoctorProfile(null)
-      setDoctorAffiliations([])
-      return undefined
-    }
+    if (!user || !appointmentActor.isDoctor) return undefined
     let active = true
 
     async function loadDoctorAffiliations() {
@@ -310,6 +304,9 @@ function App() {
   async function handleSignOut() {
     if (!supabase) return
     setAuthError('')
+    setDoctorProfile(null)
+    setDoctorAffiliations([])
+    setMyAppointments([])
     const { error } = await supabase.auth.signOut()
     if (error) setAuthError(error.message)
     else setAuthMessage('You have been signed out.')
@@ -335,7 +332,6 @@ function App() {
       if (result.specializations?.length) {
         setAvailableSpecializations(result.specializations)
       }
-      const doctorCount = clinics.reduce((total, clinic) => total + (clinic.doctors?.length ?? 0), 0)
       if (activeSpecialty.trim() || activeLocation.trim()) {
         setSearchMessage(
           clinics.length
@@ -868,6 +864,7 @@ function App() {
                 <ClinicAdminDashboardPanel
                   adminProfile={user}
                   pendingAffiliations={pendingAffiliations}
+                  affiliationsLoading={affiliationsLoading}
                   onAffiliationReview={handleAffiliationReview}
                   affiliationActionLoading={affiliationActionLoading}
                   affiliationMessage={affiliationMessage}

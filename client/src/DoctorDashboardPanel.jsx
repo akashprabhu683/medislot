@@ -5,7 +5,6 @@ import {
   CheckCircle,
   Clock,
   EnvelopeSimple,
-  FirstAidKit,
   MapPin,
   Phone,
   Plus,
@@ -47,6 +46,7 @@ export default function DoctorDashboardPanel({
   onApplyAffiliation,
   doctorApplyLoading = false,
 }) {
+  const [currentTime] = useState(() => Date.now());
   const [selectedClinicFilter, setSelectedClinicFilter] = useState("all");
   const [activeTab, setActiveTab] = useState("today");
   const [showApplyModal, setShowApplyModal] = useState(false);
@@ -72,13 +72,9 @@ export default function DoctorDashboardPanel({
     return map;
   }, [affiliations]);
 
-  // Approved and pending affiliation groupings
+  // Approved affiliation groupings
   const approvedAffiliations = useMemo(
     () => affiliations.filter((a) => a.verification_status === "approved"),
-    [affiliations],
-  );
-  const pendingAffiliations = useMemo(
-    () => affiliations.filter((a) => a.verification_status === "pending"),
     [affiliations],
   );
 
@@ -93,7 +89,6 @@ export default function DoctorDashboardPanel({
 
   // Appointment status metrics
   const metrics = useMemo(() => {
-    const now = Date.now();
     let todayCount = 0;
     let pendingCount = 0;
     let upcomingCount = 0;
@@ -102,7 +97,7 @@ export default function DoctorDashboardPanel({
     for (const app of appointments) {
       if (app.status === "pending") pendingCount++;
       if (app.status === "completed") completedCount++;
-      if (app.status === "confirmed" && new Date(app.scheduled_start_at).getTime() >= now) {
+      if (app.status === "confirmed" && new Date(app.scheduled_start_at).getTime() >= currentTime) {
         upcomingCount++;
       }
       if (isTodayInTimezone(app.scheduled_start_at, app.clinic_timezone)) {
@@ -110,11 +105,10 @@ export default function DoctorDashboardPanel({
       }
     }
     return { todayCount, pendingCount, upcomingCount, completedCount };
-  }, [appointments]);
+  }, [appointments, currentTime]);
 
   // Filter appointments by active tab
   const displayedAppointments = useMemo(() => {
-    const now = Date.now();
     return clinicFilteredAppointments.filter((app) => {
       if (activeTab === "today") {
         return isTodayInTimezone(app.scheduled_start_at, app.clinic_timezone);
@@ -123,11 +117,14 @@ export default function DoctorDashboardPanel({
         return app.status === "pending";
       }
       if (activeTab === "upcoming") {
-        return app.status === "confirmed" && new Date(app.scheduled_start_at).getTime() >= now;
+        return (
+          app.status === "confirmed" &&
+          new Date(app.scheduled_start_at).getTime() >= currentTime
+        );
       }
-      return true; // "all" tab
+      return true;
     });
-  }, [clinicFilteredAppointments, activeTab]);
+  }, [clinicFilteredAppointments, activeTab, currentTime]);
 
   function handleNewAffiliationSubmit(event) {
     event.preventDefault();
@@ -418,7 +415,7 @@ export default function DoctorDashboardPanel({
 
               // Check 15-minute eligibility for no-show
               const isNoShowEligible =
-                Date.now() >= new Date(app.scheduled_start_at).getTime() + 15 * 60 * 1000;
+                currentTime >= new Date(app.scheduled_start_at).getTime() + 15 * 60 * 1000;
 
               return (
                 <article className="appointment-card doctor-appointment-card" key={app.id}>
