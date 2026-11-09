@@ -329,17 +329,17 @@ WHERE s1.starts_at < s2.ends_at
 -- Flags CANNOT_EVALUATE_SCHEDULE_OVERLAPS_AFFILIATION_MISSING if affiliation absent.
 -- ----------------------------------------------------------------------------
 WITH planned_schedules AS (
-    SELECT 'dr.sharma@example.medislot.test'::text AS doctor_email, 'a1111111-0000-4000-8000-000000000001'::uuid AS aff_id, 1 AS weekday, '09:00:00'::time AS starts_at, '13:00:00'::time AS ends_at UNION ALL
-    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000001'::uuid, 3, '09:00:00'::time, '13:00:00'::time UNION ALL
-    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000001'::uuid, 5, '09:00:00'::time, '13:00:00'::time UNION ALL
-    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000002'::uuid, 2, '10:00:00'::time, '16:00:00'::time UNION ALL
-    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000002'::uuid, 4, '10:00:00'::time, '16:00:00'::time UNION ALL
-    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000002'::uuid, 3, '10:00:00'::time, '14:00:00'::time UNION ALL
-    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 1, '14:00:00'::time, '18:00:00'::time UNION ALL
-    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 2, '14:00:00'::time, '18:00:00'::time UNION ALL
-    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 3, '14:00:00'::time, '18:00:00'::time UNION ALL
-    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 4, '14:00:00'::time, '18:00:00'::time UNION ALL
-    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 5, '14:00:00'::time, '18:00:00'::time
+    SELECT 'dr.sharma@example.medislot.test'::text AS doctor_email, 'a1111111-0000-4000-8000-000000000001'::uuid AS aff_id, 1 AS weekday, '09:00:00'::time AS starts_at, '13:00:00'::time AS ends_at, '2025-01-01'::date AS eff_from, null::date AS eff_to UNION ALL
+    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000001'::uuid, 3, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000001'::uuid, 5, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000002'::uuid, 2, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000002'::uuid, 4, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.sharma@example.medislot.test'::text, 'a1111111-0000-4000-8000-000000000002'::uuid, 3, '10:00:00'::time, '14:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 1, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 2, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 3, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 4, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+    SELECT 'dr.patel@example.medislot.test'::text, 'a2222222-0000-4000-8000-000000000001'::uuid, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date
 )
 SELECT 
     ps.doctor_email,
@@ -363,9 +363,10 @@ LEFT JOIN public.doctor_schedules es
     ON es.doctor_clinic_id = ps.aff_id 
    AND es.weekday = ps.weekday 
    AND es.is_active = true
-   AND es.effective_from <= CURRENT_DATE
-   AND (es.effective_to IS NULL OR es.effective_to >= CURRENT_DATE)
-   AND (es.starts_at_local < ps.ends_at AND es.ends_at_local > ps.starts_at);
+   AND es.starts_at_local < ps.ends_at 
+   AND es.ends_at_local > ps.starts_at
+   AND es.effective_from <= coalesce(ps.eff_to, 'infinity'::date)
+   AND coalesce(es.effective_to, 'infinity'::date) >= ps.eff_from;
 ```
 
 ---
@@ -490,7 +491,7 @@ BEGIN
 
     IF v_prof_count_sharma = 0 THEN
         INSERT INTO public.profiles (id, full_name, email, phone_e164, is_active)
-        VALUES (v_auth_id_sharma, 'Dr. Anita Sharma (Demo)', lower(trim(v_email_sharma)), '+919876543210', true);
+        VALUES (v_auth_id_sharma, 'Dr. Anita Sharma (Demo)', lower(trim(v_email_sharma)), null, true);
         RAISE NOTICE 'Provisioned profile for Dr. Anita Sharma (id: %)', v_auth_id_sharma;
     ELSIF v_prof_count_sharma = 1 THEN
         IF v_prof_name_sharma IS DISTINCT FROM 'Dr. Anita Sharma (Demo)' THEN
@@ -556,7 +557,7 @@ BEGIN
 
     IF v_prof_count_patel = 0 THEN
         INSERT INTO public.profiles (id, full_name, email, phone_e164, is_active)
-        VALUES (v_auth_id_patel, 'Dr. Rajesh Patel (Demo)', lower(trim(v_email_patel)), '+919876543211', true);
+        VALUES (v_auth_id_patel, 'Dr. Rajesh Patel (Demo)', lower(trim(v_email_patel)), null, true);
         RAISE NOTICE 'Provisioned profile for Dr. Rajesh Patel (id: %)', v_auth_id_patel;
     ELSIF v_prof_count_patel = 1 THEN
         IF v_prof_name_patel IS DISTINCT FROM 'Dr. Rajesh Patel (Demo)' THEN
@@ -981,32 +982,35 @@ BEGIN
     -- ------------------------------------------------------------------------
     FOR rec_sched IN
         -- Dr. Sharma @ Metro Health (Monday, Wednesday, Friday 09:00 - 13:00)
-        SELECT 'b1111111-0000-4000-8000-000000000001'::uuid AS sched_id, v_aff_sharma_metro AS aff_id, 1 AS wd, '09:00:00'::time AS s_time, '13:00:00'::time AS e_time UNION ALL
-        SELECT 'b1111111-0000-4000-8000-000000000002'::uuid, v_aff_sharma_metro, 3, '09:00:00'::time, '13:00:00'::time UNION ALL
-        SELECT 'b1111111-0000-4000-8000-000000000003'::uuid, v_aff_sharma_metro, 5, '09:00:00'::time, '13:00:00'::time UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000001'::uuid AS sched_id, v_aff_sharma_metro AS aff_id, 1 AS wd, '09:00:00'::time AS s_time, '13:00:00'::time AS e_time, '2025-01-01'::date AS eff_from, null::date AS eff_to UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000002'::uuid, v_aff_sharma_metro, 3, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000003'::uuid, v_aff_sharma_metro, 5, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date, null::date UNION ALL
         -- Dr. Sharma @ Sunrise Specialty (Tuesday, Thursday 10:00 - 16:00, Wednesday 10:00 - 14:00)
-        SELECT 'b1111111-0000-4000-8000-000000000004'::uuid, v_aff_sharma_sunrise, 2, '10:00:00'::time, '16:00:00'::time UNION ALL
-        SELECT 'b1111111-0000-4000-8000-000000000005'::uuid, v_aff_sharma_sunrise, 4, '10:00:00'::time, '16:00:00'::time UNION ALL
-        SELECT 'b1111111-0000-4000-8000-000000000006'::uuid, v_aff_sharma_sunrise, 3, '10:00:00'::time, '14:00:00'::time UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000004'::uuid, v_aff_sharma_sunrise, 2, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000005'::uuid, v_aff_sharma_sunrise, 4, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000006'::uuid, v_aff_sharma_sunrise, 3, '10:00:00'::time, '14:00:00'::time, '2025-01-01'::date, null::date UNION ALL
         -- Dr. Patel @ Metro Health (Monday through Friday 14:00 - 18:00)
-        SELECT 'b2222222-0000-4000-8000-000000000001'::uuid, v_aff_patel_metro, 1, '14:00:00'::time, '18:00:00'::time UNION ALL
-        SELECT 'b2222222-0000-4000-8000-000000000002'::uuid, v_aff_patel_metro, 2, '14:00:00'::time, '18:00:00'::time UNION ALL
-        SELECT 'b2222222-0000-4000-8000-000000000003'::uuid, v_aff_patel_metro, 3, '14:00:00'::time, '18:00:00'::time UNION ALL
-        SELECT 'b2222222-0000-4000-8000-000000000004'::uuid, v_aff_patel_metro, 4, '14:00:00'::time, '18:00:00'::time UNION ALL
-        SELECT 'b2222222-0000-4000-8000-000000000005'::uuid, v_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time
+        SELECT 'b2222222-0000-4000-8000-000000000001'::uuid, v_aff_patel_metro, 1, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000002'::uuid, v_aff_patel_metro, 2, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000003'::uuid, v_aff_patel_metro, 3, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000004'::uuid, v_aff_patel_metro, 4, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000005'::uuid, v_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date
     LOOP
-        -- Unconditional check for intra-affiliation schedule collision
+        -- Unconditional check for intra-affiliation schedule collision with effective date range filtering
         SELECT count(*), min(id) INTO v_sched_overlap_count, v_sched_conflict_id
         FROM public.doctor_schedules
         WHERE doctor_clinic_id = rec_sched.aff_id
           AND weekday = rec_sched.wd
           AND is_active = true
           AND id IS DISTINCT FROM rec_sched.sched_id
-          AND (starts_at_local < rec_sched.e_time AND ends_at_local > rec_sched.s_time);
+          AND starts_at_local < rec_sched.e_time
+          AND ends_at_local > rec_sched.s_time
+          AND effective_from <= coalesce(rec_sched.eff_to, 'infinity'::date)
+          AND coalesce(effective_to, 'infinity'::date) >= rec_sched.eff_from;
 
         IF v_sched_overlap_count > 0 THEN
-            RAISE EXCEPTION 'FATAL SCHEDULE COLLISION: An active schedule (%) collides with proposed schedule % (Affiliation %, Weekday %, %-%)',
-                v_sched_conflict_id, rec_sched.sched_id, rec_sched.aff_id, rec_sched.wd, rec_sched.s_time, rec_sched.e_time;
+            RAISE EXCEPTION 'FATAL SCHEDULE COLLISION: An active schedule (%) collides with proposed schedule % (Affiliation %, Weekday %, %-%, effective from %)',
+                v_sched_conflict_id, rec_sched.sched_id, rec_sched.aff_id, rec_sched.wd, rec_sched.s_time, rec_sched.e_time, rec_sched.eff_from;
         END IF;
 
         -- Check if exact schedule ID exists
@@ -1031,8 +1035,8 @@ BEGIN
                 rec_sched.wd,
                 rec_sched.s_time,
                 rec_sched.e_time,
-                '2025-01-01'::date,
-                null,
+                rec_sched.eff_from,
+                rec_sched.eff_to,
                 true
             );
             RAISE NOTICE 'Created schedule % (Affiliation %, Weekday %, %-%)',
@@ -1043,8 +1047,8 @@ BEGIN
                v_existing_sched.weekday IS DISTINCT FROM rec_sched.wd OR
                v_existing_sched.starts_at_local IS DISTINCT FROM rec_sched.s_time OR
                v_existing_sched.ends_at_local IS DISTINCT FROM rec_sched.e_time OR
-               v_existing_sched.effective_from IS DISTINCT FROM '2025-01-01'::date OR
-               v_existing_sched.effective_to IS NOT NULL OR
+               v_existing_sched.effective_from IS DISTINCT FROM rec_sched.eff_from OR
+               v_existing_sched.effective_to IS DISTINCT FROM rec_sched.eff_to OR
                v_existing_sched.is_active IS NOT TRUE THEN
                 RAISE EXCEPTION 'SCHEDULE CONFIGURATION DRIFT: Schedule % exists with drifting configuration. Refusing silent overwrite.',
                     v_existing_sched.id;
@@ -1137,6 +1141,10 @@ This script deactivates the 11 schedules, 4 services, and 3 affiliations only af
 
 DO $$
 DECLARE
+    v_chk_sched_count integer;
+    v_chk_srv_count integer;
+    v_chk_aff_count integer;
+
     v_sched_deactivated integer;
     v_srv_deactivated integer;
     v_aff_deactivated integer;
@@ -1184,6 +1192,34 @@ BEGIN
         SELECT 'b2222222-0000-4000-8000-000000000003'::uuid, v_aff_patel_metro, 3, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date UNION ALL
         SELECT 'b2222222-0000-4000-8000-000000000004'::uuid, v_aff_patel_metro, 4, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date UNION ALL
         SELECT 'b2222222-0000-4000-8000-000000000005'::uuid, v_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date
+    )
+    SELECT count(*) INTO v_chk_sched_count
+    FROM target_schedules ts
+    JOIN public.doctor_schedules ds ON ds.id = ts.id
+    WHERE ds.doctor_clinic_id = ts.aff_id
+      AND ds.weekday = ts.wd
+      AND ds.starts_at_local = ts.s_time
+      AND ds.ends_at_local = ts.e_time
+      AND ds.effective_from = ts.eff_from
+      AND ds.effective_to IS NULL
+      AND ds.is_active = true;
+
+    IF v_chk_sched_count <> 11 THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: Expected exactly 11 active schedules matching exact configuration before deactivation, found %', v_chk_sched_count;
+    END IF;
+
+    WITH target_schedules AS (
+        SELECT 'b1111111-0000-4000-8000-000000000001'::uuid AS id, v_aff_sharma_metro AS aff_id, 1 AS wd, '09:00:00'::time AS s_time, '13:00:00'::time AS e_time, '2025-01-01'::date AS eff_from UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000002'::uuid, v_aff_sharma_metro, 3, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000003'::uuid, v_aff_sharma_metro, 5, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000004'::uuid, v_aff_sharma_sunrise, 2, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000005'::uuid, v_aff_sharma_sunrise, 4, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b1111111-0000-4000-8000-000000000006'::uuid, v_aff_sharma_sunrise, 3, '10:00:00'::time, '14:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000001'::uuid, v_aff_patel_metro, 1, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000002'::uuid, v_aff_patel_metro, 2, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000003'::uuid, v_aff_patel_metro, 3, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000004'::uuid, v_aff_patel_metro, 4, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date UNION ALL
+        SELECT 'b2222222-0000-4000-8000-000000000005'::uuid, v_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date
     ),
     deactivated_schedules AS (
         UPDATE public.doctor_schedules ds
@@ -1196,6 +1232,7 @@ BEGIN
           AND ds.starts_at_local = ts.s_time
           AND ds.ends_at_local = ts.e_time
           AND ds.effective_from = ts.eff_from
+          AND ds.effective_to IS NULL
           AND ds.is_active = true
         RETURNING ds.id
     )
@@ -1209,6 +1246,30 @@ BEGIN
     -- ------------------------------------------------------------------------
     -- 2. Deactivate Services (Validate Complete Configuration Preconditions)
     -- ------------------------------------------------------------------------
+    WITH target_services AS (
+        SELECT 'f1111111-0000-4000-8000-000000000001'::uuid AS id, v_aff_sharma_metro AS aff_id, v_spec_genmed_id AS spec_id, 'General Physician Consultation'::text AS name, 'Routine consultation and diagnosis for general symptoms'::text AS descrip, 500.00::numeric(10,2) AS fee, null::integer AS dur, null::integer AS intvl, null::integer AS b_bef, null::integer AS b_aft UNION ALL
+        SELECT 'f1111111-0000-4000-8000-000000000002'::uuid, v_aff_sharma_metro, v_spec_cardio_id, 'Comprehensive Cardiac Evaluation', 'Detailed cardiovascular assessment and preventive screening', 1200.00::numeric(10,2), 60, 60, 10, 10 UNION ALL
+        SELECT 'f1111111-0000-4000-8000-000000000003'::uuid, v_aff_sharma_sunrise, v_spec_genmed_id, 'Specialty Medical Review', 'Second opinion and ongoing chronic disease management', 800.00::numeric(10,2), null, null, null, null UNION ALL
+        SELECT 'f2222222-0000-4000-8000-000000000001'::uuid, v_aff_patel_metro, v_spec_pedia_id, 'Pediatric Consultation & Wellness', 'Child health checkups, immunization review, and growth assessment', 600.00::numeric(10,2), null, null, null, null
+    )
+    SELECT count(*) INTO v_chk_srv_count
+    FROM target_services ts
+    JOIN public.doctor_clinic_services s ON s.id = ts.id
+    WHERE s.doctor_clinic_id = ts.aff_id
+      AND s.specialization_id = ts.spec_id
+      AND s.display_name = ts.name
+      AND s.description = ts.descrip
+      AND s.consultation_fee = ts.fee
+      AND s.duration_minutes IS NOT DISTINCT FROM ts.dur
+      AND s.slot_interval_minutes IS NOT DISTINCT FROM ts.intvl
+      AND s.buffer_before_minutes IS NOT DISTINCT FROM ts.b_bef
+      AND s.buffer_after_minutes IS NOT DISTINCT FROM ts.b_aft
+      AND s.is_active = true;
+
+    IF v_chk_srv_count <> 4 THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: Expected exactly 4 active services matching exact configuration before deactivation, found %', v_chk_srv_count;
+    END IF;
+
     WITH target_services AS (
         SELECT 'f1111111-0000-4000-8000-000000000001'::uuid AS id, v_aff_sharma_metro AS aff_id, v_spec_genmed_id AS spec_id, 'General Physician Consultation'::text AS name, 'Routine consultation and diagnosis for general symptoms'::text AS descrip, 500.00::numeric(10,2) AS fee, null::integer AS dur, null::integer AS intvl, null::integer AS b_bef, null::integer AS b_aft UNION ALL
         SELECT 'f1111111-0000-4000-8000-000000000002'::uuid, v_aff_sharma_metro, v_spec_cardio_id, 'Comprehensive Cardiac Evaluation', 'Detailed cardiovascular assessment and preventive screening', 1200.00::numeric(10,2), 60, 60, 10, 10 UNION ALL
@@ -1243,6 +1304,27 @@ BEGIN
     -- ------------------------------------------------------------------------
     -- 3. Deactivate Affiliations (Validate Doctor, Clinic & Defaults Preconditions)
     -- ------------------------------------------------------------------------
+    WITH target_affiliations AS (
+        SELECT v_aff_sharma_metro AS id, v_doc_sharma_id AS doc_id, v_clinic_metro_id AS clinic_id, 30 AS dur, 30 AS intvl, 0 AS b_bef, 0 AS b_aft UNION ALL
+        SELECT v_aff_sharma_sunrise, v_doc_sharma_id, v_clinic_sunrise_id, 45, 45, 10, 10 UNION ALL
+        SELECT v_aff_patel_metro, v_doc_patel_id, v_clinic_metro_id, 30, 30, 5, 5
+    )
+    SELECT count(*) INTO v_chk_aff_count
+    FROM target_affiliations ta
+    JOIN public.doctor_clinics dc ON dc.id = ta.id
+    WHERE dc.doctor_id = ta.doc_id
+      AND dc.clinic_id = ta.clinic_id
+      AND dc.verification_status = 'approved'
+      AND dc.default_duration_minutes = ta.dur
+      AND dc.default_slot_interval_minutes = ta.intvl
+      AND dc.default_buffer_before_minutes = ta.b_bef
+      AND dc.default_buffer_after_minutes = ta.b_aft
+      AND dc.is_active = true;
+
+    IF v_chk_aff_count <> 3 THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: Expected exactly 3 active affiliations matching exact configuration before deactivation, found %', v_chk_aff_count;
+    END IF;
+
     WITH target_affiliations AS (
         SELECT v_aff_sharma_metro AS id, v_doc_sharma_id AS doc_id, v_clinic_metro_id AS clinic_id, 30 AS dur, 30 AS intvl, 0 AS b_bef, 0 AS b_aft UNION ALL
         SELECT v_aff_sharma_sunrise, v_doc_sharma_id, v_clinic_sunrise_id, 45, 45, 10, 10 UNION ALL
@@ -1325,18 +1407,26 @@ BEGIN
     END IF;
 
     -- 2. Verify Exact Expected Affiliations and Configurations
+    WITH expected_affiliations (aff_id, doc_id, clinic_id, dur, intvl, b_bef, b_aft) AS (
+        VALUES
+            (v_aff_sharma_metro, v_doc_sharma_id, 'c1111111-0000-4000-8000-000000000001'::uuid, 30, 30, 0, 0),
+            (v_aff_sharma_sunrise, v_doc_sharma_id, 'c2222222-0000-4000-8000-000000000002'::uuid, 45, 45, 10, 10),
+            (v_aff_patel_metro, v_doc_patel_id, 'c1111111-0000-4000-8000-000000000001'::uuid, 30, 30, 5, 5)
+    )
     SELECT count(*) INTO v_verified_aff_count
-    FROM public.doctor_clinics dc
-    WHERE (
-        (dc.id = v_aff_sharma_metro AND dc.doctor_id = v_doc_sharma_id AND dc.clinic_id = 'c1111111-0000-4000-8000-000000000001' AND dc.default_duration_minutes = 30 AND dc.default_slot_interval_minutes = 30 AND dc.default_buffer_before_minutes = 0 AND dc.default_buffer_after_minutes = 0)
-        OR
-        (dc.id = v_aff_sharma_sunrise AND dc.doctor_id = v_doc_sharma_id AND dc.clinic_id = 'c2222222-0000-4000-8000-000000000002' AND dc.default_duration_minutes = 45 AND dc.default_slot_interval_minutes = 45 AND dc.default_buffer_before_minutes = 10 AND dc.default_buffer_after_minutes = 10)
-        OR
-        (dc.id = v_aff_patel_metro AND dc.doctor_id = v_doc_patel_id AND dc.clinic_id = 'c1111111-0000-4000-8000-000000000001' AND dc.default_duration_minutes = 30 AND dc.default_slot_interval_minutes = 30 AND dc.default_buffer_before_minutes = 5 AND dc.default_buffer_after_minutes = 5)
-    ) AND dc.verification_status = 'approved' AND dc.is_active = true;
+    FROM expected_affiliations ea
+    JOIN public.doctor_clinics dc ON dc.id = ea.aff_id
+    WHERE dc.doctor_id = ea.doc_id
+      AND dc.clinic_id = ea.clinic_id
+      AND dc.verification_status = 'approved'
+      AND dc.default_duration_minutes = ea.dur
+      AND dc.default_slot_interval_minutes = ea.intvl
+      AND dc.default_buffer_before_minutes = ea.b_bef
+      AND dc.default_buffer_after_minutes = ea.b_aft
+      AND dc.is_active = true;
 
     IF v_verified_aff_count <> 3 THEN
-        RAISE EXCEPTION 'VERIFICATION FAILED: Expected 3 fully aligned affiliations, verified %', v_verified_aff_count;
+        RAISE EXCEPTION 'VERIFICATION FAILED: Expected exactly 3 fully aligned demo affiliations, verified %', v_verified_aff_count;
     END IF;
 
     -- 3. Detect Unexpected Affiliations under Demo Doctors
@@ -1352,21 +1442,30 @@ BEGIN
         RAISE EXCEPTION 'UNEXPECTED AFFILIATIONS FOUND: Active: %, Inactive: %', v_unexp_aff_active, v_unexp_aff_inactive;
     END IF;
 
-    -- 4. Verify Exact Expected Services and Configurations
+    -- 4. Verify Exact Expected Services and Configurations (Preserves Inherited NULL Defaults)
+    WITH expected_services (srv_id, aff_id, spec_id, name, descrip, fee, dur, intvl, b_bef, b_aft) AS (
+        VALUES
+            ('f1111111-0000-4000-8000-000000000001'::uuid, v_aff_sharma_metro, 'e1111111-0000-4000-8000-000000000001'::uuid, 'General Physician Consultation'::text, 'Routine consultation and diagnosis for general symptoms'::text, 500.00::numeric(10,2), null::integer, null::integer, null::integer, null::integer),
+            ('f1111111-0000-4000-8000-000000000002'::uuid, v_aff_sharma_metro, 'e1111111-0000-4000-8000-000000000003'::uuid, 'Comprehensive Cardiac Evaluation'::text, 'Detailed cardiovascular assessment and preventive screening'::text, 1200.00::numeric(10,2), 60, 60, 10, 10),
+            ('f1111111-0000-4000-8000-000000000003'::uuid, v_aff_sharma_sunrise, 'e1111111-0000-4000-8000-000000000001'::uuid, 'Specialty Medical Review'::text, 'Second opinion and ongoing chronic disease management'::text, 800.00::numeric(10,2), null, null, null, null),
+            ('f2222222-0000-4000-8000-000000000001'::uuid, v_aff_patel_metro, 'e1111111-0000-4000-8000-000000000002'::uuid, 'Pediatric Consultation & Wellness'::text, 'Child health checkups, immunization review, and growth assessment'::text, 600.00::numeric(10,2), null, null, null, null)
+    )
     SELECT count(*) INTO v_verified_srv_count
-    FROM public.doctor_clinic_services s
-    WHERE (
-        (s.id = 'f1111111-0000-4000-8000-000000000001' AND s.doctor_clinic_id = v_aff_sharma_metro AND s.specialization_id = 'e1111111-0000-4000-8000-000000000001' AND s.display_name = 'General Physician Consultation' AND s.consultation_fee = 500.00 AND s.duration_minutes IS NULL)
-        OR
-        (s.id = 'f1111111-0000-4000-8000-000000000002' AND s.doctor_clinic_id = v_aff_sharma_metro AND s.specialization_id = 'e1111111-0000-4000-8000-000000000003' AND s.display_name = 'Comprehensive Cardiac Evaluation' AND s.consultation_fee = 1200.00 AND s.duration_minutes = 60 AND s.slot_interval_minutes = 60 AND s.buffer_before_minutes = 10 AND s.buffer_after_minutes = 10)
-        OR
-        (s.id = 'f1111111-0000-4000-8000-000000000003' AND s.doctor_clinic_id = v_aff_sharma_sunrise AND s.specialization_id = 'e1111111-0000-4000-8000-000000000001' AND s.display_name = 'Specialty Medical Review' AND s.consultation_fee = 800.00 AND s.duration_minutes IS NULL)
-        OR
-        (s.id = 'f2222222-0000-4000-8000-000000000001' AND s.doctor_clinic_id = v_aff_patel_metro AND s.specialization_id = 'e1111111-0000-4000-8000-000000000002' AND s.display_name = 'Pediatric Consultation & Wellness' AND s.consultation_fee = 600.00 AND s.duration_minutes IS NULL)
-    ) AND s.is_active = true;
+    FROM expected_services es
+    JOIN public.doctor_clinic_services s ON s.id = es.srv_id
+    WHERE s.doctor_clinic_id = es.aff_id
+      AND s.specialization_id = es.spec_id
+      AND s.display_name = es.name
+      AND s.description = es.descrip
+      AND s.consultation_fee = es.fee
+      AND s.duration_minutes IS NOT DISTINCT FROM es.dur
+      AND s.slot_interval_minutes IS NOT DISTINCT FROM es.intvl
+      AND s.buffer_before_minutes IS NOT DISTINCT FROM es.b_bef
+      AND s.buffer_after_minutes IS NOT DISTINCT FROM es.b_aft
+      AND s.is_active = true;
 
     IF v_verified_srv_count <> 4 THEN
-        RAISE EXCEPTION 'VERIFICATION FAILED: Expected 4 fully aligned services, verified %', v_verified_srv_count;
+        RAISE EXCEPTION 'VERIFICATION FAILED: Expected exactly 4 active, fully verified demo services matching all exact configuration parameters, verified %', v_verified_srv_count;
     END IF;
 
     -- 5. Detect Unexpected Services under Demo Affiliations
@@ -1388,26 +1487,33 @@ BEGIN
     END IF;
 
     -- 6. Verify Exact Expected Schedules and Configurations
+    WITH expected_schedules (sched_id, aff_id, wd, s_time, e_time, eff_from) AS (
+        VALUES
+            ('b1111111-0000-4000-8000-000000000001'::uuid, v_aff_sharma_metro, 1, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date),
+            ('b1111111-0000-4000-8000-000000000002'::uuid, v_aff_sharma_metro, 3, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date),
+            ('b1111111-0000-4000-8000-000000000003'::uuid, v_aff_sharma_metro, 5, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date),
+            ('b1111111-0000-4000-8000-000000000004'::uuid, v_aff_sharma_sunrise, 2, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date),
+            ('b1111111-0000-4000-8000-000000000005'::uuid, v_aff_sharma_sunrise, 4, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date),
+            ('b1111111-0000-4000-8000-000000000006'::uuid, v_aff_sharma_sunrise, 3, '10:00:00'::time, '14:00:00'::time, '2025-01-01'::date),
+            ('b2222222-0000-4000-8000-000000000001'::uuid, v_aff_patel_metro, 1, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date),
+            ('b2222222-0000-4000-8000-000000000002'::uuid, v_aff_patel_metro, 2, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date),
+            ('b2222222-0000-4000-8000-000000000003'::uuid, v_aff_patel_metro, 3, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date),
+            ('b2222222-0000-4000-8000-000000000004'::uuid, v_aff_patel_metro, 4, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date),
+            ('b2222222-0000-4000-8000-000000000005'::uuid, v_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date)
+    )
     SELECT count(*) INTO v_verified_sched_count
-    FROM public.doctor_schedules
-    WHERE id IN (
-        'b1111111-0000-4000-8000-000000000001',
-        'b1111111-0000-4000-8000-000000000002',
-        'b1111111-0000-4000-8000-000000000003',
-        'b1111111-0000-4000-8000-000000000004',
-        'b1111111-0000-4000-8000-000000000005',
-        'b1111111-0000-4000-8000-000000000006',
-        'b2222222-0000-4000-8000-000000000001',
-        'b2222222-0000-4000-8000-000000000002',
-        'b2222222-0000-4000-8000-000000000003',
-        'b2222222-0000-4000-8000-000000000004',
-        'b2222222-0000-4000-8000-000000000005'
-    ) AND is_active = true 
-      AND effective_from = '2025-01-01'::date 
-      AND effective_to IS NULL;
+    FROM expected_schedules es
+    JOIN public.doctor_schedules ds ON ds.id = es.sched_id
+    WHERE ds.doctor_clinic_id = es.aff_id
+      AND ds.weekday = es.wd
+      AND ds.starts_at_local = es.s_time
+      AND ds.ends_at_local = es.e_time
+      AND ds.effective_from = es.eff_from
+      AND ds.effective_to IS NULL
+      AND ds.is_active = true;
 
     IF v_verified_sched_count <> 11 THEN
-        RAISE EXCEPTION 'VERIFICATION FAILED: Expected 11 active verified demo schedules, found %', v_verified_sched_count;
+        RAISE EXCEPTION 'VERIFICATION FAILED: Expected exactly 11 active, fully verified demo schedules matching all exact configuration parameters, verified %', v_verified_sched_count;
     END IF;
 
     -- 7. Detect Unexpected Schedules under Demo Affiliations
