@@ -37,15 +37,11 @@ export function createDiscoveryRouter({ createRpcClient }) {
         clinicQuery = clinicQuery.ilike("city", `%${parsed.data.city}%`);
       }
 
-      let specialtyQuery = client
+      const specialtyQuery = client
         .from("public_specializations")
         .select("id,name,description")
         .order("name")
         .limit(100);
-
-      if (parsed.data.specialty) {
-        specialtyQuery = specialtyQuery.ilike("name", `%${parsed.data.specialty}%`);
-      }
 
       const [{ data: clinics, error: clinicError }, { data: specializations, error: specialtyError }] =
         await Promise.all([clinicQuery, specialtyQuery]);
@@ -54,37 +50,78 @@ export function createDiscoveryRouter({ createRpcClient }) {
       if (specialtyError) return next(specialtyError);
 
       const clinicIds = (clinics ?? []).map((clinic) => clinic.id);
-      const specializationIds = (specializations ?? []).map((specialization) => specialization.id);
+      const allSpecializations = specializations ?? [];
+      const specializationMap = new Map(allSpecializations.map((s) => [s.id, s]));
 
-      if (clinicIds.length === 0 || specializationIds.length === 0) {
+      if (clinicIds.length === 0 || allSpecializations.length === 0) {
         return res.status(200).json({
           success: true,
-          data: { clinics: [], specializations: specializations ?? [] },
+          data: { clinics: [], specializations: allSpecializations },
         });
       }
 
-      const [doctorResult, serviceResult] = await Promise.all([
+      let matchedSpecializationIds = null;
+      if (parsed.data.specialty) {
+        const needle = parsed.data.specialty.toLowerCase();
+        matchedSpecializationIds = new Set(
+          allSpecializations
+            .filter((s) => s.name.toLowerCase().includes(needle))
+            .map((s) => s.id)
+        );
+        if (matchedSpecializationIds.size === 0) {
+          return res.status(200).json({
+            success: true,
+            data: { clinics: [], specializations: allSpecializations },
+          });
+        }
+      }
+
+      let serviceQuery = client
+        .from("public_doctor_services")
+        .select("id,doctor_clinic_id,doctor_id,clinic_id,specialization_id,display_name,description,consultation_fee,duration_minutes,slot_interval_minutes,buffer_before_minutes,buffer_after_minutes")
+        .in("clinic_id", clinicIds)
+        .limit(500);
+
+      if (matchedSpecializationIds) {
+        serviceQuery = serviceQuery.in("specialization_id", Array.from(matchedSpecializationIds));
+      }
+
+      const [doctorResult, serviceResult, clinicSpecialtyResult] = await Promise.all([
         client
           .from("public_doctor_clinics")
           .select("doctor_clinic_id,doctor_id,clinic_id,full_name,professional_title,bio")
           .in("clinic_id", clinicIds)
           .limit(500),
+        serviceQuery,
         client
-          .from("public_doctor_services")
-          .select("id,doctor_clinic_id,doctor_id,clinic_id,specialization_id,display_name,description,consultation_fee,duration_minutes,slot_interval_minutes,buffer_before_minutes,buffer_after_minutes")
+          .from("public_clinic_specializations")
+          .select("clinic_id,specialization_id")
           .in("clinic_id", clinicIds)
-          .in("specialization_id", specializationIds)
           .limit(500),
       ]);
 
       if (doctorResult.error) return next(doctorResult.error);
       if (serviceResult.error) return next(serviceResult.error);
 
+      const clinicSpecializationsRows = clinicSpecialtyResult?.data ?? [];
+      const clinicSpecializationsMap = new Map();
+      for (const row of clinicSpecializationsRows) {
+        const list = clinicSpecializationsMap.get(row.clinic_id) ?? [];
+        const spec = specializationMap.get(row.specialization_id);
+        if (spec) list.push(spec);
+        clinicSpecializationsMap.set(row.clinic_id, list);
+      }
+
       const servicesByAffiliation = new Map();
+      const doctorServiceSpecialtiesByClinic = new Map();
       for (const service of serviceResult.data ?? []) {
         const list = servicesByAffiliation.get(service.doctor_clinic_id) ?? [];
         list.push(service);
         servicesByAffiliation.set(service.doctor_clinic_id, list);
+
+        const clinicSpecs = doctorServiceSpecialtiesByClinic.get(service.clinic_id) ?? new Set();
+        clinicSpecs.add(service.specialization_id);
+        doctorServiceSpecialtiesByClinic.set(service.clinic_id, clinicSpecs);
       }
 
       const doctorsByClinic = new Map();
@@ -96,14 +133,26 @@ export function createDiscoveryRouter({ createRpcClient }) {
         doctorsByClinic.set(doctor.clinic_id, list);
       }
 
+      let filteredClinics = clinics ?? [];
+      if (matchedSpecializationIds) {
+        filteredClinics = filteredClinics.filter((clinic) => {
+          const clinicSpecs = clinicSpecializationsMap.get(clinic.id) ?? [];
+          const hasClinicSpec = clinicSpecs.some((s) => matchedSpecializationIds.has(s.id));
+          const doctorSpecs = doctorServiceSpecialtiesByClinic.get(clinic.id);
+          const hasDoctorSpec = doctorSpecs && Array.from(matchedSpecializationIds).some((id) => doctorSpecs.has(id));
+          return hasClinicSpec || hasDoctorSpec;
+        });
+      }
+
       return res.status(200).json({
         success: true,
         data: {
-          clinics: (clinics ?? []).map((clinic) => ({
+          clinics: filteredClinics.map((clinic) => ({
             ...clinic,
+            specializations: clinicSpecializationsMap.get(clinic.id) ?? [],
             doctors: doctorsByClinic.get(clinic.id) ?? [],
           })),
-          specializations: specializations ?? [],
+          specializations: allSpecializations,
         },
       });
     } catch (error) {

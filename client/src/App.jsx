@@ -4,26 +4,30 @@ import { apiRequest, publicApiRequest } from './lib/api.js'
 import ScheduleManagementPanel from './ScheduleManagementPanel.jsx'
 import ClinicAdminAnalyticsPanel from './ClinicAdminAnalyticsPanel.jsx'
 import {
+  ArrowCounterClockwise,
   ArrowRight,
   CalendarCheck,
   CaretDown,
   CheckCircle,
   Clock,
+  EnvelopeSimple,
   FirstAidKit,
   Heartbeat,
-  MapPin,
   MagnifyingGlass,
+  MapPin,
+  Phone,
   ShieldCheck,
   Stethoscope,
+  Tag,
   VideoCamera,
 } from '@phosphor-icons/react'
 import './App.css'
 
 const specialties = [
-  { name: 'General physician', detail: 'Everyday health concerns', icon: FirstAidKit },
-  { name: 'Cardiology', detail: 'Heart and circulation', icon: Heartbeat },
-  { name: 'Dermatology', detail: 'Skin, hair and nails', icon: FirstAidKit },
-  { name: 'Orthopaedics', detail: 'Bones, joints and mobility', icon: Stethoscope },
+  { name: 'General Medicine', detail: 'Primary care and everyday health concerns', icon: FirstAidKit },
+  { name: 'Cardiology', detail: 'Heart and cardiovascular care', icon: Heartbeat },
+  { name: 'Dermatology', detail: 'Skin, hair and nail consultations', icon: FirstAidKit },
+  { name: 'Pediatrics', detail: 'Infant, child and adolescent health', icon: Stethoscope },
 ]
 
 function getLocalDateValue() {
@@ -43,6 +47,9 @@ function App() {
   const [searchMessage, setSearchMessage] = useState('')
   const [searchDate, setSearchDate] = useState(getLocalDateValue)
   const [searchResults, setSearchResults] = useState([])
+  const [availableSpecializations, setAvailableSpecializations] = useState([])
+  const [initialLoading, setInitialLoading] = useState(true)
+  const [discoveryError, setDiscoveryError] = useState('')
   const [searchLoading, setSearchLoading] = useState(false)
   const [availabilityByService, setAvailabilityByService] = useState({})
   const [availabilityLoading, setAvailabilityLoading] = useState('')
@@ -74,6 +81,32 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [user, setUser] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    async function loadInitialDiscovery() {
+      setInitialLoading(true)
+      setDiscoveryError('')
+      try {
+        const result = await publicApiRequest('/api/v1/discovery')
+        if (!active) return
+        const clinics = result.clinics ?? []
+        setSearchResults(clinics)
+        setAvailableSpecializations(result.specializations ?? [])
+        setDoctorDirectoryOptions({
+          clinics,
+          specializations: result.specializations ?? [],
+        })
+      } catch (error) {
+        if (!active) return
+        setDiscoveryError(error.message || 'Unable to connect to the clinic directory.')
+      } finally {
+        if (active) setInitialLoading(false)
+      }
+    }
+    void loadInitialDiscovery()
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -254,33 +287,51 @@ function App() {
     else setAuthMessage('You have been signed out.')
   }
 
-  async function handleSearch(event) {
-    event.preventDefault()
+  async function performSearch(overrideSpecialty, overrideLocation) {
     if (searchLoading) return
+    const activeSpecialty = overrideSpecialty !== undefined ? overrideSpecialty : specialty
+    const activeLocation = overrideLocation !== undefined ? overrideLocation : location
     setSearchLoading(true)
     setSearchMessage('')
     setBookingMessage('')
+    setDiscoveryError('')
     setAvailabilityByService({})
     try {
       const params = new URLSearchParams()
-      if (specialty.trim()) params.set('specialty', specialty.trim())
-      if (location.trim()) params.set('city', location.trim())
+      if (activeSpecialty.trim()) params.set('specialty', activeSpecialty.trim())
+      if (activeLocation.trim()) params.set('city', activeLocation.trim())
       const query = params.toString()
       const result = await publicApiRequest(`/api/v1/discovery${query ? `?${query}` : ''}`)
       const clinics = result.clinics ?? []
       setSearchResults(clinics)
+      if (result.specializations?.length) {
+        setAvailableSpecializations(result.specializations)
+      }
       const doctorCount = clinics.reduce((total, clinic) => total + (clinic.doctors?.length ?? 0), 0)
-      setSearchMessage(
-        clinics.length
-          ? `Found ${clinics.length} clinic(s) and ${doctorCount} approved doctor affiliation(s).`
-          : 'No approved clinics or doctors match those filters yet.',
-      )
+      if (activeSpecialty.trim() || activeLocation.trim()) {
+        setSearchMessage(
+          clinics.length
+            ? `Found ${clinics.length} clinic(s) matching your criteria.`
+            : 'No clinics match those filters. Clear filters to view all clinics.',
+        )
+      }
     } catch (error) {
       setSearchResults([])
       setSearchMessage(error.message || 'Clinic search is temporarily unavailable.')
     } finally {
       setSearchLoading(false)
     }
+  }
+
+  function handleSearch(event) {
+    if (event) event.preventDefault()
+    performSearch()
+  }
+
+  function handleResetFilters() {
+    setSpecialty('')
+    setLocation('')
+    performSearch('', '')
   }
 
   async function handleCheckSlots(serviceId) {
@@ -480,14 +531,15 @@ function App() {
           <span>medi<span>slot</span></span>
         </a>
         <nav className="main-nav" aria-label="Main navigation">
+          <a href="#clinics">Clinics</a>
           <a href="#specialties">Specialities</a>
+          <a href="#my-appointments">My Appointments</a>
           <a href="#how-it-works">How it works</a>
-          <a href="#why-medIslot">Why MEDISLOT</a>
         </nav>
         <div className="header-actions">
           {user ? (
             <>
-              <span className="account-label">{user.email}</span>
+              <span className="account-label" title={user.email}>{user.user_metadata?.full_name || user.email}</span>
               <button className="login-link account-button" type="button" onClick={handleSignOut}>Log out</button>
             </>
           ) : (
@@ -571,29 +623,33 @@ function App() {
               <div className="field-wrap">
                 <Stethoscope size={19} />
                 <select id="specialty" value={specialty} onChange={(event) => setSpecialty(event.target.value)}>
-                  <option value="">Choose a speciality</option>
-                  <option>General physician</option>
-                  <option>Cardiology</option>
-                  <option>Dermatology</option>
-                  <option>Orthopaedics</option>
-                  <option>Paediatrics</option>
-                  <option>Gynaecology</option>
+                  <option value="">All specialities</option>
+                  {availableSpecializations.map((spec) => (
+                    <option key={spec.id} value={spec.name}>{spec.name}</option>
+                  ))}
                 </select>
                 <CaretDown className="field-caret" size={16} />
               </div>
               <label htmlFor="location">City</label>
               <div className="field-wrap">
                 <MapPin size={19} />
-                <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Enter a city" />
+                <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="e.g. Bengaluru, Chennai" />
               </div>
               <label htmlFor="appointment-date">Appointment date</label>
               <div className="field-wrap date-field-wrap">
                 <CalendarCheck size={19} />
                 <input id="appointment-date" type="date" min={getLocalDateValue()} value={searchDate} onChange={(event) => { setSearchDate(event.target.value); setAvailabilityByService({}); }} />
               </div>
-              <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
-                {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
-              </button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
+                  {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
+                </button>
+                {(specialty || location) && (
+                  <button className="button button-outline" type="button" onClick={handleResetFilters} title="Reset filters">
+                    <ArrowCounterClockwise size={16} />
+                  </button>
+                )}
+              </div>
               {searchMessage && <p className="search-feedback" role="status">{searchMessage}</p>}
             </form>
             <div className="search-panel-foot"><ShieldCheck size={16} /> Your healthcare journey, organised in one place.</div>
@@ -602,83 +658,141 @@ function App() {
           <div className="hero-decoration decoration-two" />
         </section>
 
-        {searchResults.length > 0 && (
-          <section className="content-section live-results-section" aria-labelledby="live-results-title">
-            <div className="section-heading">
-              <div><span className="section-kicker">LIVE CLINIC DIRECTORY</span><h2 id="live-results-title">Available care options</h2></div>
-              <p>Only active clinics and approved doctor affiliations are shown.</p>
+        <section className="content-section live-results-section" id="clinics" aria-labelledby="live-results-title">
+          <div className="section-heading">
+            <div><span className="section-kicker">LIVE CLINIC DIRECTORY</span><h2 id="live-results-title">Available care options</h2></div>
+            <p>Only active clinics and verified data from the hosted database are shown.</p>
+          </div>
+          {initialLoading && <p className="appointment-state">Loading verified clinics and care options…</p>}
+          {discoveryError && (
+            <div className="booking-feedback error" role="alert">
+              {discoveryError}
+              <button className="button button-outline" type="button" onClick={() => performSearch()} style={{ marginLeft: '12px' }}>Retry</button>
             </div>
-            {bookingMessage && <p className="booking-feedback" role="status">{bookingMessage}</p>}
-            <div className="live-clinic-list">
-              {searchResults.map((clinic) => (
-                <article className="live-clinic-card" key={clinic.id}>
-                  <div className="live-clinic-heading">
-                    <div>
-                      <h3>{clinic.name}</h3>
-                      <p>{[clinic.address_line1, clinic.locality, clinic.city, clinic.state].filter(Boolean).join(', ')}</p>
+          )}
+          {searchMessage && <p className="search-feedback" role="status">{searchMessage}</p>}
+          {bookingMessage && <p className="booking-feedback" role="status">{bookingMessage}</p>}
+
+          {!initialLoading && !searchLoading && searchResults.length === 0 && !discoveryError && (
+            <div className="empty-discovery-state">
+              <p className="appointment-state">No clinics match your selected filters.</p>
+              <button className="button button-outline" type="button" onClick={handleResetFilters}>
+                <ArrowCounterClockwise size={15} /> Reset filters & view all clinics
+              </button>
+            </div>
+          )}
+
+          <div className="live-clinic-list">
+            {searchResults.map((clinic) => (
+              <article className="live-clinic-card" key={clinic.id}>
+                <div className="live-clinic-heading">
+                  <div>
+                    <h3>{clinic.name}</h3>
+                    {clinic.description && <p className="clinic-desc">{clinic.description}</p>}
+                    <p className="clinic-location">
+                      <MapPin size={15} /> {[clinic.address_line1, clinic.address_line2, clinic.locality, clinic.city, clinic.state, clinic.postal_code].filter(Boolean).join(', ')}
+                    </p>
+                    <div className="clinic-contact-info">
+                      {clinic.contact_phone && (
+                        <a href={`tel:${clinic.contact_phone}`} className="clinic-contact-link">
+                          <Phone size={14} /> {clinic.contact_phone}
+                        </a>
+                      )}
+                      {clinic.contact_email && (
+                        <a href={`mailto:${clinic.contact_email}`} className="clinic-contact-link">
+                          <EnvelopeSimple size={14} /> {clinic.contact_email}
+                        </a>
+                      )}
                     </div>
-                    <span className="clinic-timezone">{clinic.timezone}</span>
                   </div>
-                  {clinic.doctors.length === 0 ? (
-                    <p className="empty-clinic-note">No approved doctors are currently listed for this clinic.</p>
-                  ) : (
-                    <div className="live-doctor-list">
-                      {clinic.doctors.map((doctor) => (
-                        <div className="live-doctor-card" key={doctor.doctor_clinic_id}>
-                          <div className="live-doctor-heading">
-                            <strong>{doctor.full_name}</strong>
-                            {doctor.professional_title && <span>{doctor.professional_title}</span>}
-                          </div>
-                          {doctor.bio && <p>{doctor.bio}</p>}
-                          <div className="live-service-list">
-                            {doctor.services.map((service) => (
-                              <div className="live-service" key={service.id}>
-                                <div>
-                                  <strong>{service.display_name}</strong>
-                                  <small>{service.duration_minutes} minutes{service.consultation_fee != null ? ` · ₹${service.consultation_fee}` : ''}</small>
-                                </div>
-                                <button className="button button-outline" type="button" onClick={() => handleCheckSlots(service.id)} disabled={availabilityLoading === service.id}>
-                                  {availabilityLoading === service.id ? 'Checking…' : 'View slots'}
-                                </button>
-                                {availabilityByService[service.id] && (
-                                  <div className="slot-list">
-                                    {availabilityByService[service.id].length === 0 ? (
-                                      <span className="empty-slots">No available slots on this date.</span>
-                                    ) : availabilityByService[service.id].map((slot) => (
-                                      <button
-                                        className="slot-button"
-                                        type="button"
-                                        key={slot.slot_start_at}
-                                        onClick={() => handleBookSlot(service.id, slot)}
-                                        disabled={bookingLoading === `${service.id}:${slot.slot_start_at}`}
-                                      >
-                                        {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}
-                                        {bookingLoading === `${service.id}:${slot.slot_start_at}` ? ' · Booking…' : ' · Book'}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                  <span className="clinic-timezone">{clinic.timezone}</span>
+                </div>
+
+                {clinic.specializations && clinic.specializations.length > 0 && (
+                  <div className="clinic-specializations-bar">
+                    <span className="clinic-spec-label"><Tag size={13} /> Available Specializations:</span>
+                    <div className="clinic-spec-tags">
+                      {clinic.specializations.map((spec) => (
+                        <span className="clinic-spec-tag" key={spec.id}>{spec.name}</span>
                       ))}
                     </div>
-                  )}
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
+                  </div>
+                )}
 
-        {user && (
-          <section className="content-section appointments-section" aria-labelledby="my-appointments-title">
-            <div className="section-heading">
-              <div><span className="section-kicker">YOUR MEDISLOT ACTIVITY</span><h2 id="my-appointments-title">Your appointments</h2></div>
-              <p>Appointment access is restricted by your authenticated account and clinic role.</p>
+                {clinic.doctors.length === 0 ? (
+                  <div className="empty-clinic-note-box">
+                    <p className="empty-clinic-note">No approved doctors are currently listed for this clinic. Once doctors are onboarded and approved, their consultation services and booking slots will appear here.</p>
+                  </div>
+                ) : (
+                  <div className="live-doctor-list">
+                    {clinic.doctors.map((doctor) => (
+                      <div className="live-doctor-card" key={doctor.doctor_clinic_id}>
+                        <div className="live-doctor-heading">
+                          <strong>{doctor.full_name}</strong>
+                          {doctor.professional_title && <span>{doctor.professional_title}</span>}
+                        </div>
+                        {doctor.bio && <p>{doctor.bio}</p>}
+                        <div className="live-service-list">
+                          {doctor.services.map((service) => (
+                            <div className="live-service" key={service.id}>
+                              <div>
+                                <strong>{service.display_name}</strong>
+                                <small>{service.duration_minutes} minutes{service.consultation_fee != null ? ` · ₹${service.consultation_fee}` : ''}</small>
+                              </div>
+                              <button className="button button-outline" type="button" onClick={() => handleCheckSlots(service.id)} disabled={availabilityLoading === service.id}>
+                                {availabilityLoading === service.id ? 'Checking…' : 'View slots'}
+                              </button>
+                              {availabilityByService[service.id] && (
+                                <div className="slot-list">
+                                  {availabilityByService[service.id].length === 0 ? (
+                                    <span className="empty-slots">No available slots on this date.</span>
+                                  ) : availabilityByService[service.id].map((slot) => (
+                                    <button
+                                      className="slot-button"
+                                      type="button"
+                                      key={slot.slot_start_at}
+                                      onClick={() => handleBookSlot(service.id, slot)}
+                                      disabled={bookingLoading === `${service.id}:${slot.slot_start_at}`}
+                                    >
+                                      {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}
+                                      {bookingLoading === `${service.id}:${slot.slot_start_at}` ? ' · Booking…' : ' · Book'}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="content-section appointments-section" id="my-appointments" aria-labelledby="my-appointments-title">
+          <div className="section-heading">
+            <div><span className="section-kicker">YOUR MEDISLOT ACTIVITY</span><h2 id="my-appointments-title">Your appointments</h2></div>
+            <p>Manage and track your healthcare visits, reschedule times, or cancel appointments.</p>
+          </div>
+          {!user ? (
+            <div className="guest-appointments-prompt">
+              <p>Sign in with your patient account to view upcoming visits, track approval status, or reschedule an appointment.</p>
+              <div className="guest-auth-actions">
+                <button className="button button-primary" type="button" onClick={() => openAuth('login')}>
+                  Sign in to view appointments
+                </button>
+                <button className="button button-outline" type="button" onClick={() => openAuth('signup')}>
+                  Create account
+                </button>
+              </div>
             </div>
-            {appointmentsLoading && <p className="appointment-state">Loading your appointments…</p>}
-            {appointmentsError && <p className="booking-feedback" role="alert">{appointmentsError}</p>}
+          ) : (
+            <>
+              {appointmentsLoading && <p className="appointment-state">Loading your appointments…</p>}
+              {appointmentsError && <p className="booking-feedback error" role="alert">{appointmentsError}</p>}
             {!appointmentActor.isDoctor && (
               <div className="doctor-onboarding-panel">
                 <div className="affiliation-review-heading">
@@ -850,8 +964,9 @@ function App() {
                 </article>
               ))}
             </div>
-          </section>
-        )}
+            </>
+          )}
+        </section>
 
         <section className="trust-strip" aria-label="MEDISLOT features">
           <div><span className="trust-icon"><MapPin size={19} /></span><span><strong>Multiple clinics</strong><small>Explore care options</small></span></div>
@@ -867,7 +982,15 @@ function App() {
           </div>
           <div className="specialty-grid">
             {specialties.map(({ name, detail, icon: Icon }) => (
-              <button className={specialty === name ? 'specialty-card selected' : 'specialty-card'} key={name} onClick={() => { setSpecialty(name); document.getElementById('specialty')?.focus(); }}>
+              <button
+                className={specialty === name ? 'specialty-card selected' : 'specialty-card'}
+                key={name}
+                onClick={() => {
+                  setSpecialty(name);
+                  performSearch(name, location);
+                  document.getElementById('clinics')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
                 <span className="specialty-icon"><Icon size={25} weight="duotone" /></span>
                 <span className="specialty-name">{name}</span>
                 <span className="specialty-detail">{detail}</span>

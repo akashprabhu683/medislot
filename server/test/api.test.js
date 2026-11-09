@@ -363,6 +363,81 @@ test("public discovery returns only clinics with approved doctor services", asyn
 });
 
 
+test("public discovery returns clinics with their mapped specializations and filters by clinic specialization", async () => {
+  const clinicA = {
+    id: "21000000-0000-4000-8000-000000000001",
+    name: "Clinic Alpha",
+    city: "Bengaluru",
+    timezone: "Asia/Kolkata",
+  };
+  const clinicB = {
+    id: "21000000-0000-4000-8000-000000000002",
+    name: "Clinic Beta",
+    city: "Chennai",
+    timezone: "Asia/Kolkata",
+  };
+  const specCardio = {
+    id: "22000000-0000-4000-8000-000000000001",
+    name: "Cardiology",
+  };
+  const specDerma = {
+    id: "22000000-0000-4000-8000-000000000002",
+    name: "Dermatology",
+  };
+  const clinicSpecs = [
+    { clinic_id: clinicA.id, specialization_id: specCardio.id },
+    { clinic_id: clinicB.id, specialization_id: specDerma.id },
+  ];
+  const rows = {
+    public_clinics: [clinicA, clinicB],
+    public_specializations: [specCardio, specDerma],
+    public_clinic_specializations: clinicSpecs,
+    public_doctor_clinics: [],
+    public_doctor_services: [],
+  };
+
+  await withServer(createApp({
+    createRpcClient: () => ({
+      from(table) {
+        const query = {
+          select() { return this; },
+          order() { return this; },
+          limit() { return this; },
+          ilike() { return this; },
+          in() { return this; },
+          then(resolve, reject) {
+            return Promise.resolve({ data: rows[table] ?? [], error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    }),
+  }), async (baseUrl) => {
+    // 1. Without filter: returns both clinics with their mapped specializations
+    const resAll = await fetch(`${baseUrl}/api/v1/discovery`);
+    const bodyAll = await resAll.json();
+    assert.equal(resAll.status, 200);
+    assert.equal(bodyAll.data.clinics.length, 2);
+    assert.equal(bodyAll.data.clinics[0].specializations[0].name, "Cardiology");
+    assert.equal(bodyAll.data.clinics[1].specializations[0].name, "Dermatology");
+
+    // 2. Filter by Cardiology: returns only Clinic Alpha
+    const resCardio = await fetch(`${baseUrl}/api/v1/discovery?specialty=Cardiology`);
+    const bodyCardio = await resCardio.json();
+    assert.equal(resCardio.status, 200);
+    assert.equal(bodyCardio.data.clinics.length, 1);
+    assert.equal(bodyCardio.data.clinics[0].name, "Clinic Alpha");
+
+    // 3. Filter by Dermatology: returns only Clinic Beta
+    const resDerma = await fetch(`${baseUrl}/api/v1/discovery?specialty=Dermatology`);
+    const bodyDerma = await resDerma.json();
+    assert.equal(resDerma.status, 200);
+    assert.equal(bodyDerma.data.clinics.length, 1);
+    assert.equal(bodyDerma.data.clinics[0].name, "Clinic Beta");
+  });
+});
+
+
 test("appointment list uses the verified user token and RLS-scoped database query", async () => {
   const appointment = {
     id: "27000000-0000-4000-8000-000000000001",

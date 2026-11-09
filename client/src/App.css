@@ -230,4 +230,21 @@
 .analytics-stat-grid strong{color:#294657;font-size:17px}
 .analytics-stat-grid span{color:#75858d;font-size:10px}
 .analytics-note{margin:12px 0 0;color:#7a8991;font-size:10px;line-height:1.5}
-@media(max-width:640px){.clinic-analytics-panel{padding:14px}.analytics-filter{align-items:stretch;flex-direction:column}.analytics-filter label{width:100%}.analytics-filter button{width:100%}.analytics-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.clinic-desc{margin:6px 0 8px;color:#5c6f7d;font-size:13px;line-height:1.5}
+.clinic-location{display:flex;align-items:center;gap:6px;margin:4px 0;color:#6b7d8b;font-size:12px}
+.clinic-contact-info{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+.clinic-contact-link{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#159b8a;text-decoration:none;transition:color .2s}
+.clinic-contact-link:hover{color:#107a6d;text-decoration:underline}
+.clinic-specializations-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:12px;margin-top:14px;border-top:1px dashed #e4ebed}
+.clinic-spec-label{font-size:11px;font-weight:700;color:#5a6e7b;display:inline-flex;align-items:center;gap:5px}
+.clinic-spec-tags{display:flex;flex-wrap:wrap;gap:6px}
+.clinic-spec-tag{font-size:10px;font-weight:700;color:#15685c;background:#eaf5f3;border:1px solid #d2eae5;padding:3px 8px;border-radius:6px}
+.empty-clinic-note-box{padding:14px 16px;background:#f9fbfc;border:1px solid #ebf1f3;border-radius:10px;margin-top:14px}
+.empty-discovery-state{padding:36px 20px;text-align:center;background:#fff;border:1px solid #e2e9ed;border-radius:14px;margin-top:20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.guest-appointments-prompt{padding:32px 24px;background:#fff;border:1px solid #e2e9ed;border-radius:14px;text-align:center;margin-top:18px}
+.guest-appointments-prompt p{font-size:13px;color:#667884;margin:0 0 16px;line-height:1.6}
+.guest-auth-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.booking-feedback.error{background:#fff0ef;color:#a13c35;border:1px solid #fbd0cd}
+.booking-feedback.success{background:#edf9f6;color:#157567;border:1px solid #cbe9e3}
+@media(max-width:640px){.clinic-contact-info{gap:10px;flex-direction:column}.clinic-specializations-bar{flex-direction:column;align-items:flex-start}}
+
