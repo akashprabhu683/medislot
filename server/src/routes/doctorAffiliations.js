@@ -41,6 +41,90 @@ export function createDoctorAffiliationsRouter({ verifyAccessToken, createRpcCli
     }
   });
 
+  router.get("/mine", authenticate, async (req, res, next) => {
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const [doctorRoleResult, doctorIdResult] = await Promise.all([
+        client.rpc("current_user_has_role", { p_role: "doctor" }),
+        client.rpc("current_doctor_id"),
+      ]);
+      if (doctorRoleResult.error) return next(doctorRoleResult.error);
+      if (doctorIdResult.error) return next(doctorIdResult.error);
+
+      const isDoctor = Boolean(doctorRoleResult.data);
+      const doctorId = doctorIdResult.data;
+
+      if (!isDoctor || !doctorId) {
+        return res.status(200).json({
+          success: true,
+          data: { isDoctor: false, doctor: null, affiliations: [] },
+        });
+      }
+
+      const [doctorProfileResult, affiliationsResult, clinicsResult] = await Promise.all([
+        client
+          .from("doctors")
+          .select("id,professional_title,bio,profile:profiles(id,full_name,email,phone_e164)")
+          .eq("id", doctorId)
+          .maybeSingle(),
+        client
+          .from("doctor_clinics")
+          .select("id,clinic_id,verification_status,is_active,created_at,services:doctor_clinic_services(id,specialization_id,display_name,consultation_fee,duration_minutes)")
+          .eq("doctor_id", doctorId)
+          .order("created_at", { ascending: false }),
+        client
+          .from("public_clinics")
+          .select("id,name,city,timezone"),
+      ]);
+
+      if (doctorProfileResult.error) return next(doctorProfileResult.error);
+      if (affiliationsResult.error) return next(affiliationsResult.error);
+      if (clinicsResult.error) return next(clinicsResult.error);
+
+      const clinicsById = new Map((clinicsResult.data ?? []).map((c) => [c.id, c]));
+
+      const affiliations = (affiliationsResult.data ?? []).map((aff) => {
+        const clinicInfo = clinicsById.get(aff.clinic_id);
+        return {
+          id: aff.id,
+          clinic_id: aff.clinic_id,
+          clinic_name: clinicInfo?.name ?? "Clinic",
+          clinic_city: clinicInfo?.city ?? "",
+          timezone: clinicInfo?.timezone ?? "UTC",
+          verification_status: aff.verification_status,
+          is_active: aff.is_active,
+          created_at: aff.created_at,
+          services: aff.services ?? [],
+        };
+      });
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          isDoctor: true,
+          doctor: {
+            id: doctorProfileResult.data?.id ?? doctorId,
+            professional_title: doctorProfileResult.data?.professional_title ?? null,
+            bio: doctorProfileResult.data?.bio ?? null,
+            full_name: doctorProfileResult.data?.profile?.full_name ?? "",
+            email: doctorProfileResult.data?.profile?.email ?? "",
+            phone_e164: doctorProfileResult.data?.profile?.phone_e164 ?? "",
+          },
+          affiliations,
+        },
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.post("/:affiliationId/review", authenticate, async (req, res, next) => {
     const id = z.string().uuid().safeParse(req.params.affiliationId);
     const parsed = reviewSchema.safeParse(req.body ?? {});

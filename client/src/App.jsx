@@ -3,6 +3,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabase.js'
 import { apiRequest, publicApiRequest } from './lib/api.js'
 import ScheduleManagementPanel from './ScheduleManagementPanel.jsx'
 import ClinicAdminAnalyticsPanel from './ClinicAdminAnalyticsPanel.jsx'
+import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
 import {
   ArrowCounterClockwise,
   ArrowRight,
@@ -81,6 +82,8 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [user, setUser] = useState(null)
+  const [doctorProfile, setDoctorProfile] = useState(null)
+  const [doctorAffiliations, setDoctorAffiliations] = useState([])
 
   useEffect(() => {
     let active = true
@@ -177,6 +180,30 @@ function App() {
     void loadPendingAffiliations()
     return () => { active = false }
   }, [user, appointmentActor.isClinicAdmin])
+
+  useEffect(() => {
+    if (!user || !appointmentActor.isDoctor) {
+      setDoctorProfile(null)
+      setDoctorAffiliations([])
+      return undefined
+    }
+    let active = true
+
+    async function loadDoctorAffiliations() {
+      try {
+        const result = await apiRequest('/api/v1/doctor-affiliations/mine')
+        if (active && result?.isDoctor) {
+          setDoctorProfile(result.doctor)
+          setDoctorAffiliations(result.affiliations ?? [])
+        }
+      } catch {
+        // Handled silently
+      }
+    }
+
+    void loadDoctorAffiliations()
+    return () => { active = false }
+  }, [user, appointmentActor.isDoctor])
 
   function openAuth(mode) {
     setAuthMode(mode)
@@ -367,20 +394,34 @@ function App() {
     }
   }
 
-  async function handleDoctorApplicationSubmit(event) {
-    event.preventDefault()
+  async function handleDoctorApplicationSubmit(eventOrPayload) {
+    if (eventOrPayload && eventOrPayload.preventDefault) {
+      eventOrPayload.preventDefault()
+    }
     if (doctorApplyLoading) return
     setDoctorApplyLoading(true)
     setDoctorApplyMessage('')
     try {
+      const payload = eventOrPayload && !eventOrPayload.preventDefault
+        ? eventOrPayload
+        : doctorApplyForm
       await apiRequest('/api/v1/doctors/onboard', {
         method: 'POST',
-        body: JSON.stringify(doctorApplyForm),
+        body: JSON.stringify(payload),
       })
       setDoctorApplyOpen(false)
-      setDoctorApplyMessage('Doctor profile submitted. The selected clinic must approve the affiliation before the profile appears in public search.')
+      setDoctorApplyMessage('Doctor affiliation requested successfully. The clinic administrator will review your application.')
       const refreshed = await apiRequest('/api/v1/appointments/mine')
       setAppointmentActor(refreshed.actor ?? { isPatient: false, isDoctor: false, isClinicAdmin: false })
+      try {
+        const affRes = await apiRequest('/api/v1/doctor-affiliations/mine')
+        if (affRes?.isDoctor) {
+          setDoctorProfile(affRes.doctor)
+          setDoctorAffiliations(affRes.affiliations ?? [])
+        }
+      } catch {
+        // Silently continue
+      }
     } catch (error) {
       setDoctorApplyMessage(error.message || 'Doctor onboarding could not be submitted.')
     } finally {
@@ -409,14 +450,18 @@ function App() {
     }
   }
 
-  async function handleStaffAppointmentAction(appointmentId, action) {
+  async function handleStaffAppointmentAction(appointmentId, action, reason) {
     if (appointmentActionLoading) return
     setAppointmentActionLoading(appointmentId)
     setAppointmentActionMessage('')
     try {
+      const body = {}
+      if (action === 'reject') {
+        body.reason = reason || 'Rejected by clinic/doctor staff'
+      }
       const result = await apiRequest(`/api/v1/appointments/${appointmentId}/${action}`, {
         method: 'POST',
-        body: JSON.stringify(action === 'reject' ? { reason: 'Rejected by clinic staff' } : {}),
+        body: JSON.stringify(body),
       })
       const labels = {
         approve: 'Appointment approved.',
@@ -533,7 +578,9 @@ function App() {
         <nav className="main-nav" aria-label="Main navigation">
           <a href="#clinics">Clinics</a>
           <a href="#specialties">Specialities</a>
-          <a href="#my-appointments">My Appointments</a>
+          <a href="#my-appointments">
+            {appointmentActor.isDoctor ? 'Doctor Workspace' : appointmentActor.isClinicAdmin ? 'Clinic Admin' : 'My Appointments'}
+          </a>
           <a href="#how-it-works">How it works</a>
         </nav>
         <div className="header-actions">
@@ -774,15 +821,26 @@ function App() {
 
         <section className="content-section appointments-section" id="my-appointments" aria-labelledby="my-appointments-title">
           <div className="section-heading">
-            <div><span className="section-kicker">YOUR MEDISLOT ACTIVITY</span><h2 id="my-appointments-title">Your appointments</h2></div>
-            <p>Manage and track your healthcare visits, reschedule times, or cancel appointments.</p>
+            <div>
+              <span className="section-kicker">
+                {appointmentActor.isDoctor ? 'DOCTOR WORKSPACE' : 'YOUR MEDISLOT ACTIVITY'}
+              </span>
+              <h2 id="my-appointments-title">
+                {appointmentActor.isDoctor ? 'Doctor Workspace & Appointments' : 'Your appointments'}
+              </h2>
+            </div>
+            <p>
+              {appointmentActor.isDoctor
+                ? 'Manage assigned patient appointments, consultation schedules, and clinic affiliations.'
+                : 'Manage and track your healthcare visits, reschedule times, or cancel appointments.'}
+            </p>
           </div>
           {!user ? (
             <div className="guest-appointments-prompt">
-              <p>Sign in with your patient account to view upcoming visits, track approval status, or reschedule an appointment.</p>
+              <p>Sign in with your patient or doctor account to view upcoming visits and manage appointments.</p>
               <div className="guest-auth-actions">
                 <button className="button button-primary" type="button" onClick={() => openAuth('login')}>
-                  Sign in to view appointments
+                  Sign in
                 </button>
                 <button className="button button-outline" type="button" onClick={() => openAuth('signup')}>
                   Create account
@@ -791,179 +849,155 @@ function App() {
             </div>
           ) : (
             <>
-              {appointmentsLoading && <p className="appointment-state">Loading your appointments…</p>}
+              {appointmentsLoading && <p className="appointment-state">Loading appointments…</p>}
               {appointmentsError && <p className="booking-feedback error" role="alert">{appointmentsError}</p>}
-            {!appointmentActor.isDoctor && (
-              <div className="doctor-onboarding-panel">
-                <div className="affiliation-review-heading">
-                  <div><span className="section-kicker">PROVIDER ACCESS</span><h3>Join MEDISLOT as a doctor</h3></div>
-                  {!doctorApplyOpen && <button className="button button-outline" type="button" onClick={openDoctorApplication}>Apply as doctor</button>}
-                </div>
-                {doctorApplyMessage && <p className="booking-feedback" role="status">{doctorApplyMessage}</p>}
-                {doctorApplyOpen && (
-                  <form className="doctor-onboarding-form" onSubmit={handleDoctorApplicationSubmit}>
-                    <label>Full name<input required maxLength="120" value={doctorApplyForm.fullName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
-                    <label>Phone number (E.164)<input required pattern="[+][1-9][0-9]{7,14}" placeholder="+919876543210" value={doctorApplyForm.phoneE164} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, phoneE164: event.target.value }))} /></label>
-                    <label>Professional title<input maxLength="160" placeholder="Consultant" value={doctorApplyForm.professionalTitle} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, professionalTitle: event.target.value }))} /></label>
-                    <label>Clinic<select required value={doctorApplyForm.clinicId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, clinicId: event.target.value }))}><option value="">Choose a clinic</option>{doctorDirectoryOptions.clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name} · {clinic.city}</option>)}</select></label>
-                    <label>Specialization<select required value={doctorApplyForm.specializationId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, specializationId: event.target.value }))}><option value="">Choose a specialization</option>{doctorDirectoryOptions.specializations.map((specialization) => <option key={specialization.id} value={specialization.id}>{specialization.name}</option>)}</select></label>
-                    <label>Service name<input required minLength="2" maxLength="160" value={doctorApplyForm.serviceName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, serviceName: event.target.value }))} /></label>
-                    <label className="doctor-bio-field">Short professional bio<textarea maxLength="4000" rows="3" value={doctorApplyForm.bio} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, bio: event.target.value }))} /></label>
-                    <div className="doctor-onboarding-actions">
-                      <button className="button button-outline" type="button" onClick={() => setDoctorApplyOpen(false)}>Close</button>
-                      <button className="button button-primary" type="submit" disabled={doctorApplyLoading || doctorDirectoryOptions.clinics.length === 0 || doctorDirectoryOptions.specializations.length === 0}>{doctorApplyLoading ? 'Submitting…' : 'Submit application'}</button>
+              {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
+
+              {appointmentActor.isDoctor ? (
+                <DoctorDashboardPanel
+                  doctorProfile={doctorProfile}
+                  affiliations={doctorAffiliations}
+                  appointments={myAppointments}
+                  onStaffAction={handleStaffAppointmentAction}
+                  actionLoading={appointmentActionLoading}
+                  actionMessage={appointmentActionMessage}
+                  clinicDirectoryOptions={doctorDirectoryOptions}
+                  onApplyAffiliation={handleDoctorApplicationSubmit}
+                  doctorApplyLoading={doctorApplyLoading}
+                />
+              ) : (
+                <>
+                  <div className="doctor-onboarding-panel">
+                    <div className="affiliation-review-heading">
+                      <div><span className="section-kicker">PROVIDER ACCESS</span><h3>Join MEDISLOT as a doctor</h3></div>
+                      {!doctorApplyOpen && <button className="button button-outline" type="button" onClick={openDoctorApplication}>Apply as doctor</button>}
                     </div>
-                    {doctorDirectoryOptions.clinics.length === 0 && <p className="appointment-state">No active clinics are configured yet. Clinic options will appear when an administrator adds clinics.</p>}
-                  </form>
-                )}
-              </div>
-            )}
-            {appointmentActor.isClinicAdmin && (
-              <div className="affiliation-review-panel">
-                <div className="affiliation-review-heading">
-                  <div><span className="section-kicker">CLINIC ADMINISTRATION</span><h3>Doctor affiliation requests</h3></div>
-                  <span>{pendingAffiliations.length} pending</span>
-                </div>
-                {affiliationsLoading && <p className="appointment-state">Loading affiliation requests…</p>}
-                {affiliationMessage && <p className="booking-feedback" role="status">{affiliationMessage}</p>}
-                {!affiliationsLoading && pendingAffiliations.length === 0 && (
-                  <p className="appointment-state">There are no pending doctor requests for your clinics.</p>
-                )}
-                <div className="pending-affiliation-list">
-                  {pendingAffiliations.map((affiliation) => (
-                    <article className="pending-affiliation-card" key={affiliation.affiliation_id}>
-                      <div>
-                        <strong>{affiliation.doctor_full_name}</strong>
-                        <span>{affiliation.professional_title || 'Doctor'} · {affiliation.clinic_name}</span>
-                        {affiliation.bio && <p>{affiliation.bio}</p>}
-                        <small>Requested {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(affiliation.requested_at))}</small>
-                      </div>
-                      <div className="appointment-actions">
-                        <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'approved')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
-                          {affiliationActionLoading === affiliation.affiliation_id ? 'Saving…' : 'Approve'}
-                        </button>
-                        <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'rejected')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
-                          Reject
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </div>
-            )}
-            {appointmentActor.isClinicAdmin && <ClinicAdminAnalyticsPanel />}
-            {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && (
-              <ScheduleManagementPanel
-                isClinicAdmin={appointmentActor.isClinicAdmin}
-                isDoctor={appointmentActor.isDoctor}
-              />
-            )}
-            {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
-            {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
-              <p className="appointment-state">No appointments are linked to this account yet.</p>
-            )}
-            <div className="appointment-list">
-              {myAppointments.map((appointment) => (
-                <article className="appointment-card" key={appointment.id}>
-                  <div>
-                    <span className={`appointment-status status-${appointment.status}`}>{appointment.status.replaceAll('_', ' ')}</span>
-                    <strong>{appointment.booking_reference}</strong>
-                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.patient?.full_name && (
-                      <small>Patient: {appointment.patient.full_name}{appointment.patient.phone_e164 ? ` · ${appointment.patient.phone_e164}` : ''}</small>
+                    {doctorApplyMessage && <p className="booking-feedback" role="status">{doctorApplyMessage}</p>}
+                    {doctorApplyOpen && (
+                      <form className="doctor-onboarding-form" onSubmit={handleDoctorApplicationSubmit}>
+                        <label>Full name<input required maxLength="120" value={doctorApplyForm.fullName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
+                        <label>Phone number (E.164)<input required pattern="[+][1-9][0-9]{7,14}" placeholder="+919876543210" value={doctorApplyForm.phoneE164} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, phoneE164: event.target.value }))} /></label>
+                        <label>Professional title<input maxLength="160" placeholder="Consultant" value={doctorApplyForm.professionalTitle} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, professionalTitle: event.target.value }))} /></label>
+                        <label>Clinic<select required value={doctorApplyForm.clinicId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, clinicId: event.target.value }))}><option value="">Choose a clinic</option>{doctorDirectoryOptions.clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name} · {clinic.city}</option>)}</select></label>
+                        <label>Specialization<select required value={doctorApplyForm.specializationId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, specializationId: event.target.value }))}><option value="">Choose a specialization</option>{doctorDirectoryOptions.specializations.map((specialization) => <option key={specialization.id} value={specialization.id}>{specialization.name}</option>)}</select></label>
+                        <label>Service name<input required minLength="2" maxLength="160" value={doctorApplyForm.serviceName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, serviceName: event.target.value }))} /></label>
+                        <label className="doctor-bio-field">Short professional bio<textarea maxLength="4000" rows="3" value={doctorApplyForm.bio} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, bio: event.target.value }))} /></label>
+                        <div className="doctor-onboarding-actions">
+                          <button className="button button-outline" type="button" onClick={() => setDoctorApplyOpen(false)}>Close</button>
+                          <button className="button button-primary" type="submit" disabled={doctorApplyLoading || doctorDirectoryOptions.clinics.length === 0 || doctorDirectoryOptions.specializations.length === 0}>{doctorApplyLoading ? 'Submitting…' : 'Submit application'}</button>
+                        </div>
+                        {doctorDirectoryOptions.clinics.length === 0 && <p className="appointment-state">No active clinics are configured yet. Clinic options will appear when an administrator adds clinics.</p>}
+                      </form>
                     )}
-                    <small>{new Intl.DateTimeFormat('en-IN', {
-                      timeZone: appointment.clinic_timezone,
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    }).format(new Date(appointment.scheduled_start_at))}</small>
                   </div>
-                  <div className="appointment-actions">
-                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.status === 'pending' && (
-                      <>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          onClick={() => handleStaffAppointmentAction(appointment.id, 'approve')}
-                          disabled={appointmentActionLoading === appointment.id}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          onClick={() => handleStaffAppointmentAction(appointment.id, 'reject')}
-                          disabled={appointmentActionLoading === appointment.id}
-                        >
-                          Reject
-                        </button>
-                      </>
-                    )}
-                    {appointmentActor.isDoctor && appointment.status === 'confirmed' && (
-                      <button
-                        className="button button-outline"
-                        type="button"
-                        onClick={() => handleStaffAppointmentAction(appointment.id, 'complete')}
-                        disabled={appointmentActionLoading === appointment.id}
-                      >
-                        Mark completed
-                      </button>
-                    )}
-                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.status === 'confirmed' && (
-                      <button
-                        className="button button-outline"
-                        type="button"
-                        onClick={() => handleStaffAppointmentAction(appointment.id, 'no-show')}
-                        disabled={appointmentActionLoading === appointment.id}
-                      >
-                        Mark no-show
-                      </button>
-                    )}
-                    {canCancelAppointments && appointment.status === 'confirmed' && (
-                      <>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
-                          disabled={availabilityLoading === appointment.doctor_clinic_service_id}
-                        >
-                          {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
-                        </button>
-                        {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
-                          <div className="slot-list appointment-slot-list">
-                            {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
+
+                  {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
+                    <p className="appointment-state">No appointments are linked to this account yet.</p>
+                  )}
+                  <div className="appointment-list">
+                    {myAppointments.map((appointment) => (
+                      <article className="appointment-card" key={appointment.id}>
+                        <div>
+                          <span className={`appointment-status status-${appointment.status}`}>{appointment.status.replaceAll('_', ' ')}</span>
+                          <strong>{appointment.booking_reference}</strong>
+                          <small>{new Intl.DateTimeFormat('en-IN', {
+                            timeZone: appointment.clinic_timezone,
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }).format(new Date(appointment.scheduled_start_at))}</small>
+                        </div>
+                        <div className="appointment-actions">
+                          {canCancelAppointments && appointment.status === 'confirmed' && (
+                            <>
                               <button
-                                className="slot-button"
+                                className="button button-outline"
                                 type="button"
-                                key={slot.slot_start_at}
-                                onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
-                                disabled={appointmentActionLoading === appointment.id}
+                                onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
+                                disabled={availabilityLoading === appointment.doctor_clinic_service_id}
                               >
-                                {new Intl.DateTimeFormat('en-IN', {
-                                  timeZone: appointment.clinic_timezone,
-                                  dateStyle: 'medium',
-                                  timeStyle: 'short',
-                                }).format(new Date(slot.slot_start_at))}
-                                {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
+                                {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
                               </button>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {(canCancelAppointments || appointmentActor.isClinicAdmin) && ['pending', 'confirmed'].includes(appointment.status) && (
-                      <button
-                        className="button button-outline"
-                        type="button"
-                        onClick={() => handleCancelAppointment(appointment.id)}
-                        disabled={appointmentActionLoading === appointment.id}
-                      >
-                        {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
-                      </button>
-                    )}
+                              {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
+                                <div className="slot-list appointment-slot-list">
+                                  {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
+                                    <button
+                                      className="slot-button"
+                                      type="button"
+                                      key={slot.slot_start_at}
+                                      onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
+                                      disabled={appointmentActionLoading === appointment.id}
+                                    >
+                                      {new Intl.DateTimeFormat('en-IN', {
+                                        timeZone: appointment.clinic_timezone,
+                                        dateStyle: 'medium',
+                                        timeStyle: 'short',
+                                      }).format(new Date(slot.slot_start_at))}
+                                      {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          )}
+                          {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
+                            <button
+                              className="button button-outline"
+                              type="button"
+                              onClick={() => handleCancelAppointment(appointment.id)}
+                              disabled={appointmentActionLoading === appointment.id}
+                            >
+                              {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    ))}
                   </div>
-                </article>
-              ))}
-            </div>
+                </>
+              )}
+
+              {appointmentActor.isClinicAdmin && (
+                <>
+                  <div className="affiliation-review-panel">
+                    <div className="affiliation-review-heading">
+                      <div><span className="section-kicker">CLINIC ADMINISTRATION</span><h3>Doctor affiliation requests</h3></div>
+                      <span>{pendingAffiliations.length} pending</span>
+                    </div>
+                    {affiliationsLoading && <p className="appointment-state">Loading affiliation requests…</p>}
+                    {affiliationMessage && <p className="booking-feedback" role="status">{affiliationMessage}</p>}
+                    {!affiliationsLoading && pendingAffiliations.length === 0 && (
+                      <p className="appointment-state">There are no pending doctor requests for your clinics.</p>
+                    )}
+                    <div className="pending-affiliation-list">
+                      {pendingAffiliations.map((affiliation) => (
+                        <article className="pending-affiliation-card" key={affiliation.affiliation_id}>
+                          <div>
+                            <strong>{affiliation.doctor_full_name}</strong>
+                            <span>{affiliation.professional_title || 'Doctor'} · {affiliation.clinic_name}</span>
+                            {affiliation.bio && <p>{affiliation.bio}</p>}
+                            <small>Requested {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(affiliation.requested_at))}</small>
+                          </div>
+                          <div className="appointment-actions">
+                            <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'approved')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
+                              {affiliationActionLoading === affiliation.affiliation_id ? 'Saving…' : 'Approve'}
+                            </button>
+                            <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'rejected')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
+                              Reject
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                  <ClinicAdminAnalyticsPanel />
+                  {!appointmentActor.isDoctor && (
+                    <ScheduleManagementPanel
+                      isClinicAdmin={true}
+                      isDoctor={false}
+                    />
+                  )}
+                </>
+              )}
             </>
           )}
         </section>
