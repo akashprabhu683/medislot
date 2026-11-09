@@ -35,7 +35,41 @@ export function createDoctorAffiliationsRouter({ verifyAccessToken, createRpcCli
 
       const { data, error } = await client.rpc("list_pending_doctor_affiliations");
       if (error) return next(error);
-      return res.status(200).json({ success: true, data: { affiliations: data ?? [] } });
+
+      const rawAffiliations = data ?? [];
+      const affiliationIds = rawAffiliations.map((a) => a.affiliation_id).filter(Boolean);
+
+      let serviceByAffiliation = new Map();
+      if (affiliationIds.length > 0 && typeof client.from === "function") {
+        try {
+          const { data: services } = await client
+            .from("doctor_clinic_services")
+            .select("doctor_clinic_id, display_name, specialization:specializations(id, name)")
+            .in("doctor_clinic_id", affiliationIds);
+
+          if (services) {
+            for (const s of services) {
+              serviceByAffiliation.set(s.doctor_clinic_id, {
+                service_name: s.display_name,
+                specialization_name: s.specialization?.name ?? null,
+              });
+            }
+          }
+        } catch {
+          // If enrichment query fails, return standard affiliation data
+        }
+      }
+
+      const affiliations = rawAffiliations.map((aff) => {
+        const enriched = serviceByAffiliation.get(aff.affiliation_id);
+        return {
+          ...aff,
+          service_name: enriched?.service_name ?? null,
+          specialization_name: enriched?.specialization_name ?? null,
+        };
+      });
+
+      return res.status(200).json({ success: true, data: { affiliations } });
     } catch (error) {
       return next(error);
     }

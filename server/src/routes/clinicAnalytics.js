@@ -56,5 +56,43 @@ export function createClinicAnalyticsRouter({ verifyAccessToken, createRpcClient
     }
   });
 
+  router.get("/clinics", authenticate, async (req, res, next) => {
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data: isClinicAdmin, error: roleError } = await client.rpc(
+        "current_user_has_role",
+        { p_role: "clinic_admin" },
+      );
+      if (roleError) return next(roleError);
+      if (!isClinicAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: { code: "CLINIC_ADMIN_REQUIRED", message: "An active clinic administrator account is required." },
+        });
+      }
+
+      if (typeof client.from !== "function") {
+        return res.status(200).json({ success: true, data: { clinics: [] } });
+      }
+
+      const { data, error } = await client
+        .from("clinics")
+        .select("id, name, description, address_line1, locality, city, state, postal_code, timezone, contact_phone, contact_email, is_active")
+        .order("name", { ascending: true });
+
+      if (error) return next(error);
+      return res.status(200).json({ success: true, data: { clinics: data ?? [] } });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   return router;
 }

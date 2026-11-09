@@ -4,6 +4,7 @@ import { apiRequest, publicApiRequest } from './lib/api.js'
 import ScheduleManagementPanel from './ScheduleManagementPanel.jsx'
 import ClinicAdminAnalyticsPanel from './ClinicAdminAnalyticsPanel.jsx'
 import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
+import ClinicAdminDashboardPanel from './ClinicAdminDashboardPanel.jsx'
 import {
   ArrowCounterClockwise,
   ArrowRight,
@@ -429,14 +430,14 @@ function App() {
     }
   }
 
-  async function handleAffiliationReview(affiliationId, decision) {
+  async function handleAffiliationReview(affiliationId, decision, reason) {
     if (affiliationActionLoading) return
     setAffiliationActionLoading(affiliationId)
     setAffiliationMessage('')
     try {
       await apiRequest(`/api/v1/doctor-affiliations/${affiliationId}/review`, {
         method: 'POST',
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, reason }),
       })
       setAffiliationMessage(decision === 'approved'
         ? 'Doctor affiliation approved. The doctor can now appear in clinic discovery.'
@@ -481,7 +482,7 @@ function App() {
     }
   }
 
-  async function handleCancelAppointment(appointmentId) {
+  async function handleCancelAppointment(appointmentId, reason) {
     if (appointmentActionLoading) return
     setAppointmentActionLoading(appointmentId)
     setAppointmentActionMessage('')
@@ -490,7 +491,7 @@ function App() {
         method: 'POST',
         body: JSON.stringify({
           idempotencyKey: globalThis.crypto.randomUUID(),
-          ...(appointmentActor.isClinicAdmin ? { reason: 'Cancelled by clinic administrator' } : {}),
+          reason: reason || (appointmentActor.isClinicAdmin ? 'Cancelled by clinic administrator' : undefined),
         }),
       })
       setAppointmentActionMessage(
@@ -579,7 +580,7 @@ function App() {
           <a href="#clinics">Clinics</a>
           <a href="#specialties">Specialities</a>
           <a href="#my-appointments">
-            {appointmentActor.isDoctor ? 'Doctor Workspace' : appointmentActor.isClinicAdmin ? 'Clinic Admin' : 'My Appointments'}
+            {appointmentActor.isClinicAdmin ? 'Clinic Admin Portal' : appointmentActor.isDoctor ? 'Doctor Workspace' : 'My Appointments'}
           </a>
           <a href="#how-it-works">How it works</a>
         </nav>
@@ -823,21 +824,31 @@ function App() {
           <div className="section-heading">
             <div>
               <span className="section-kicker">
-                {appointmentActor.isDoctor ? 'DOCTOR WORKSPACE' : 'YOUR MEDISLOT ACTIVITY'}
+                {appointmentActor.isClinicAdmin
+                  ? 'CLINIC ADMINISTRATION'
+                  : appointmentActor.isDoctor
+                    ? 'DOCTOR WORKSPACE'
+                    : 'YOUR MEDISLOT ACTIVITY'}
               </span>
               <h2 id="my-appointments-title">
-                {appointmentActor.isDoctor ? 'Doctor Workspace & Appointments' : 'Your appointments'}
+                {appointmentActor.isClinicAdmin
+                  ? 'Clinic Administration Portal'
+                  : appointmentActor.isDoctor
+                    ? 'Doctor Workspace & Appointments'
+                    : 'Your appointments'}
               </h2>
             </div>
             <p>
-              {appointmentActor.isDoctor
-                ? 'Manage assigned patient appointments, consultation schedules, and clinic affiliations.'
-                : 'Manage and track your healthcare visits, reschedule times, or cancel appointments.'}
+              {appointmentActor.isClinicAdmin
+                ? 'Manage clinic operating hours, booking confirmation policies, doctor affiliations, and operations.'
+                : appointmentActor.isDoctor
+                  ? 'Manage assigned patient appointments, consultation schedules, and clinic affiliations.'
+                  : 'Manage and track your healthcare visits, reschedule times, or cancel appointments.'}
             </p>
           </div>
           {!user ? (
             <div className="guest-appointments-prompt">
-              <p>Sign in with your patient or doctor account to view upcoming visits and manage appointments.</p>
+              <p>Sign in with your patient, doctor, or clinic administrator account to view appointments and manage clinics.</p>
               <div className="guest-auth-actions">
                 <button className="button button-primary" type="button" onClick={() => openAuth('login')}>
                   Sign in
@@ -853,7 +864,20 @@ function App() {
               {appointmentsError && <p className="booking-feedback error" role="alert">{appointmentsError}</p>}
               {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
 
-              {appointmentActor.isDoctor ? (
+              {appointmentActor.isClinicAdmin ? (
+                <ClinicAdminDashboardPanel
+                  adminProfile={user}
+                  pendingAffiliations={pendingAffiliations}
+                  onAffiliationReview={handleAffiliationReview}
+                  affiliationActionLoading={affiliationActionLoading}
+                  affiliationMessage={affiliationMessage}
+                  appointments={myAppointments}
+                  onStaffAction={handleStaffAppointmentAction}
+                  actionLoading={appointmentActionLoading}
+                  actionMessage={appointmentActionMessage}
+                  onCancelAppointment={handleCancelAppointment}
+                />
+              ) : appointmentActor.isDoctor ? (
                 <DoctorDashboardPanel
                   doctorProfile={doctorProfile}
                   affiliations={doctorAffiliations}
@@ -953,49 +977,6 @@ function App() {
                       </article>
                     ))}
                   </div>
-                </>
-              )}
-
-              {appointmentActor.isClinicAdmin && (
-                <>
-                  <div className="affiliation-review-panel">
-                    <div className="affiliation-review-heading">
-                      <div><span className="section-kicker">CLINIC ADMINISTRATION</span><h3>Doctor affiliation requests</h3></div>
-                      <span>{pendingAffiliations.length} pending</span>
-                    </div>
-                    {affiliationsLoading && <p className="appointment-state">Loading affiliation requests…</p>}
-                    {affiliationMessage && <p className="booking-feedback" role="status">{affiliationMessage}</p>}
-                    {!affiliationsLoading && pendingAffiliations.length === 0 && (
-                      <p className="appointment-state">There are no pending doctor requests for your clinics.</p>
-                    )}
-                    <div className="pending-affiliation-list">
-                      {pendingAffiliations.map((affiliation) => (
-                        <article className="pending-affiliation-card" key={affiliation.affiliation_id}>
-                          <div>
-                            <strong>{affiliation.doctor_full_name}</strong>
-                            <span>{affiliation.professional_title || 'Doctor'} · {affiliation.clinic_name}</span>
-                            {affiliation.bio && <p>{affiliation.bio}</p>}
-                            <small>Requested {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(affiliation.requested_at))}</small>
-                          </div>
-                          <div className="appointment-actions">
-                            <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'approved')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
-                              {affiliationActionLoading === affiliation.affiliation_id ? 'Saving…' : 'Approve'}
-                            </button>
-                            <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'rejected')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
-                              Reject
-                            </button>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  </div>
-                  <ClinicAdminAnalyticsPanel />
-                  {!appointmentActor.isDoctor && (
-                    <ScheduleManagementPanel
-                      isClinicAdmin={true}
-                      isDoctor={false}
-                    />
-                  )}
                 </>
               )}
             </>
