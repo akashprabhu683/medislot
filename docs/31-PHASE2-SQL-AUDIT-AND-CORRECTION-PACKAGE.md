@@ -1,9 +1,9 @@
 # MEDISLOT — Phase 2 Canonical SQL & Architecture Alignment Package
 
-**Current Status**: **NOT EXECUTED — PENDING USER APPROVAL**  
+**Current Status**: **READY FOR READ-ONLY PREFLIGHT (NOT EXECUTED — ZERO HOSTED STATEMENTS RUN)**  
 **Target Environment**: Hosted Supabase PostgreSQL 17 (`medislot` / `wscobdchavyfrwqmagso`)  
-**Active Branch**: `test/database-integration-and-service-defaults` (`89e02b1`)  
-**Safety Scope**: Read-only static analysis and SQL correction. Zero database statements executed, zero Supabase Auth mutations, zero application code changes, zero Git commits or pushes.
+**Active Branch**: `test/database-integration-and-service-defaults` (Starting commit: `21ffc81`)  
+**Safety Scope**: Static compatibility analysis and SQL correction. Zero database statements executed on hosted Supabase, zero Supabase Auth mutations, zero schema changes. All UUID aggregations updated to PostgreSQL 17-compatible `(array_agg(col ORDER BY col))[1]`.
 
 ---
 
@@ -38,7 +38,7 @@ auth_summary AS (
     SELECT 
         lower(trim(email)) AS norm_email,
         count(*) AS auth_count,
-        min(id) AS sample_auth_id,
+        (array_agg(id ORDER BY id))[1] AS sample_auth_id,
         min(email_confirmed_at) AS min_confirmed_at,
         max(banned_until) AS max_banned_until
     FROM auth.users
@@ -58,7 +58,7 @@ doctor_summary AS (
     SELECT 
         d.profile_id,
         count(*) AS doctor_count,
-        min(d.id) AS sample_doctor_id,
+        (array_agg(d.id ORDER BY d.id))[1] AS sample_doctor_id,
         min(d.professional_title) AS sample_title,
         min(d.is_active::int)::boolean AS all_doctors_active
     FROM public.doctors d
@@ -428,7 +428,7 @@ BEGIN
     RAISE NOTICE '>>> Starting Phase 2 Doctor Provisioning Preconditions...';
 
     -- 1. Assert exactly one 'doctor' role in public.roles
-    SELECT count(*), min(id)
+    SELECT count(*), (array_agg(id ORDER BY id))[1]
     INTO v_role_count, v_doctor_role_id
     FROM public.roles
     WHERE name = 'doctor';
@@ -440,7 +440,7 @@ BEGIN
     -- ------------------------------------------------------------------------
     -- 2. Validate Dr. Anita Sharma Auth Identity
     -- ------------------------------------------------------------------------
-    SELECT count(*), min(id), min(email_confirmed_at), max(banned_until)
+    SELECT count(*), (array_agg(id ORDER BY id))[1], min(email_confirmed_at), max(banned_until)
     INTO v_auth_count_sharma, v_auth_id_sharma, v_auth_confirmed_sharma, v_auth_banned_sharma
     FROM auth.users
     WHERE lower(trim(email)) = lower(trim(v_email_sharma));
@@ -462,7 +462,7 @@ BEGIN
     -- ------------------------------------------------------------------------
     -- 3. Validate Dr. Rajesh Patel Auth Identity
     -- ------------------------------------------------------------------------
-    SELECT count(*), min(id), min(email_confirmed_at), max(banned_until)
+    SELECT count(*), (array_agg(id ORDER BY id))[1], min(email_confirmed_at), max(banned_until)
     INTO v_auth_count_patel, v_auth_id_patel, v_auth_confirmed_patel, v_auth_banned_patel
     FROM auth.users
     WHERE lower(trim(email)) = lower(trim(v_email_patel));
@@ -516,7 +516,7 @@ BEGIN
     ON CONFLICT (profile_id, role_id) DO NOTHING;
 
     -- Check Doctor Record
-    SELECT count(*), min(id), min(professional_title), min(is_active::int)::boolean
+    SELECT count(*), (array_agg(id ORDER BY id))[1], min(professional_title), min(is_active::int)::boolean
     INTO v_doc_count_sharma, v_doc_id_sharma, v_doc_title_sharma, v_doc_active_sharma
     FROM public.doctors
     WHERE profile_id = v_auth_id_sharma;
@@ -582,7 +582,7 @@ BEGIN
     ON CONFLICT (profile_id, role_id) DO NOTHING;
 
     -- Check Doctor Record
-    SELECT count(*), min(id), min(professional_title), min(is_active::int)::boolean
+    SELECT count(*), (array_agg(id ORDER BY id))[1], min(professional_title), min(is_active::int)::boolean
     INTO v_doc_count_patel, v_doc_id_patel, v_doc_title_patel, v_doc_active_patel
     FROM public.doctors
     WHERE profile_id = v_auth_id_patel;
@@ -750,7 +750,7 @@ BEGIN
     -- ------------------------------------------------------------------------
     -- 1. Assert Exactly One Doctor Resolution per Email
     -- ------------------------------------------------------------------------
-    SELECT count(*), min(d.id)
+    SELECT count(*), (array_agg(d.id ORDER BY d.id))[1]
     INTO v_doc_sharma_count, v_doc_sharma_id
     FROM auth.users au
     JOIN public.profiles p ON p.id = au.id
@@ -761,7 +761,7 @@ BEGIN
         RAISE EXCEPTION 'PRECONDITION FAILED: Expected exactly 1 doctor record for Dr. Sharma, found %', v_doc_sharma_count;
     END IF;
 
-    SELECT count(*), min(d.id)
+    SELECT count(*), (array_agg(d.id ORDER BY d.id))[1]
     INTO v_doc_patel_count, v_doc_patel_id
     FROM auth.users au
     JOIN public.profiles p ON p.id = au.id
@@ -997,7 +997,7 @@ BEGIN
         SELECT 'b2222222-0000-4000-8000-000000000005'::uuid, v_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date
     LOOP
         -- Unconditional check for intra-affiliation schedule collision with effective date range filtering
-        SELECT count(*), min(id) INTO v_sched_overlap_count, v_sched_conflict_id
+        SELECT count(*), (array_agg(id ORDER BY id))[1] INTO v_sched_overlap_count, v_sched_conflict_id
         FROM public.doctor_schedules
         WHERE doctor_clinic_id = rec_sched.aff_id
           AND weekday = rec_sched.wd

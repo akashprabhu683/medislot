@@ -74,7 +74,7 @@ begin
     -- ------------------------------------------------------------------------
     -- 1. Dynamic Doctor Identity Resolution (Approach B)
     -- ------------------------------------------------------------------------
-    select count(*), min(d.id) into v_count, v_doc_sharma_id
+    select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_doc_sharma_id
     from public.doctors d
     join public.profiles p on p.id = d.profile_id
     join auth.users au on au.id = p.id
@@ -84,7 +84,7 @@ begin
         raise exception 'SEED HALT: Expected exactly 1 doctor record for Dr. Sharma, found %', v_count;
     end if;
 
-    select count(*), min(d.id) into v_count, v_doc_patel_id
+    select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_doc_patel_id
     from public.doctors d
     join public.profiles p on p.id = d.profile_id
     join auth.users au on au.id = p.id
@@ -219,7 +219,7 @@ begin
         select 'b2222222-0000-4000-8000-000000000005'::uuid, c_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date
     loop
         -- Unconditional check for intra-affiliation schedule collision with effective date range filtering
-        select count(*), min(id) into v_sched_overlap_count, v_sched_conflict_id
+        select count(*), (array_agg(id order by id))[1] into v_sched_overlap_count, v_sched_conflict_id
         from public.doctor_schedules
         where doctor_clinic_id = rec_sched.aff_id
           and weekday = rec_sched.wd
