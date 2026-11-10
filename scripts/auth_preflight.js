@@ -71,7 +71,7 @@ export async function runPreflight() {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replaceAll('\\', '/')}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   runPreflight()
     .then((report) => {
       console.log(JSON.stringify(report, null, 2));
