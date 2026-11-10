@@ -52,6 +52,9 @@ begin
     then raise exception 'Expected exactly four active Phase 1 specializations'; end if;
 
   -- All IDs and natural keys must be unused; fail rather than adopting pre-existing rows.
+  if exists (select 1 from public.doctor_specializations where id in (
+      'd1111111-0000-4000-8000-000000000001','d1111111-0000-4000-8000-000000000002','d2222222-0000-4000-8000-000000000001'))
+    then raise exception 'A deterministic doctor_specializations ID is already occupied'; end if;
   if exists (select 1 from public.doctor_specializations where (doctor_id, specialization_id) in
       ((v_sharma,v_genmed),(v_sharma,v_cardio),(v_patel,v_peds)))
     then raise exception 'A target doctor_specializations natural key already exists'; end if;
@@ -122,8 +125,10 @@ begin
   ) then raise exception 'Proposed schedules overlap for the same doctor'; end if;
 
   -- Exact INSERT-only payload. Four services deliberately have NULL fees.
-  insert into public.doctor_specializations(doctor_id,specialization_id) values
-    (v_sharma,v_genmed),(v_sharma,v_cardio),(v_patel,v_peds);
+  insert into public.doctor_specializations(id,doctor_id,specialization_id) values
+    ('d1111111-0000-4000-8000-000000000001',v_sharma,v_genmed),
+    ('d1111111-0000-4000-8000-000000000002',v_sharma,v_cardio),
+    ('d2222222-0000-4000-8000-000000000001',v_patel,v_peds);
 
   insert into public.doctor_clinics(
     id,doctor_id,clinic_id,verification_status,is_active,
