@@ -79,3 +79,31 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f supabase/seed.sql
           bash scripts/db/verify-booking-lifecycle-and-rls.sh
           bash scripts/db/verify-concurrency-and-cross-clinic.sh
+
+  phase2-hosted-provisioning:
+    name: Phase 2 hosted provisioning fixture validation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: medislot_phase2_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d medislot_phase2_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Validate Phase 1 and Phase 2 hosted provisioning on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/medislot_phase2_test
+        run: bash scripts/db/verify-phase2-hosted-provisioning.sh
