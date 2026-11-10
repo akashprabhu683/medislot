@@ -44,6 +44,10 @@ begin
   where lower(trim(u.email))='dr.patel@example.medislot.test' and d.is_active and p.is_active;
   if v_count <> 1 then raise exception 'Expected exactly one active Dr Patel record; found %',v_count; end if;
 
+  -- Share the doctor-wide transaction locks used by schedule replacement and booking.
+  perform pg_catalog.pg_advisory_xact_lock(1296387405,pg_catalog.hashtext(v_sharma::text));
+  perform pg_catalog.pg_advisory_xact_lock(1296387405,pg_catalog.hashtext(v_patel::text));
+
   if (select count(*) from public.clinics where id in (v_metro,v_sunrise) and is_active) <> 2
     then raise exception 'Both target clinics must exist and be active'; end if;
   if (select count(*) from public.specializations where id in (v_genmed,v_peds,v_cardio) and is_active) <> 3
