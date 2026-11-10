@@ -77,12 +77,15 @@ begin
         and ca.is_active)<>2
     then raise exception 'Rollback halted: clinic-admin membership ownership mismatch'; end if;
 
-  if exists (select 1 from public.doctor_clinics dc
+  if v_execute and exists (select 1 from public.doctor_clinics dc
       join public.doctors d on d.id=dc.doctor_id
       join public.profiles p on p.id=d.profile_id
       where p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test')
         and dc.is_active)
-    then raise exception 'Rollback halted: active doctor affiliations remain; run catalog rollback first'; end if;
+    then raise exception 'Rollback halted: active doctor affiliations remain; execute catalog rollback first'; end if;
+  if not v_execute then
+    raise notice 'Preview only: before enabling identity rollback, execute the catalog rollback and verify all three affiliations are inactive.';
+  end if;
 
   raise notice 'PREVIEW ONLY: would deactivate 2 doctors, 1 patient, 2 clinic-admin memberships, and 5 profiles; delete 5 user_roles links.';
   raise notice 'Auth accounts are preserved. No appointments, clinics, schedules, or unrelated records are touched.';
