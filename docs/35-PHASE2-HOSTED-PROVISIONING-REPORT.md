@@ -33,7 +33,7 @@
 3. **Identity SQL.** Review the five confirmed Auth identities and execute `phase2-identity-provisioning.sql` only after a separate approval.
 4. **Catalog SQL.** Execute `hosted-catalog-seed-phase2.sql` only after the identity and Phase 1 prerequisites are verified and separately approved.
 5. **Read-only verification.** Run `verify-phase2-provisioning.sql`. All assertions must pass. Any failure blocks demonstration sign-off.
-6. **Rollback.** Both rollback scripts default to preview-only with `v_execute=false`. Do not change that value unless a separate rollback is explicitly approved. The identity rollback preserves Auth users and profiles. Catalog rollback uses deterministic IDs and exact ownership assertions.
+6. **Rollback.** Both rollback scripts default to preview-only with `v_execute=false`. Do not change that value unless a separate rollback is explicitly approved. If both are required, run catalog rollback first and identity rollback second. The identity rollback preserves Auth users and profiles. Catalog rollback uses deterministic IDs and exact ownership/configuration assertions.
 
 ## Safety properties and known limitations
 
