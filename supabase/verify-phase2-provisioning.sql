@@ -30,7 +30,7 @@ begin
     'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
     'patient.demo@example.medislot.test'))<>5
     then raise exception 'FAIL: expected five Auth users'; end if;
-  if (select count(*) from auth.users where lower(trim(email)) in (
+  if (select count(distinct lower(trim(email))) from auth.users where lower(trim(email)) in (
     'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
     'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
     'patient.demo@example.medislot.test') and email_confirmed_at is not null)<>5
@@ -73,6 +73,9 @@ begin
       ('admin.sunrise@example.medislot.test','c2222222-0000-4000-8000-000000000002'::uuid))
       and ca.is_active)<>2
     then raise exception 'FAIL: expected two correctly scoped active clinic admins'; end if;
+  if (select count(*) from public.clinic_admins ca join public.profiles p on p.id=ca.profile_id
+    where p.email in ('admin.metro@example.medislot.test','admin.sunrise@example.medislot.test'))<>2
+    then raise exception 'FAIL: unexpected extra clinic-admin memberships'; end if;
 
   if (select count(*) from public.specializations where is_active)<>4
     then raise exception 'FAIL: expected four active specializations'; end if;
@@ -97,6 +100,26 @@ begin
     'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
     'b2222222-0000-4000-8000-000000000005') and is_active)<>10
     then raise exception 'FAIL: expected ten active schedules'; end if;
+  if exists (
+    select 1
+    from public.doctor_schedules a
+    join public.doctor_clinics da on da.id=a.doctor_clinic_id
+    join public.doctors d on d.id=da.doctor_id
+    join public.doctor_clinics db on db.doctor_id=d.id
+    join public.doctor_schedules b on b.doctor_clinic_id=db.id
+    where a.id in (
+      'b1111111-0000-4000-8000-000000000001','b1111111-0000-4000-8000-000000000002',
+      'b1111111-0000-4000-8000-000000000003','b1111111-0000-4000-8000-000000000004',
+      'b1111111-0000-4000-8000-000000000005',
+      'b2222222-0000-4000-8000-000000000001','b2222222-0000-4000-8000-000000000002',
+      'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
+      'b2222222-0000-4000-8000-000000000005')
+      and a.is_active and b.is_active and a.id<b.id
+      and a.weekday=b.weekday
+      and a.starts_at_local<b.ends_at_local and a.ends_at_local>b.starts_at_local
+      and a.effective_from<=coalesce(b.effective_to,'infinity'::date)
+      and b.effective_from<=coalesce(a.effective_to,'infinity'::date)
+  ) then raise exception 'FAIL: active schedule overlap exists across one or more doctor affiliations'; end if;
 
   if (select count(*) from public.clinic_operating_sessions
       where clinic_id in ('c1111111-0000-4000-8000-000000000001','c2222222-0000-4000-8000-000000000002')
