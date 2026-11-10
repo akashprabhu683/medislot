@@ -68,11 +68,21 @@ begin
   if (select count(*) from public.patients p where p.email='patient.demo@example.medislot.test')<>1
     then raise exception 'Rollback halted: patient entity ownership mismatch'; end if;
   if (select count(*) from public.clinic_admins ca join public.profiles p on p.id=ca.profile_id
+      where p.email in ('admin.metro@example.medislot.test','admin.sunrise@example.medislot.test'))<>2
+    then raise exception 'Rollback halted: unexpected clinic-admin memberships exist for target profiles'; end if;
+  if (select count(*) from public.clinic_admins ca join public.profiles p on p.id=ca.profile_id
       where (p.email,ca.clinic_id) in (
         ('admin.metro@example.medislot.test','c1111111-0000-4000-8000-000000000001'::uuid),
         ('admin.sunrise@example.medislot.test','c2222222-0000-4000-8000-000000000002'::uuid))
         and ca.is_active)<>2
     then raise exception 'Rollback halted: clinic-admin membership ownership mismatch'; end if;
+
+  if exists (select 1 from public.doctor_clinics dc
+      join public.doctors d on d.id=dc.doctor_id
+      join public.profiles p on p.id=d.profile_id
+      where p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test')
+        and dc.is_active)
+    then raise exception 'Rollback halted: active doctor affiliations remain; run catalog rollback first'; end if;
 
   raise notice 'PREVIEW ONLY: would deactivate 2 doctors, 1 patient, 2 clinic-admin memberships, and 5 profiles; delete 5 user_roles links.';
   raise notice 'Auth accounts are preserved. No appointments, clinics, schedules, or unrelated records are touched.';
