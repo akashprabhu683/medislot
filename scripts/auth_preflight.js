@@ -1,4 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+const require = createRequire(import.meta.url);
+const supabaseModule = await import(pathToFileURL(require.resolve('@supabase/supabase-js', { paths: [resolve(process.cwd(), 'server')] })).href);
+const { createClient } = supabaseModule;
 
 const TARGETS = [
   'dr.sharma@example.medislot.test',
