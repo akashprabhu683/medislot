@@ -28,6 +28,7 @@ declare
   v_aff_sharma_sunrise uuid := 'a1111111-0000-4000-8000-000000000002';
   v_aff_patel_metro uuid := 'a2222222-0000-4000-8000-000000000001';
   v_count integer;
+  v_lock_doctor uuid;
 begin
   -- Identity and reference preflight.
   select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_sharma
@@ -45,8 +46,9 @@ begin
   if v_count <> 1 then raise exception 'Expected exactly one active Dr Patel record; found %',v_count; end if;
 
   -- Share the doctor-wide transaction locks used by schedule replacement and booking.
-  perform pg_catalog.pg_advisory_xact_lock(1296387405,pg_catalog.hashtext(v_sharma::text));
-  perform pg_catalog.pg_advisory_xact_lock(1296387405,pg_catalog.hashtext(v_patel::text));
+  for v_lock_doctor in select unnest(array[v_sharma,v_patel]) order by 1 loop
+    perform pg_catalog.pg_advisory_xact_lock(1296387405,pg_catalog.hashtext(v_lock_doctor::text));
+  end loop;
 
   if (select count(*) from public.clinics where id in (v_metro,v_sunrise) and is_active) <> 2
     then raise exception 'Both target clinics must exist and be active'; end if;
