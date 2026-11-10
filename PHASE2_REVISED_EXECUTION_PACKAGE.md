@@ -47,8 +47,8 @@ The Phase 2 catalog package inserts 3 doctor-specialization links, 3 affiliation
 
 Both rollback SQL files are preview-only by default. They contain `v_execute := false`; changing this to true is a separate destructive approval step. Never run a rollback to test it.
 
-- `supabase/rollback-identity-provisioning.sql` deactivates the five synthetic profiles/entities and removes their role links. It preserves Auth users and profiles.
-- `supabase/rollback-catalog-seed-phase2.sql` deactivates exact schedule/service/affiliation IDs and deletes only the three deterministic doctor-specialization junction rows.
+- `supabase/rollback-catalog-seed-phase2.sql` deactivates exact schedule/service/affiliation IDs and deletes only the three deterministic doctor-specialization junction rows. Run this first.
+- `supabase/rollback-identity-provisioning.sql` deactivates the five synthetic profiles/entities and removes their role links. It preserves Auth users and profiles. Run this second.
 
 ## Stop conditions
 
