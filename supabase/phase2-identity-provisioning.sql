@@ -16,11 +16,11 @@ declare
   v_auth_ids uuid[];
 begin
   -- Resolve role IDs strictly; missing or duplicate role names are fatal.
-  select count(*), min(id) into v_count,v_doctor_role from public.roles where name='doctor';
+  select count(*), (array_agg(id order by id))[1] into v_count,v_doctor_role from public.roles where name='doctor';
   if v_count <> 1 then raise exception 'Expected exactly one doctor role, found %',v_count; end if;
-  select count(*), min(id) into v_count,v_patient_role from public.roles where name='patient';
+  select count(*), (array_agg(id order by id))[1] into v_count,v_patient_role from public.roles where name='patient';
   if v_count <> 1 then raise exception 'Expected exactly one patient role, found %',v_count; end if;
-  select count(*), min(id) into v_count,v_admin_role from public.roles where name='clinic_admin';
+  select count(*), (array_agg(id order by id))[1] into v_count,v_admin_role from public.roles where name='clinic_admin';
   if v_count <> 1 then raise exception 'Expected exactly one clinic_admin role, found %',v_count; end if;
 
   -- Exactly one Auth user for each normalized target email; every one must be confirmed.
