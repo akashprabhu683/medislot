@@ -24,6 +24,10 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
+      - name: Check hosted provisioning script syntax
+        run: |
+          node --check ../scripts/auth_preflight.js
+          node --check ../scripts/auth_create.js
       - run: npm test
 
   client-build:
