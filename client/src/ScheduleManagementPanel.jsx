@@ -99,7 +99,6 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
 
   useEffect(() => {
     // This effect intentionally starts an asynchronous API load.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTargets();
   }, [loadTargets]);
 
@@ -114,7 +113,6 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     setSessions(editableSessions(selectedTarget.sessions, selectedTarget.local_today || localToday()));
     if (resolvedTab === "clinic") {
       // Synchronize clinic policy controls when the selected clinic changes.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPolicyForm({
         confirmationMode: selectedTarget.confirmation_mode || "instant",
         cancellationCutoff: String(selectedTarget.patient_cancellation_cutoff_minutes ?? 120),

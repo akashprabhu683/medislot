@@ -8,7 +8,6 @@ import {
   MapPin,
   Phone,
   Plus,
-  ShieldCheck,
   Stethoscope,
   Tag,
   Warning,
@@ -159,7 +158,7 @@ export default function DoctorDashboardPanel({
             <div className="doctor-title-row">
               <h2>{doctorProfile?.full_name || "Doctor"}</h2>
               <span className="doctor-verified-badge">
-                <ShieldCheck size={14} weight="fill" /> Verified Provider
+                <Stethoscope size={14} weight="bold" /> Practitioner Profile
               </span>
             </div>
             {doctorProfile?.professional_title && (
@@ -201,7 +200,7 @@ export default function DoctorDashboardPanel({
         {showApplyModal && (
           <form className="doctor-onboarding-form affiliation-request-form" onSubmit={handleNewAffiliationSubmit}>
             <h4>Request Affiliation with a New Clinic</h4>
-            <p className="form-subtext">Expand your practice by affiliating with additional verified clinics.</p>
+            <p className="form-subtext">Expand your practice by affiliating with additional participating clinics.</p>
             <label>
               Clinic
               <select
