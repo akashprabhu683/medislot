@@ -2,7 +2,7 @@ name: MEDISLOT CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, test/database-integration-and-service-defaults]
   pull_request:
     branches: [main]
 
