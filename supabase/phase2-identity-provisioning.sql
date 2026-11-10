@@ -1,7 +1,7 @@
 -- MEDISLOT Phase 2 identity provisioning.
 -- MUTATING SQL: requires explicit user approval before execution.
--- Auth accounts must be created first by scripts/auth_create.js and confirmed by
--- the account owner. This SQL does not create, confirm, or modify Auth accounts.
+-- Auth accounts must be created first by scripts/auth_create.js and must be
+-- confirmed. This SQL does not create, confirm, or modify Auth accounts.
 -- Synthetic demo identities only; never use real patient/doctor information.
 
 begin;
