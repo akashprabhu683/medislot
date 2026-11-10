@@ -29,6 +29,23 @@ begin
     'patient.demo@example.medislot.test'))<>5
     then raise exception 'Rollback halted: expected five exact demo profiles'; end if;
 
+  if (select count(*) from public.profiles p
+      join auth.users u on u.id=p.id and lower(trim(u.email))=p.email
+      where p.email in (
+        'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+        'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+        'patient.demo@example.medislot.test') and u.email_confirmed_at is not null)<>5
+    then raise exception 'Rollback halted: profile-to-confirmed-Auth identity mapping mismatch'; end if;
+
+  if exists (
+    select 1 from public.profiles p
+    where p.email in (
+      'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+      'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+      'patient.demo@example.medislot.test')
+      and not exists (select 1 from public.user_roles ur0 where ur0.profile_id=p.id)
+  ) then raise exception 'Rollback halted: a demo profile has no role link'; end if;
+
   if exists (
     select 1 from public.profiles p
     join public.user_roles ur on ur.profile_id=p.id
