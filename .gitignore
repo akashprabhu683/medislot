@@ -10,3 +10,7 @@ coverage/
 .vercel/
 
 supabase/.temp/
+
+# Local-only Auth creation recovery journal (contains synthetic user IDs)
+.auth_recovery.json
+.auth_recovery.json.*.tmp
