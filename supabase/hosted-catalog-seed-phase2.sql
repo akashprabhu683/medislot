@@ -50,6 +50,17 @@ begin
     then raise exception 'All three target specializations must exist and be active'; end if;
   if (select count(*) from public.specializations where is_active) <> 4
     then raise exception 'Expected exactly four active Phase 1 specializations'; end if;
+  if (select count(*) from public.clinics where
+      (id='c1111111-0000-4000-8000-000000000001' and timezone='Asia/Kolkata')
+      or (id='c2222222-0000-4000-8000-000000000002' and timezone='Asia/Kolkata')) <> 2
+    then raise exception 'Both target clinics must use Asia/Kolkata timezone'; end if;
+  if (select count(*) from public.clinic_specializations where is_active and
+      (clinic_id,specialization_id) in (
+        ('c1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000001'),
+        ('c1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000003'),
+        ('c2222222-0000-4000-8000-000000000002','e1111111-0000-4000-8000-000000000001'),
+        ('c1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000002'))) <> 4
+    then raise exception 'Required clinic-specialization offerings are missing or inactive'; end if;
 
   -- All IDs and natural keys must be unused; fail rather than adopting pre-existing rows.
   if exists (select 1 from public.doctor_specializations where id in (
