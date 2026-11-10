@@ -37,12 +37,12 @@ begin
       'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
       'patient.demo@example.medislot.test')
     group by p.id,p.email
-    having count(*)<>1 or min(ur.role_id) is distinct from
+    having count(*)<>1 or bool_or(ur.role_id is distinct from
       case
         when p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test') then v_doctor_role
         when p.email='patient.demo@example.medislot.test' then v_patient_role
         else v_admin_role
-      end
+      end)
   ) then raise exception 'Rollback halted: demo profile role mapping differs from the expected one-role mapping'; end if;
 
   if (select count(*) from public.doctors d join public.profiles p on p.id=d.profile_id
