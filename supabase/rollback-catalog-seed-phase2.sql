@@ -13,12 +13,12 @@ declare
 begin
   select d.id into v_sharma from public.doctors d
     join public.profiles p on p.id=d.profile_id
-    where lower(p.email)='dr.sharma@example.medislot.test' and d.is_active;
+    where lower(p.email)='dr.sharma@example.medislot.test';
   select d.id into v_patel from public.doctors d
     join public.profiles p on p.id=d.profile_id
-    where lower(p.email)='dr.patel@example.medislot.test' and d.is_active;
+    where lower(p.email)='dr.patel@example.medislot.test';
   if v_sharma is null or v_patel is null then
-    raise exception 'Rollback halted: expected active demo doctor identities are not uniquely resolvable';
+    raise exception 'Rollback halted: demo doctor identities are not uniquely resolvable';
   end if;
 
   -- Every deterministic row must still belong to the exact expected entity.
@@ -36,24 +36,34 @@ begin
        ('a2222222-0000-4000-8000-000000000001',v_patel,'c1111111-0000-4000-8000-000000000001'))) <> 3
     then raise exception 'Rollback halted: affiliation ownership mismatch'; end if;
 
-  if (select count(*) from public.doctor_clinic_services where id in (
-      'f1111111-0000-4000-8000-000000000001','f1111111-0000-4000-8000-000000000002',
-      'f1111111-0000-4000-8000-000000000003','f2222222-0000-4000-8000-000000000001')
-      and (doctor_clinic_id,specialization_id) in (
-       ('a1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000001'),
-       ('a1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000003'),
-       ('a1111111-0000-4000-8000-000000000002','e1111111-0000-4000-8000-000000000001'),
-       ('a2222222-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000002'))) <> 4
-    then raise exception 'Rollback halted: service ownership mismatch'; end if;
+  if (select count(*) from public.doctor_clinic_services s
+      join (values
+       ('f1111111-0000-4000-8000-000000000001'::uuid,'a1111111-0000-4000-8000-000000000001'::uuid,'e1111111-0000-4000-8000-000000000001'::uuid),
+       ('f1111111-0000-4000-8000-000000000002'::uuid,'a1111111-0000-4000-8000-000000000001'::uuid,'e1111111-0000-4000-8000-000000000003'::uuid),
+       ('f1111111-0000-4000-8000-000000000003'::uuid,'a1111111-0000-4000-8000-000000000002'::uuid,'e1111111-0000-4000-8000-000000000001'::uuid),
+       ('f2222222-0000-4000-8000-000000000001'::uuid,'a2222222-0000-4000-8000-000000000001'::uuid,'e1111111-0000-4000-8000-000000000002'::uuid)
+      ) expected(id,affiliation_id,specialization_id)
+      on s.id=expected.id and s.doctor_clinic_id=expected.affiliation_id
+        and s.specialization_id=expected.specialization_id) <> 4
+    then raise exception 'Rollback halted: exact service ID/affiliation/specialization mapping mismatch'; end if;
 
-  if (select count(*) from public.doctor_schedules where id in (
-      'b1111111-0000-4000-8000-000000000001','b1111111-0000-4000-8000-000000000002',
-      'b1111111-0000-4000-8000-000000000003','b1111111-0000-4000-8000-000000000004',
-      'b1111111-0000-4000-8000-000000000005',
-      'b2222222-0000-4000-8000-000000000001','b2222222-0000-4000-8000-000000000002',
-      'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
-      'b2222222-0000-4000-8000-000000000005')) <> 10
-    then raise exception 'Rollback halted: expected ten target schedule rows'; end if;
+  if (select count(*) from public.doctor_schedules s
+      join (values
+       ('b1111111-0000-4000-8000-000000000001'::uuid,'a1111111-0000-4000-8000-000000000001'::uuid,1::smallint,'09:00'::time,'13:00'::time),
+       ('b1111111-0000-4000-8000-000000000002'::uuid,'a1111111-0000-4000-8000-000000000001'::uuid,3::smallint,'09:00'::time,'13:00'::time),
+       ('b1111111-0000-4000-8000-000000000003'::uuid,'a1111111-0000-4000-8000-000000000001'::uuid,5::smallint,'09:00'::time,'13:00'::time),
+       ('b1111111-0000-4000-8000-000000000004'::uuid,'a1111111-0000-4000-8000-000000000002'::uuid,2::smallint,'10:00'::time,'16:00'::time),
+       ('b1111111-0000-4000-8000-000000000005'::uuid,'a1111111-0000-4000-8000-000000000002'::uuid,4::smallint,'10:00'::time,'16:00'::time),
+       ('b2222222-0000-4000-8000-000000000001'::uuid,'a2222222-0000-4000-8000-000000000001'::uuid,1::smallint,'14:00'::time,'18:00'::time),
+       ('b2222222-0000-4000-8000-000000000002'::uuid,'a2222222-0000-4000-8000-000000000001'::uuid,2::smallint,'14:00'::time,'18:00'::time),
+       ('b2222222-0000-4000-8000-000000000003'::uuid,'a2222222-0000-4000-8000-000000000001'::uuid,3::smallint,'14:00'::time,'18:00'::time),
+       ('b2222222-0000-4000-8000-000000000004'::uuid,'a2222222-0000-4000-8000-000000000001'::uuid,4::smallint,'14:00'::time,'18:00'::time),
+       ('b2222222-0000-4000-8000-000000000005'::uuid,'a2222222-0000-4000-8000-000000000001'::uuid,5::smallint,'14:00'::time,'18:00'::time)
+      ) expected(id,affiliation_id,weekday,starts_at,ends_at)
+      on s.id=expected.id and s.doctor_clinic_id=expected.affiliation_id
+        and s.weekday=expected.weekday and s.starts_at_local=expected.starts_at
+        and s.ends_at_local=expected.ends_at) <> 10
+    then raise exception 'Rollback halted: exact schedule ownership/configuration mismatch'; end if;
 
   raise notice 'PREVIEW ONLY: would deactivate 10 schedules, 4 services, 3 affiliations, and delete 3 exact doctor_specializations rows.';
   raise notice 'No clinic, specialization, Auth user, profile, appointment, or unrelated record is in scope.';
