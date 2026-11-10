@@ -1,266 +1,197 @@
--- =============================================================================
--- MEDISLOT Hosted Catalog Seed — Phase 2: Doctor Affiliations & Schedules
--- =============================================================================
--- Target: Hosted Supabase PostgreSQL 17 (medislot / wscobdchavyfrwqmagso)
--- Architecture: Approach B (Dynamic Identity Resolution via profiles.email)
--- Status: NOT EXECUTED — PENDING USER APPROVAL
--- Dependencies:
---   1. Schema Migrations 01–17 applied (including scheduling defaults).
---   2. Phase 1 Catalog Seed (hosted-catalog-seed-phase1.sql) applied.
---   3. HARD PREREQUISITE: Auth users and active doctor records for Dr. Anita Sharma
---      ('dr.sharma@example.medislot.test') and Dr. Rajesh Patel
---      ('dr.patel@example.medislot.test') must exist in auth.users, public.profiles,
---      and public.doctors before this script is executed.
--- Environment: Controlled Educational Demonstration Seed (NOT for production use)
+-- MEDISLOT Phase 2 hosted catalog seed.
+-- READ THIS FIRST: this file is MUTATING SQL. Do not run without explicit approval.
+-- Target: Supabase project wscobdchavyfrwqmagso (PostgreSQL 17), ap-south-1.
+-- Prerequisites: migrations 01-17 and Phase 1 catalog seed are already applied.
+-- Synthetic demo records only. This script never creates Auth users.
+-- All service fees are NULL (no real pricing is represented).
 --
--- Contents:
---   6. Doctor Specializations (3 rows)
---   7. Doctor-Clinic Affiliations & Scheduling Defaults (3 rows)
---   8. Doctor Consultation Services (4 rows)
---   9. Doctor Working Schedules (11 rows)
--- Total Canonical Records: 21 rows across 2 demo clinics
---
--- Safety & Idempotency Rules (Approach B):
--- 1. NO hardcoded doctor UUIDs. Doctors are resolved dynamically from profiles.email.
--- 2. Preserves existing administrative verification_status and is_active flags.
--- 3. Halts with exception on identity drift or configuration conflict (no unsafe ON CONFLICT DO UPDATE).
--- 4. Intra-affiliation schedule collision preflight accounts for effective date range overlap.
--- 5. Preserves intentional NULL values for inherited scheduling defaults in services.
--- 6. Canonical demo entities: 2 clinics, 3 affiliations, 4 services, 11 schedules.
--- =============================================================================
+-- Fail-closed rules:
+-- * Every target identity, clinic and specialization is resolved and asserted.
+-- * Every deterministic ID and natural key must be vacant before any insert.
+-- * No ON CONFLICT clause, UPDATE, DELETE, or upsert is used.
+-- * Existing schedules are checked across ALL affiliations of the same doctor.
+-- * Proposed schedules are checked against one another across affiliations.
+-- * Transaction rollback protects the entire seed if any assertion fails.
 
 begin;
 
-do $$
+do $phase2$
 declare
-    -- Resolved Doctor IDs
-    v_doc_sharma_id uuid;
-    v_doc_patel_id  uuid;
-    v_count integer;
-
-    -- Canonical Clinic IDs (Phase 1 Seed)
-    c_metro_id   constant uuid := 'c1111111-0000-4000-8000-000000000001';
-    c_sunrise_id constant uuid := 'c2222222-0000-4000-8000-000000000002';
-
-    -- Canonical Specialization IDs (Phase 1 Seed)
-    c_spec_genmed_id constant uuid := 'e1111111-0000-4000-8000-000000000001';
-    c_spec_peds_id   constant uuid := 'e1111111-0000-4000-8000-000000000002';
-    c_spec_cardio_id constant uuid := 'e1111111-0000-4000-8000-000000000003';
-
-    -- Canonical Affiliation IDs
-    c_aff_sharma_metro   constant uuid := 'a1111111-0000-4000-8000-000000000001';
-    c_aff_sharma_sunrise constant uuid := 'a1111111-0000-4000-8000-000000000002';
-    c_aff_patel_metro    constant uuid := 'a2222222-0000-4000-8000-000000000001';
-
-    -- Inspection & loop variables
-    rec_aff record;
-    v_existing_aff record;
-    rec_srv record;
-    v_s_id uuid;
-    v_s_name text;
-    v_s_desc text;
-    v_s_fee numeric(10,2);
-    v_s_dur integer;
-    v_s_intvl integer;
-    v_s_b_bef integer;
-    v_s_b_aft integer;
-    v_s_act boolean;
-    v_s_conflict_count integer;
-    rec_sched record;
-    v_sched_overlap_count integer;
-    v_sched_conflict_id uuid;
-    v_existing_sched record;
+  v_sharma uuid;
+  v_patel uuid;
+  v_metro uuid := 'c1111111-0000-4000-8000-000000000001';
+  v_sunrise uuid := 'c2222222-0000-4000-8000-000000000002';
+  v_genmed uuid := 'e1111111-0000-4000-8000-000000000001';
+  v_peds uuid := 'e1111111-0000-4000-8000-000000000002';
+  v_cardio uuid := 'e1111111-0000-4000-8000-000000000003';
+  v_aff_sharma_metro uuid := 'a1111111-0000-4000-8000-000000000001';
+  v_aff_sharma_sunrise uuid := 'a1111111-0000-4000-8000-000000000002';
+  v_aff_patel_metro uuid := 'a2222222-0000-4000-8000-000000000001';
+  v_count integer;
+  v_lock_doctor uuid;
 begin
-    -- ------------------------------------------------------------------------
-    -- 1. Dynamic Doctor Identity Resolution (Approach B)
-    -- ------------------------------------------------------------------------
-    select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_doc_sharma_id
-    from public.doctors d
-    join public.profiles p on p.id = d.profile_id
-    join auth.users au on au.id = p.id
-    where lower(trim(au.email)) = 'dr.sharma@example.medislot.test';
+  -- Identity and reference preflight.
+  select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_sharma
+  from public.doctors d
+  join public.profiles p on p.id=d.profile_id
+  join auth.users u on u.id=p.id
+  where lower(trim(u.email))='dr.sharma@example.medislot.test' and d.is_active and p.is_active;
+  if v_count <> 1 then raise exception 'Expected exactly one active Dr Sharma record; found %',v_count; end if;
 
-    if v_count <> 1 or v_doc_sharma_id is null then
-        raise exception 'SEED HALT: Expected exactly 1 doctor record for Dr. Sharma, found %', v_count;
-    end if;
+  select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_patel
+  from public.doctors d
+  join public.profiles p on p.id=d.profile_id
+  join auth.users u on u.id=p.id
+  where lower(trim(u.email))='dr.patel@example.medislot.test' and d.is_active and p.is_active;
+  if v_count <> 1 then raise exception 'Expected exactly one active Dr Patel record; found %',v_count; end if;
 
-    select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_doc_patel_id
-    from public.doctors d
-    join public.profiles p on p.id = d.profile_id
-    join auth.users au on au.id = p.id
-    where lower(trim(au.email)) = 'dr.patel@example.medislot.test';
+  -- Share the doctor-wide transaction locks used by schedule replacement and booking.
+  for v_lock_doctor in select unnest(array[v_sharma,v_patel]) order by 1 loop
+    perform pg_catalog.pg_advisory_xact_lock(1296387405,pg_catalog.hashtext(v_lock_doctor::text));
+  end loop;
 
-    if v_count <> 1 or v_doc_patel_id is null then
-        raise exception 'SEED HALT: Expected exactly 1 doctor record for Dr. Patel, found %', v_count;
-    end if;
+  if (select count(*) from public.clinics where id in (v_metro,v_sunrise) and is_active) <> 2
+    then raise exception 'Both target clinics must exist and be active'; end if;
+  if (select count(*) from public.specializations where id in (v_genmed,v_peds,v_cardio) and is_active) <> 3
+    then raise exception 'All three target specializations must exist and be active'; end if;
+  if (select count(*) from public.specializations where is_active) <> 4
+    then raise exception 'Expected exactly four active Phase 1 specializations'; end if;
+  if (select count(*) from public.clinics where
+      (id='c1111111-0000-4000-8000-000000000001' and timezone='Asia/Kolkata')
+      or (id='c2222222-0000-4000-8000-000000000002' and timezone='Asia/Kolkata')) <> 2
+    then raise exception 'Both target clinics must use Asia/Kolkata timezone'; end if;
+  if (select count(*) from public.clinic_specializations where is_active and
+      (clinic_id,specialization_id) in (
+        ('c1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000001'),
+        ('c1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000003'),
+        ('c2222222-0000-4000-8000-000000000002','e1111111-0000-4000-8000-000000000001'),
+        ('c1111111-0000-4000-8000-000000000001','e1111111-0000-4000-8000-000000000002'))) <> 4
+    then raise exception 'Required clinic-specialization offerings are missing or inactive'; end if;
 
-    -- ------------------------------------------------------------------------
-    -- 2. Doctor Specializations (3 rows)
-    -- Junction table: ON CONFLICT DO NOTHING preserves created_at timestamp
-    -- ------------------------------------------------------------------------
-    insert into public.doctor_specializations (doctor_id, specialization_id) values
-        (v_doc_sharma_id, c_spec_genmed_id),
-        (v_doc_sharma_id, c_spec_cardio_id),
-        (v_doc_patel_id, c_spec_peds_id)
-    on conflict (doctor_id, specialization_id) do nothing;
+  -- All IDs and natural keys must be unused; fail rather than adopting pre-existing rows.
+  if exists (select 1 from public.doctor_specializations where id in (
+      'd1111111-0000-4000-8000-000000000001','d1111111-0000-4000-8000-000000000002','d2222222-0000-4000-8000-000000000001'))
+    then raise exception 'A deterministic doctor_specializations ID is already occupied'; end if;
+  if exists (select 1 from public.doctor_specializations where (doctor_id, specialization_id) in
+      ((v_sharma,v_genmed),(v_sharma,v_cardio),(v_patel,v_peds)))
+    then raise exception 'A target doctor_specializations natural key already exists'; end if;
 
-    -- ------------------------------------------------------------------------
-    -- 3. Doctor-Clinic Affiliations & Scheduling Defaults (3 rows)
-    -- Halts if existing record has status conflict or defaults drift
-    -- ------------------------------------------------------------------------
-    for rec_aff in
-        select c_aff_sharma_metro as aff_id, v_doc_sharma_id as doc_id, c_metro_id as clinic_id, 30 as dur, 30 as intvl, 0 as b_bef, 0 as b_aft union all
-        select c_aff_sharma_sunrise, v_doc_sharma_id, c_sunrise_id, 45, 45, 10, 10 union all
-        select c_aff_patel_metro, v_doc_patel_id, c_metro_id, 30, 30, 5, 5
-    loop
-        select id, verification_status, is_active,
-               default_duration_minutes, default_slot_interval_minutes,
-               default_buffer_before_minutes, default_buffer_after_minutes
-        into v_existing_aff
-        from public.doctor_clinics
-        where doctor_id = rec_aff.doc_id and clinic_id = rec_aff.clinic_id;
+  if exists (select 1 from public.doctor_clinics where id in (v_aff_sharma_metro,v_aff_sharma_sunrise,v_aff_patel_metro)
+      or (doctor_id,clinic_id) in ((v_sharma,v_metro),(v_sharma,v_sunrise),(v_patel,v_metro)))
+    then raise exception 'A target affiliation ID or natural key is already occupied'; end if;
 
-        if v_existing_aff.id is null then
-            insert into public.doctor_clinics (
-                id, doctor_id, clinic_id, verification_status, is_active,
-                default_duration_minutes, default_slot_interval_minutes,
-                default_buffer_before_minutes, default_buffer_after_minutes
-            ) values (
-                rec_aff.aff_id, rec_aff.doc_id, rec_aff.clinic_id, 'approved', true,
-                rec_aff.dur, rec_aff.intvl, rec_aff.b_bef, rec_aff.b_aft
-            );
-        else
-            if v_existing_aff.id is distinct from rec_aff.aff_id then
-                raise exception 'AFFILIATION ID MISMATCH: Affiliation for doctor % and clinic % has ID %, expected %',
-                    rec_aff.doc_id, rec_aff.clinic_id, v_existing_aff.id, rec_aff.aff_id;
-            end if;
-            if v_existing_aff.verification_status is distinct from 'approved' or v_existing_aff.is_active is not true then
-                raise exception 'AFFILIATION STATUS CONFLICT: Affiliation % status is "%", active=%. Refusing silent overwrite.',
-                    v_existing_aff.id, v_existing_aff.verification_status, v_existing_aff.is_active;
-            end if;
-            if v_existing_aff.default_duration_minutes is distinct from rec_aff.dur or
-               v_existing_aff.default_slot_interval_minutes is distinct from rec_aff.intvl or
-               v_existing_aff.default_buffer_before_minutes is distinct from rec_aff.b_bef or
-               v_existing_aff.default_buffer_after_minutes is distinct from rec_aff.b_aft then
-                raise exception 'AFFILIATION DEFAULTS DRIFT: Affiliation % scheduling defaults differ from planned parameters. Refusing silent overwrite.',
-                    v_existing_aff.id;
-            end if;
-        end if;
-    end loop;
+  if exists (select 1 from public.doctor_clinic_services where id in (
+      'f1111111-0000-4000-8000-000000000001','f1111111-0000-4000-8000-000000000002',
+      'f1111111-0000-4000-8000-000000000003','f2222222-0000-4000-8000-000000000001'))
+    or exists (select 1 from public.doctor_clinic_services where
+      (doctor_clinic_id,specialization_id) in (
+        (v_aff_sharma_metro,v_genmed),(v_aff_sharma_metro,v_cardio),
+        (v_aff_sharma_sunrise,v_genmed),(v_aff_patel_metro,v_peds)))
+    then raise exception 'A target service ID or natural key is already occupied'; end if;
 
-    -- ------------------------------------------------------------------------
-    -- 4. Doctor Consultation Services (4 rows)
-    -- Preserves intentional NULL values for inherited scheduling defaults
-    -- ------------------------------------------------------------------------
-    for rec_srv in
-        select 'f1111111-0000-4000-8000-000000000001'::uuid as srv_id, c_aff_sharma_metro as aff_id, c_spec_genmed_id as spec_id, 'General Physician Consultation'::text as name, 'Routine consultation and diagnosis for general symptoms'::text as descrip, 500.00::numeric(10,2) as fee, null::integer as dur, null::integer as intvl, null::integer as b_bef, null::integer as b_aft union all
-        select 'f1111111-0000-4000-8000-000000000002'::uuid, c_aff_sharma_metro, c_spec_cardio_id, 'Comprehensive Cardiac Evaluation', 'Detailed cardiovascular assessment and preventive screening', 1200.00::numeric(10,2), 60, 60, 10, 10 union all
-        select 'f1111111-0000-4000-8000-000000000003'::uuid, c_aff_sharma_sunrise, c_spec_genmed_id, 'Specialty Medical Review', 'Second opinion and ongoing chronic disease management', 800.00::numeric(10,2), null, null, null, null union all
-        select 'f2222222-0000-4000-8000-000000000001'::uuid, c_aff_patel_metro, c_spec_peds_id, 'Pediatric Consultation & Wellness', 'Child health checkups, immunization review, and growth assessment', 600.00::numeric(10,2), null, null, null, null
-    loop
-        select count(*) into v_s_conflict_count
-        from public.doctor_clinic_services
-        where id = rec_srv.srv_id
-          and (doctor_clinic_id is distinct from rec_srv.aff_id or specialization_id is distinct from rec_srv.spec_id);
+  if exists (select 1 from public.doctor_schedules where id in (
+      'b1111111-0000-4000-8000-000000000001','b1111111-0000-4000-8000-000000000002',
+      'b1111111-0000-4000-8000-000000000003','b1111111-0000-4000-8000-000000000004',
+      'b1111111-0000-4000-8000-000000000005',
+      'b2222222-0000-4000-8000-000000000001','b2222222-0000-4000-8000-000000000002',
+      'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
+      'b2222222-0000-4000-8000-000000000005'))
+    then raise exception 'A deterministic target schedule ID is already occupied'; end if;
 
-        if v_s_conflict_count > 0 then
-            raise exception 'SERVICE ID COLLISION: Service ID % is already occupied by an unrelated doctor_clinic/specialization.', rec_srv.srv_id;
-        end if;
+  -- Planned schedule table: exactly ten weekly sessions. Sharma's clinic days
+  -- are disjoint, and Patel's hours do not overlap Sharma's Metro hours.
+  create temporary table phase2_schedule_plan (
+    schedule_id uuid primary key, doctor_id uuid not null, affiliation_id uuid not null,
+    weekday smallint not null, starts_at time not null, ends_at time not null,
+    effective_from date not null, effective_to date
+  ) on commit drop;
 
-        select id, display_name, description, consultation_fee,
-               duration_minutes, slot_interval_minutes, buffer_before_minutes, buffer_after_minutes, is_active
-        into v_s_id, v_s_name, v_s_desc, v_s_fee, v_s_dur, v_s_intvl, v_s_b_bef, v_s_b_aft, v_s_act
-        from public.doctor_clinic_services
-        where doctor_clinic_id = rec_srv.aff_id and specialization_id = rec_srv.spec_id;
+  insert into phase2_schedule_plan values
+    ('b1111111-0000-4000-8000-000000000001',v_sharma,v_aff_sharma_metro,1,'09:00','13:00','2025-01-01',null),
+    ('b1111111-0000-4000-8000-000000000002',v_sharma,v_aff_sharma_metro,3,'09:00','13:00','2025-01-01',null),
+    ('b1111111-0000-4000-8000-000000000003',v_sharma,v_aff_sharma_metro,5,'09:00','13:00','2025-01-01',null),
+    ('b1111111-0000-4000-8000-000000000004',v_sharma,v_aff_sharma_sunrise,2,'10:00','16:00','2025-01-01',null),
+    ('b1111111-0000-4000-8000-000000000005',v_sharma,v_aff_sharma_sunrise,4,'10:00','16:00','2025-01-01',null),
+    ('b2222222-0000-4000-8000-000000000001',v_patel,v_aff_patel_metro,1,'14:00','18:00','2025-01-01',null),
+    ('b2222222-0000-4000-8000-000000000002',v_patel,v_aff_patel_metro,2,'14:00','18:00','2025-01-01',null),
+    ('b2222222-0000-4000-8000-000000000003',v_patel,v_aff_patel_metro,3,'14:00','18:00','2025-01-01',null),
+    ('b2222222-0000-4000-8000-000000000004',v_patel,v_aff_patel_metro,4,'14:00','18:00','2025-01-01',null),
+    ('b2222222-0000-4000-8000-000000000005',v_patel,v_aff_patel_metro,5,'14:00','18:00','2025-01-01',null);
 
-        if v_s_id is null then
-            insert into public.doctor_clinic_services (
-                id, doctor_clinic_id, specialization_id, display_name, description,
-                consultation_fee, duration_minutes, slot_interval_minutes,
-                buffer_before_minutes, buffer_after_minutes, is_active
-            ) values (
-                rec_srv.srv_id, rec_srv.aff_id, rec_srv.spec_id, rec_srv.name, rec_srv.descrip,
-                rec_srv.fee, rec_srv.dur, rec_srv.intvl, rec_srv.b_bef, rec_srv.b_aft, true
-            );
-        else
-            if v_s_id is distinct from rec_srv.srv_id then
-                raise exception 'SERVICE ID MISMATCH: Natural service (% / %) has ID %, expected %',
-                    rec_srv.aff_id, rec_srv.spec_id, v_s_id, rec_srv.srv_id;
-            end if;
-            if v_s_name is distinct from rec_srv.name or
-               v_s_desc is distinct from rec_srv.descrip or
-               v_s_fee is distinct from rec_srv.fee or
-               v_s_dur is distinct from rec_srv.dur or
-               v_s_intvl is distinct from rec_srv.intvl or
-               v_s_b_bef is distinct from rec_srv.b_bef or
-               v_s_b_aft is distinct from rec_srv.b_aft or
-               v_s_act is not true then
-                raise exception 'SERVICE CONFIGURATION DRIFT: Service % ("%") has drifting configuration parameters. Refusing silent overwrite.',
-                    v_s_id, rec_srv.name;
-            end if;
-        end if;
-    end loop;
+  if (select count(*) from phase2_schedule_plan) <> 10 then raise exception 'Internal plan must contain exactly 10 schedules'; end if;
 
-    -- ------------------------------------------------------------------------
-    -- 5. Doctor Working Schedules (11 rows)
-    -- Collision checking accounts for effective date range overlap
-    -- ------------------------------------------------------------------------
-    for rec_sched in
-        select 'b1111111-0000-4000-8000-000000000001'::uuid as sched_id, c_aff_sharma_metro as aff_id, 1 as wd, '09:00:00'::time as s_time, '13:00:00'::time as e_time, '2025-01-01'::date as eff_from, null::date as eff_to union all
-        select 'b1111111-0000-4000-8000-000000000002'::uuid, c_aff_sharma_metro, 3, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b1111111-0000-4000-8000-000000000003'::uuid, c_aff_sharma_metro, 5, '09:00:00'::time, '13:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b1111111-0000-4000-8000-000000000004'::uuid, c_aff_sharma_sunrise, 2, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b1111111-0000-4000-8000-000000000005'::uuid, c_aff_sharma_sunrise, 4, '10:00:00'::time, '16:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b1111111-0000-4000-8000-000000000006'::uuid, c_aff_sharma_sunrise, 3, '10:00:00'::time, '14:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b2222222-0000-4000-8000-000000000001'::uuid, c_aff_patel_metro, 1, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b2222222-0000-4000-8000-000000000002'::uuid, c_aff_patel_metro, 2, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b2222222-0000-4000-8000-000000000003'::uuid, c_aff_patel_metro, 3, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b2222222-0000-4000-8000-000000000004'::uuid, c_aff_patel_metro, 4, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date union all
-        select 'b2222222-0000-4000-8000-000000000005'::uuid, c_aff_patel_metro, 5, '14:00:00'::time, '18:00:00'::time, '2025-01-01'::date, null::date
-    loop
-        -- Unconditional check for intra-affiliation schedule collision with effective date range filtering
-        select count(*), (array_agg(id order by id))[1] into v_sched_overlap_count, v_sched_conflict_id
-        from public.doctor_schedules
-        where doctor_clinic_id = rec_sched.aff_id
-          and weekday = rec_sched.wd
-          and is_active = true
-          and id is distinct from rec_sched.sched_id
-          and starts_at_local < rec_sched.e_time
-          and ends_at_local > rec_sched.s_time
-          and effective_from <= coalesce(rec_sched.eff_to, 'infinity'::date)
-          and coalesce(effective_to, 'infinity'::date) >= rec_sched.eff_from;
+  -- Reject collisions with existing schedules across every affiliation for a doctor.
+  if exists (
+    select 1 from phase2_schedule_plan p
+    join public.doctor_clinics dc on dc.doctor_id=p.doctor_id
+    join public.doctor_schedules s on s.doctor_clinic_id=dc.id
+    where s.is_active and s.weekday=p.weekday
+      and s.starts_at_local < p.ends_at and s.ends_at_local > p.starts_at
+      and s.effective_from <= coalesce(p.effective_to,'infinity'::date)
+      and coalesce(s.effective_to,'infinity'::date) >= p.effective_from
+  ) then raise exception 'A planned schedule overlaps an existing active schedule for the same doctor'; end if;
 
-        if v_sched_overlap_count > 0 then
-            raise exception 'FATAL SCHEDULE COLLISION: An active schedule (%) collides with proposed schedule % (Affiliation %, Weekday %, %-%, effective from %)',
-                v_sched_conflict_id, rec_sched.sched_id, rec_sched.aff_id, rec_sched.wd, rec_sched.s_time, rec_sched.e_time, rec_sched.eff_from;
-        end if;
+  -- Reject collisions within this proposed batch, including across affiliations.
+  if exists (
+    select 1 from phase2_schedule_plan a
+    join phase2_schedule_plan b on a.schedule_id < b.schedule_id
+      and a.doctor_id=b.doctor_id and a.weekday=b.weekday
+      and a.starts_at < b.ends_at and a.ends_at > b.starts_at
+      and a.effective_from <= coalesce(b.effective_to,'infinity'::date)
+      and b.effective_from <= coalesce(a.effective_to,'infinity'::date)
+  ) then raise exception 'Proposed schedules overlap for the same doctor'; end if;
 
-        select id, doctor_clinic_id, weekday, starts_at_local, ends_at_local, effective_from, effective_to, is_active
-        into v_existing_sched
-        from public.doctor_schedules
-        where id = rec_sched.sched_id;
+  -- Exact INSERT-only payload. Four services deliberately have NULL fees.
+  insert into public.doctor_specializations(id,doctor_id,specialization_id) values
+    ('d1111111-0000-4000-8000-000000000001',v_sharma,v_genmed),
+    ('d1111111-0000-4000-8000-000000000002',v_sharma,v_cardio),
+    ('d2222222-0000-4000-8000-000000000001',v_patel,v_peds);
 
-        if v_existing_sched.id is null then
-            insert into public.doctor_schedules (
-                id, doctor_clinic_id, weekday, starts_at_local, ends_at_local,
-                effective_from, effective_to, is_active
-            ) values (
-                rec_sched.sched_id, rec_sched.aff_id, rec_sched.wd, rec_sched.s_time, rec_sched.e_time,
-                rec_sched.eff_from, rec_sched.eff_to, true
-            );
-        else
-            if v_existing_sched.doctor_clinic_id is distinct from rec_sched.aff_id or
-               v_existing_sched.weekday is distinct from rec_sched.wd or
-               v_existing_sched.starts_at_local is distinct from rec_sched.s_time or
-               v_existing_sched.ends_at_local is distinct from rec_sched.e_time or
-               v_existing_sched.effective_from is distinct from rec_sched.eff_from or
-               v_existing_sched.effective_to is distinct from rec_sched.eff_to or
-               v_existing_sched.is_active is not true then
-                raise exception 'SCHEDULE CONFIGURATION DRIFT: Schedule % exists with drifting configuration. Refusing silent overwrite.',
-                    v_existing_sched.id;
-            end if;
-        end if;
-    end loop;
-end $$;
+  insert into public.doctor_clinics(
+    id,doctor_id,clinic_id,verification_status,is_active,
+    default_duration_minutes,default_slot_interval_minutes,
+    default_buffer_before_minutes,default_buffer_after_minutes
+  ) values
+    (v_aff_sharma_metro,v_sharma,v_metro,'approved',true,30,30,0,0),
+    (v_aff_sharma_sunrise,v_sharma,v_sunrise,'approved',true,45,45,10,10),
+    (v_aff_patel_metro,v_patel,v_metro,'approved',true,30,30,5,5);
+
+  insert into public.doctor_clinic_services(
+    id,doctor_clinic_id,specialization_id,display_name,description,consultation_fee,
+    duration_minutes,slot_interval_minutes,buffer_before_minutes,buffer_after_minutes,is_active
+  ) values
+    ('f1111111-0000-4000-8000-000000000001',v_aff_sharma_metro,v_genmed,'General Physician Consultation','Synthetic demonstration service',null,30,30,0,0,true),
+    ('f1111111-0000-4000-8000-000000000002',v_aff_sharma_metro,v_cardio,'Comprehensive Cardiac Evaluation','Synthetic demonstration service',null,60,60,10,10,true),
+    ('f1111111-0000-4000-8000-000000000003',v_aff_sharma_sunrise,v_genmed,'Specialty Medical Review','Synthetic demonstration service',null,30,30,0,0,true),
+    ('f2222222-0000-4000-8000-000000000001',v_aff_patel_metro,v_peds,'Pediatric Consultation and Wellness','Synthetic demonstration service',null,30,30,0,0,true);
+
+  insert into public.doctor_schedules(
+    id,doctor_clinic_id,weekday,starts_at_local,ends_at_local,effective_from,effective_to,is_active
+  )
+  select p.schedule_id,p.affiliation_id,p.weekday,p.starts_at,p.ends_at,p.effective_from,p.effective_to,true
+  from phase2_schedule_plan p order by p.schedule_id;
+
+  -- Postconditions are asserted before COMMIT; any mismatch rolls back everything.
+  if (select count(*) from public.doctor_specializations where
+      (doctor_id,specialization_id) in ((v_sharma,v_genmed),(v_sharma,v_cardio),(v_patel,v_peds))) <> 3
+    then raise exception 'Postcondition failed: doctor specializations'; end if;
+  if (select count(*) from public.doctor_clinics where id in
+      (v_aff_sharma_metro,v_aff_sharma_sunrise,v_aff_patel_metro)) <> 3
+    then raise exception 'Postcondition failed: affiliations'; end if;
+  if (select count(*) from public.doctor_clinic_services where id in (
+      'f1111111-0000-4000-8000-000000000001','f1111111-0000-4000-8000-000000000002',
+      'f1111111-0000-4000-8000-000000000003','f2222222-0000-4000-8000-000000000001')
+      and consultation_fee is null) <> 4
+    then raise exception 'Postcondition failed: four NULL-fee services'; end if;
+  if (select count(*) from public.doctor_schedules where id in (
+      'b1111111-0000-4000-8000-000000000001','b1111111-0000-4000-8000-000000000002',
+      'b1111111-0000-4000-8000-000000000003','b1111111-0000-4000-8000-000000000004',
+      'b1111111-0000-4000-8000-000000000005',
+      'b2222222-0000-4000-8000-000000000001','b2222222-0000-4000-8000-000000000002',
+      'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
+      'b2222222-0000-4000-8000-000000000005') and is_active) <> 10
+    then raise exception 'Postcondition failed: ten active schedules'; end if;
+end;
+$phase2$;
 
 commit;
