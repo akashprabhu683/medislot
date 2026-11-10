@@ -1,9 +1,7 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
-const require = createRequire(import.meta.url);
-const supabaseModule = await import(pathToFileURL(require.resolve('@supabase/supabase-js', { paths: [resolve(process.cwd(), 'server')] })).href);
-const { createClient } = supabaseModule;
+const { createRequire } = require('node:module');
+const path = require('node:path');
+const requireFromServer = createRequire(path.resolve(process.cwd(), 'server', 'package.json'));
+const { createClient } = requireFromServer('@supabase/supabase-js');
 
 const TARGETS = [
   'dr.sharma@example.medislot.test',
@@ -27,7 +25,7 @@ function config() {
   });
 }
 
-export async function listAllUsers(client) {
+async function listAllUsers(client) {
   const users = [];
   const pageSize = 100;
   for (let page = 1; ; page += 1) {
@@ -40,7 +38,7 @@ export async function listAllUsers(client) {
   return users;
 }
 
-export async function runPreflight() {
+async function runPreflight() {
   const client = config();
   const users = await listAllUsers(client);
   const matches = new Map(TARGETS.map((email) => [email, []]));
@@ -71,7 +69,7 @@ export async function runPreflight() {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (require.main === module) {
   runPreflight()
     .then((report) => {
       console.log(JSON.stringify(report, null, 2));
@@ -82,3 +80,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       process.exitCode = 1;
     });
 }
+
+module.exports = { TARGETS, listAllUsers, runPreflight };
