@@ -10,16 +10,16 @@ declare
   v_sharma uuid;
   v_patel uuid;
   v_expected integer;
+  v_count integer;
 begin
-  select d.id into v_sharma from public.doctors d
-    join public.profiles p on p.id=d.profile_id
-    where lower(p.email)='dr.sharma@example.medislot.test';
-  select d.id into v_patel from public.doctors d
-    join public.profiles p on p.id=d.profile_id
-    where lower(p.email)='dr.patel@example.medislot.test';
-  if v_sharma is null or v_patel is null then
-    raise exception 'Rollback halted: demo doctor identities are not uniquely resolvable';
-  end if;
+  select count(*), (array_agg(d.id order by d.id))[1] into v_count,v_sharma
+    from public.doctors d join public.profiles p on p.id=d.profile_id
+    where lower(trim(p.email))='dr.sharma@example.medislot.test';
+  if v_count<>1 then raise exception 'Rollback halted: expected exactly one Dr Sharma identity, found %',v_count; end if;
+  select count(*), (array_agg(d.id order by d.id))[1] into v_count,v_patel
+    from public.doctors d join public.profiles p on p.id=d.profile_id
+    where lower(trim(p.email))='dr.patel@example.medislot.test';
+  if v_count<>1 then raise exception 'Rollback halted: expected exactly one Dr Patel identity, found %',v_count; end if;
 
   -- Every deterministic row must still belong to the exact expected entity.
   if (select count(*) from public.doctor_specializations where
