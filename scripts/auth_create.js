@@ -1,21 +1,12 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
-const require = createRequire(import.meta.url);
-const supabaseModule = await import(pathToFileURL(require.resolve('@supabase/supabase-js', { paths: [resolve(process.cwd(), 'server')] })).href);
-const { createClient } = supabaseModule;
-import { randomUUID } from 'node:crypto';
-import { readFile, rename, writeFile } from 'node:fs/promises';
-import { listAllUsers } from './auth_preflight.js';
+const { createRequire } = require('node:module');
+const { randomUUID } = require('node:crypto');
+const { readFile, rename, writeFile } = require('node:fs/promises');
+const path = require('node:path');
+const requireFromServer = createRequire(path.resolve(process.cwd(), 'server', 'package.json'));
+const { createClient } = requireFromServer('@supabase/supabase-js');
+const { TARGETS, listAllUsers } = require('./auth_preflight.js');
 
-const TARGETS = [
-  'dr.sharma@example.medislot.test',
-  'dr.patel@example.medislot.test',
-  'admin.metro@example.medislot.test',
-  'admin.sunrise@example.medislot.test',
-  'patient.demo@example.medislot.test',
-];
-const RECOVERY_PATH = resolve(process.cwd(), '.auth_recovery.json');
+const RECOVERY_PATH = path.resolve(process.cwd(), '.auth_recovery.json');
 const normalize = (value) => String(value ?? '').trim().toLowerCase();
 
 function requiredConfig() {
@@ -59,7 +50,7 @@ async function main() {
 
   // Full paginated preflight immediately before the first mutation.
   const existingUsers = await listAllUsers(client);
-  const existing = new Set(existingUsers.map((u) => normalize(u.email)));
+  const existing = new Set(existingUsers.map((user) => normalize(user.email)));
   const alreadyPresent = TARGETS.filter((email) => existing.has(email));
   if (alreadyPresent.length) {
     throw new Error(`Fail closed: target Auth accounts already exist; no accounts created: ${alreadyPresent.join(', ')}. Reconcile manually; never auto-confirm or overwrite.`);
@@ -69,8 +60,8 @@ async function main() {
   }
 
   for (const email of TARGETS) {
-    // Write intent before each remote call. A pending entry means the remote
-    // request may have succeeded even if the process died before recording ID.
+    // Intent is durable before the remote call. A pending state means the
+    // request may have succeeded if the process died before receiving its ID.
     journal.entries.push({ email, state: 'pending', started_at: new Date().toISOString() });
     await writeJournal(journal);
 
@@ -104,7 +95,9 @@ async function main() {
   console.log(`Completed. Recovery journal: ${RECOVERY_PATH}`);
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
