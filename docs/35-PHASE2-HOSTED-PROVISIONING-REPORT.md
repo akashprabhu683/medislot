@@ -26,6 +26,10 @@
 | `.gitignore` | Excludes local Auth recovery journal | Repository hygiene |
 | `server/package.json` | Runs Node tests sequentially to avoid Windows ephemeral-port collisions | Test configuration |
 
+## Automated validation
+
+The GitHub Actions workflow includes a separate PostgreSQL 17 job for this package. It creates only the migrated schema and minimal Auth compatibility surface, applies the Phase 1 hosted catalog seed, inserts five synthetic confirmed Auth fixtures, executes the Phase 2 identity and catalog SQL, runs the read-only verification, and checks both rollback scripts in preview mode. It intentionally does not reuse the broader core-schema test script because that script leaves concurrency fixtures in its database. This CI job is isolated from hosted Supabase and does not create or modify hosted records.
+
 ## Required execution order — only after approval
 
 1. **Read-only Auth preflight.** Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the local process environment. Run `node scripts/auth_preflight.js`. It must report all five targets missing. Any existing target, duplicate normalized email, or unexpected project host is a stop condition.
