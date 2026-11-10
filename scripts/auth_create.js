@@ -6,7 +6,6 @@ const supabaseModule = await import(pathToFileURL(require.resolve('@supabase/sup
 const { createClient } = supabaseModule;
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { listAllUsers } from './auth_preflight.js';
 
 const TARGETS = [
