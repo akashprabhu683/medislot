@@ -241,3 +241,55 @@ test("clinic-admin: booking policy and operating hours enforce clinic admin auth
     },
   );
 });
+
+test("clinic-admin: review doctor affiliation maps database errors to appropriate HTTP status codes", async () => {
+  const affiliationId = "29000000-0000-4000-8000-000000000011";
+  let rpcErrorCode = "42501";
+  await withServer(
+    createApp({
+      verifyAccessToken: async () => ({ user: { id: "admin-user" }, error: null }),
+      createRpcClient: () => ({
+        rpc: async (name) => {
+          if (name === "review_doctor_affiliation") {
+            return { data: null, error: { code: rpcErrorCode, message: "Database constraint" } };
+          }
+          throw new Error(`Unexpected RPC: ${name}`);
+        },
+      }),
+    }),
+    async (baseUrl) => {
+      // 1. 42501 -> 403 FORBIDDEN
+      rpcErrorCode = "42501";
+      const res403 = await fetch(`${baseUrl}/api/v1/doctor-affiliations/${affiliationId}/review`, {
+        method: "POST",
+        headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+        body: JSON.stringify({ decision: "approved" }),
+      });
+      assert.equal(res403.status, 403);
+      const body403 = await res403.json();
+      assert.equal(body403.error.code, "FORBIDDEN");
+
+      // 2. P0002 -> 404 AFFILIATION_NOT_FOUND
+      rpcErrorCode = "P0002";
+      const res404 = await fetch(`${baseUrl}/api/v1/doctor-affiliations/${affiliationId}/review`, {
+        method: "POST",
+        headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+        body: JSON.stringify({ decision: "approved" }),
+      });
+      assert.equal(res404.status, 404);
+      const body404 = await res404.json();
+      assert.equal(body404.error.code, "AFFILIATION_NOT_FOUND");
+
+      // 3. 55000 -> 409 ALREADY_REVIEWED
+      rpcErrorCode = "55000";
+      const res409 = await fetch(`${baseUrl}/api/v1/doctor-affiliations/${affiliationId}/review`, {
+        method: "POST",
+        headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+        body: JSON.stringify({ decision: "approved" }),
+      });
+      assert.equal(res409.status, 409);
+      const body409 = await res409.json();
+      assert.equal(body409.error.code, "ALREADY_REVIEWED");
+    },
+  );
+});

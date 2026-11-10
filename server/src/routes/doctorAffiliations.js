@@ -7,6 +7,34 @@ const reviewSchema = z.object({
   reason: z.string().max(1000).optional(),
 });
 
+function handleAffiliationRpcError(error, res, next) {
+  if (error?.code === "42501") {
+    return res.status(403).json({
+      success: false,
+      error: { code: "FORBIDDEN", message: error.message || "You are not authorized to review this affiliation." },
+    });
+  }
+  if (error?.code === "P0002") {
+    return res.status(404).json({
+      success: false,
+      error: { code: "AFFILIATION_NOT_FOUND", message: "Doctor affiliation not found." },
+    });
+  }
+  if (error?.code === "22023") {
+    return res.status(400).json({
+      success: false,
+      error: { code: "INVALID_REQUEST", message: error.message || "A valid affiliation and approved/rejected decision are required." },
+    });
+  }
+  if (error?.code === "55000") {
+    return res.status(409).json({
+      success: false,
+      error: { code: "ALREADY_REVIEWED", message: "This affiliation has already been reviewed." },
+    });
+  }
+  return next(error);
+}
+
 export function createDoctorAffiliationsRouter({ verifyAccessToken, createRpcClient }) {
   const router = Router();
   const authenticate = createAuthenticate({ verifyAccessToken });
@@ -183,7 +211,7 @@ export function createDoctorAffiliationsRouter({ verifyAccessToken, createRpcCli
         p_decision: parsed.data.decision,
         p_reason: parsed.data.reason ?? null,
       });
-      if (error) return next(error);
+      if (error) return handleAffiliationRpcError(error, res, next);
       return res.status(200).json({
         success: true,
         data: { affiliation_id: data, decision: parsed.data.decision },

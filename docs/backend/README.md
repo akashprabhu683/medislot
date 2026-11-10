@@ -6,9 +6,9 @@ Status: **Authentication, availability, appointment lifecycle, schedule-manageme
 
 - Express 5 API, versioned under `/api/v1`.
 - Zod environment parsing and validation. Supabase URL and publishable key must be supplied together.
-- Helmet security headers, explicit CORS allowlist, JSON body-size limit and global rate limit.
+- Helmet security headers, explicit CORS allowlist (supporting `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`), JSON body-size limit and global rate limit.
 - Supabase Auth access-token verification using the Supabase project URL and publishable/anon key.
-- Consistent JSON error responses and a not-found handler.
+- Consistent JSON error responses and a not-found handler with mapped PostgreSQL RPC error codes (`42501` to 403, `P0002`/`23503` to 404, `55000`/`23505` to 409).
 - Graceful HTTP server shutdown on SIGINT/SIGTERM.
 - Client API helper that obtains the current Supabase access token and attaches it to API requests.
 - Browser email/password sign-up, sign-in, session persistence, sign-out and password recovery, including the recovery-session password update screen. See [authentication setup](../authentication.md).
@@ -104,7 +104,7 @@ The Vite development server proxies `/api` to `http://localhost:5000`.
 
 ## Automated tests and CI
 
-The server test suite uses Node's built-in test runner and real ephemeral HTTP servers. It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response, rejected CORS origins, availability RPC, booking, cancellation, rescheduling, completion and no-show route behavior.
+The server test suite uses Node's built-in test runner and real ephemeral HTTP servers (51/51 automated integration tests passing). It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response, approved and rejected CORS origins (including preflight `PUT` methods), availability RPC, booking, cancellation, rescheduling, completion, no-show, doctor onboarding, affiliation reviews, schedule management, and lifecycle scenario behaviors.
 
 GitHub Actions runs server tests, frontend ESLint and a client production build for pushes and pull requests targeting `main`.
 

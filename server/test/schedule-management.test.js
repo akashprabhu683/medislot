@@ -10,6 +10,9 @@ async function withServer(app, callback) {
   try {
     await callback(`http://127.0.0.1:${address.port}`);
   } finally {
+    if (typeof server.closeAllConnections === "function") {
+      server.closeAllConnections();
+    }
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 }

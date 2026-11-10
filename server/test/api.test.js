@@ -79,6 +79,23 @@ test("unapproved browser origins do not receive CORS permission", async () => {
   });
 });
 
+test("approved browser origins receive CORS permission with PUT method in preflight", async () => {
+  await withServer(createApp({ corsOrigins: ["http://localhost:5173"] }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/clinics/21000000-0000-4000-8000-000000000001/booking-policy`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:5173",
+        "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": "Authorization,Content-Type",
+      },
+    });
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), "http://localhost:5173");
+    const allowedMethods = response.headers.get("access-control-allow-methods") ?? "";
+    assert.ok(allowedMethods.includes("PUT"), "CORS preflight must allow PUT method");
+  });
+});
+
 
 test("public availability endpoint calls the database RPC without a user token", async () => {
   let captured;
@@ -610,5 +627,48 @@ test("doctor onboarding forwards validated identity and clinic details to the pe
     assert.equal(rpcCall.name, "bootstrap_doctor_profile");
     assert.equal(rpcCall.args.p_phone_e164, "+919876543210");
     assert.equal(rpcCall.args.p_clinic_id, "29000000-0000-4000-8000-000000000003");
+  });
+});
+
+test("doctor onboarding maps database constraints to 404 and 409", async () => {
+  let rpcError = { code: "23503", message: "clinic not found" };
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doc-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async () => ({ data: null, error: rpcError }),
+    }),
+  }), async (baseUrl) => {
+    // 23503 -> 404
+    const res404 = await fetch(`${baseUrl}/api/v1/doctors/onboard`, {
+      method: "POST",
+      headers: { Authorization: "Bearer doctor-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Doctor Name",
+        phoneE164: "+919876543210",
+        clinicId: "29000000-0000-4000-8000-000000000003",
+        specializationId: "29000000-0000-4000-8000-000000000004",
+        serviceName: "General Consultation",
+      }),
+    });
+    assert.equal(res404.status, 404);
+    const body404 = await res404.json();
+    assert.equal(body404.error.code, "CLINIC_OR_SPECIALTY_NOT_FOUND");
+
+    // 23505 -> 409
+    rpcError = { code: "23505", message: "duplicate profile" };
+    const res409 = await fetch(`${baseUrl}/api/v1/doctors/onboard`, {
+      method: "POST",
+      headers: { Authorization: "Bearer doctor-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Doctor Name",
+        phoneE164: "+919876543210",
+        clinicId: "29000000-0000-4000-8000-000000000003",
+        specializationId: "29000000-0000-4000-8000-000000000004",
+        serviceName: "General Consultation",
+      }),
+    });
+    assert.equal(res409.status, 409);
+    const body409 = await res409.json();
+    assert.equal(body409.error.code, "CONFLICT");
   });
 });
