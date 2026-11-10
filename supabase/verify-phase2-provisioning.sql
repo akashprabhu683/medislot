@@ -114,7 +114,7 @@ begin
       'b2222222-0000-4000-8000-000000000001','b2222222-0000-4000-8000-000000000002',
       'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
       'b2222222-0000-4000-8000-000000000005')
-      and a.is_active and b.is_active and a.id<b.id
+      and a.is_active and b.is_active and a.id<>b.id
       and a.weekday=b.weekday
       and a.starts_at_local<b.ends_at_local and a.ends_at_local>b.starts_at_local
       and a.effective_from<=coalesce(b.effective_to,'infinity'::date)
