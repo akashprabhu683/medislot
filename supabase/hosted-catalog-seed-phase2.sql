@@ -30,14 +30,14 @@ declare
   v_count integer;
 begin
   -- Identity and reference preflight.
-  select count(*), min(d.id) into v_count, v_sharma
+  select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_sharma
   from public.doctors d
   join public.profiles p on p.id=d.profile_id
   join auth.users u on u.id=p.id
   where lower(trim(u.email))='dr.sharma@example.medislot.test' and d.is_active and p.is_active;
   if v_count <> 1 then raise exception 'Expected exactly one active Dr Sharma record; found %',v_count; end if;
 
-  select count(*), min(d.id) into v_count, v_patel
+  select count(*), (array_agg(d.id order by d.id))[1] into v_count, v_patel
   from public.doctors d
   join public.profiles p on p.id=d.profile_id
   join auth.users u on u.id=p.id
