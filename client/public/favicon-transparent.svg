@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <!-- MEDISLOT Transparent Variant (Edge-to-Edge Calendar Silhouette) -->
+  <defs>
+    <mask id="cal-transparent-mask">
+      <rect x="36" y="56" width="440" height="420" rx="96" fill="#FFFFFF" />
+    </mask>
+  </defs>
+
+  <!-- Calendar Base in Warm Alabaster with Deep Clinical Teal Border -->
+  <rect x="36" y="56" width="440" height="420" rx="96" fill="#F9F8F6" stroke="#134E4A" stroke-width="20" />
+
+  <!-- Deep Terracotta Calendar Header Band -->
+  <rect x="36" y="56" width="440" height="108" mask="url(#cal-transparent-mask)" fill="#B84726" />
+
+  <!-- Calendar Binder Rings -->
+  <rect x="144" y="24" width="48" height="68" rx="24" fill="#134E4A" />
+  <rect x="320" y="24" width="48" height="68" rx="24" fill="#134E4A" />
+
+  <!-- Clinical Medical Cross -->
+  <!-- Vertical Arm -->
+  <rect x="210" y="208" width="92" height="216" rx="32" fill="#134E4A" />
+  <!-- Horizontal Arm -->
+  <rect x="148" y="270" width="216" height="92" rx="32" fill="#134E4A" />
+</svg>
