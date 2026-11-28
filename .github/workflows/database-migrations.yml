@@ -102,3 +102,16 @@ jobs:
           END;
           $$;
           SQL
+      - name: Apply synthetic demo seed data
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/seed.sql
+      - name: Run booking lifecycle and RLS integration tests
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/medislot_test
+        run: |
+          bash scripts/db/verify-booking-lifecycle-and-rls.sh
+      - name: Run multi-connection concurrency and cross-clinic race tests
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/medislot_test
+        run: |
+          bash scripts/db/verify-concurrency-and-cross-clinic.sh

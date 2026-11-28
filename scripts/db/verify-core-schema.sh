@@ -3,7 +3,7 @@ set -euo pipefail
 
 : "${DATABASE_URL:?DATABASE_URL must point to a disposable PostgreSQL database}"
 
-PSQL=(psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1)
+PSQL=(psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL")
 
 # Minimal Supabase Auth compatibility surface for schema-only CI validation.
 "${PSQL[@]}" <<'SQL'
@@ -870,7 +870,7 @@ SQL
 
 # Real parallel-request test: two authenticated patients race for one instant-mode slot.
 # Exactly one transaction must acquire the doctor lock and create the claim.
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
 do $$
 declare
   v_date date := (now() at time zone 'Asia/Kolkata')::date + 1;
@@ -949,9 +949,9 @@ SQL
 
 race_log_1="$(mktemp)"
 race_log_2="$(mktemp)"
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "set request.jwt.claim.sub = '30000000-0000-4000-8000-000000000002'; select * from public.create_appointment('35000000-0000-4000-8000-000000000001', (((now() at time zone 'Asia/Kolkata')::date + 1) + time '09:00') at time zone 'Asia/Kolkata', 'ci-race-patient-one-0001');" >"$race_log_1" 2>&1 &
+psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -c "set request.jwt.claim.sub = '30000000-0000-4000-8000-000000000002'; select * from public.create_appointment('35000000-0000-4000-8000-000000000001', (((now() at time zone 'Asia/Kolkata')::date + 1) + time '09:00') at time zone 'Asia/Kolkata', 'ci-race-patient-one-0001');" >"$race_log_1" 2>&1 &
 race_pid_1=$!
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "set request.jwt.claim.sub = '30000000-0000-4000-8000-000000000003'; select * from public.create_appointment('35000000-0000-4000-8000-000000000001', (((now() at time zone 'Asia/Kolkata')::date + 1) + time '09:00') at time zone 'Asia/Kolkata', 'ci-race-patient-two-0001');" >"$race_log_2" 2>&1 &
+psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -c "set request.jwt.claim.sub = '30000000-0000-4000-8000-000000000003'; select * from public.create_appointment('35000000-0000-4000-8000-000000000001', (((now() at time zone 'Asia/Kolkata')::date + 1) + time '09:00') at time zone 'Asia/Kolkata', 'ci-race-patient-two-0001');" >"$race_log_2" 2>&1 &
 race_pid_2=$!
 
 set +e
@@ -976,7 +976,7 @@ if [[ "$race_status_2" -ne 0 ]] && ! grep -q "requested slot is no longer availa
   exit 1
 fi
 
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+psql -X -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
 do $$
 begin
   if (

@@ -23,6 +23,12 @@ const rescheduleSchema = z.object({
   reason: z.string().max(1000).optional(),
 });
 
+const reassignSchema = z.object({
+  targetDoctorId: z.string().uuid(),
+  reason: z.string().min(1).max(1000),
+  targetServiceId: z.string().uuid().optional(),
+});
+
 function sendRpcError(error, res, next) {
   const code = error?.code;
   if (code === "23505" && String(error.message).includes("IDEMPOTENCY_KEY_REUSED")) {
@@ -332,6 +338,41 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
       const { data, error } = await client.rpc("reject_appointment", {
         p_appointment_id: id.data,
         p_reason: parsed.data.reason ?? null,
+      });
+      if (error) return sendRpcError(error, res, next);
+      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/:appointmentId/reassign", authenticate, async (req, res, next) => {
+    const id = z.string().uuid().safeParse(req.params.appointmentId);
+    const parsed = reassignSchema.safeParse(req.body ?? {});
+    if (!id.success || !parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "INVALID_REQUEST",
+          message: "A valid appointment ID, targetDoctorId (UUID), and reason are required.",
+        },
+      });
+    }
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data, error } = await client.rpc("reassign_appointment", {
+        p_appointment_id: id.data,
+        p_target_doctor_id: parsed.data.targetDoctorId,
+        p_reason: parsed.data.reason,
+        p_target_service_id: parsed.data.targetServiceId ?? null,
       });
       if (error) return sendRpcError(error, res, next);
       return res.status(200).json({ success: true, data: data?.[0] ?? null });

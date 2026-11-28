@@ -1,48 +1,52 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { isSupabaseConfigured, supabase } from './lib/supabase.js'
 import { apiRequest, publicApiRequest } from './lib/api.js'
-import ScheduleManagementPanel from './ScheduleManagementPanel.jsx'
-import ClinicAdminAnalyticsPanel from './ClinicAdminAnalyticsPanel.jsx'
+import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
+import ClinicAdminDashboardPanel from './ClinicAdminDashboardPanel.jsx'
 import {
+  ArrowCounterClockwise,
   ArrowRight,
   CalendarCheck,
   CaretDown,
-  CheckCircle,
-  Clock,
+  EnvelopeSimple,
   FirstAidKit,
   Heartbeat,
-  MapPin,
+  List,
   MagnifyingGlass,
+  MapPin,
+  Phone,
   ShieldCheck,
   Stethoscope,
-  VideoCamera,
+  Tag,
+  User,
+  X,
 } from '@phosphor-icons/react'
 import './App.css'
 
-const specialties = [
-  { name: 'General physician', detail: 'Everyday health concerns', icon: FirstAidKit },
-  { name: 'Cardiology', detail: 'Heart and circulation', icon: Heartbeat },
-  { name: 'Dermatology', detail: 'Skin, hair and nails', icon: FirstAidKit },
-  { name: 'Orthopaedics', detail: 'Bones, joints and mobility', icon: Stethoscope },
-]
+function getSpecializationIcon(name = '') {
+  const lower = name.toLowerCase()
+  if (lower.includes('cardio') || lower.includes('heart')) return Heartbeat
+  if (lower.includes('pediatric') || lower.includes('child')) return Stethoscope
+  if (lower.includes('derma') || lower.includes('skin')) return FirstAidKit
+  return Stethoscope
+}
 
 function getLocalDateValue() {
   const now = new Date()
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
-const benefits = [
-  { icon: ShieldCheck, title: 'Verified care providers', description: 'Clinic and doctor information designed to be clear and trustworthy.' },
-  { icon: CalendarCheck, title: 'Convenient appointments', description: 'Find a suitable clinic and choose an appointment time that works.' },
-  { icon: Clock, title: 'Less waiting, more clarity', description: 'Keep appointment details and updates together in one place.' },
-]
-
 function App() {
   const [specialty, setSpecialty] = useState('')
   const [location, setLocation] = useState('')
+  const [doctorNameQuery, setDoctorNameQuery] = useState('')
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [searchMessage, setSearchMessage] = useState('')
   const [searchDate, setSearchDate] = useState(getLocalDateValue)
   const [searchResults, setSearchResults] = useState([])
+  const [availableSpecializations, setAvailableSpecializations] = useState([])
+  const [initialLoading, setInitialLoading] = useState(true)
+  const [discoveryError, setDiscoveryError] = useState('')
   const [searchLoading, setSearchLoading] = useState(false)
   const [availabilityByService, setAvailabilityByService] = useState({})
   const [availabilityLoading, setAvailabilityLoading] = useState('')
@@ -74,6 +78,125 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [user, setUser] = useState(null)
+  const [doctorProfile, setDoctorProfile] = useState(null)
+  const [doctorAffiliations, setDoctorAffiliations] = useState([])
+
+  const displayedClinics = useMemo(() => {
+    if (!doctorNameQuery.trim()) return searchResults
+    const query = doctorNameQuery.trim().toLowerCase()
+    return searchResults
+      .map((clinic) => {
+        const matchingDoctors = (clinic.doctors ?? []).filter((doc) =>
+          doc.full_name?.toLowerCase().includes(query)
+        )
+        if (matchingDoctors.length === 0) return null
+        return {
+          ...clinic,
+          doctors: matchingDoctors,
+        }
+      })
+      .filter(Boolean)
+  }, [searchResults, doctorNameQuery])
+
+  const drawerRef = useRef(null)
+  const toggleButtonRef = useRef(null)
+  const prevMobileNavOpenRef = useRef(mobileNavOpen)
+
+  useEffect(() => {
+    if (!mobileNavOpen) {
+      if (prevMobileNavOpenRef.current && toggleButtonRef.current) {
+        toggleButtonRef.current.focus()
+      }
+      prevMobileNavOpenRef.current = false
+      return undefined
+    }
+
+    prevMobileNavOpenRef.current = true
+
+    const focusTimer = setTimeout(() => {
+      const drawer = drawerRef.current
+      if (!drawer) return
+      const focusable = drawer.querySelectorAll(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+      if (focusable.length > 0) {
+        focusable[0].focus()
+      }
+    }, 50)
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMobileNavOpen(false)
+        return
+      }
+
+      if (event.key === 'Tab') {
+        const drawer = drawerRef.current
+        if (!drawer) return
+        const focusable = Array.from(
+          drawer.querySelectorAll(
+            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        )
+        if (focusable.length === 0) {
+          event.preventDefault()
+          return
+        }
+
+        const firstElement = focusable[0]
+        const lastElement = focusable[focusable.length - 1]
+
+        if (event.shiftKey) {
+          if (document.activeElement === firstElement || !drawer.contains(document.activeElement)) {
+            event.preventDefault()
+            lastElement.focus()
+          }
+        } else {
+          if (document.activeElement === lastElement || !drawer.contains(document.activeElement)) {
+            event.preventDefault()
+            firstElement.focus()
+          }
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    return () => {
+      clearTimeout(focusTimer)
+      document.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = prevOverflow
+    }
+  }, [mobileNavOpen])
+
+  useEffect(() => {
+    let active = true
+    async function loadInitialDiscovery() {
+      setInitialLoading(true)
+      setDiscoveryError('')
+      try {
+        const result = await publicApiRequest('/api/v1/discovery')
+        if (!active) return
+        const clinics = result.clinics ?? []
+        setSearchResults(clinics)
+        setAvailableSpecializations(result.specializations ?? [])
+        setDoctorDirectoryOptions({
+          clinics,
+          specializations: result.specializations ?? [],
+        })
+      } catch (error) {
+        if (!active) return
+        setDiscoveryError(error.message || 'Unable to connect to the clinic directory.')
+      } finally {
+        if (active) setInitialLoading(false)
+      }
+    }
+    void loadInitialDiscovery()
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -144,6 +267,26 @@ function App() {
     void loadPendingAffiliations()
     return () => { active = false }
   }, [user, appointmentActor.isClinicAdmin])
+
+  useEffect(() => {
+    if (!user || !appointmentActor.isDoctor) return undefined
+    let active = true
+
+    async function loadDoctorAffiliations() {
+      try {
+        const result = await apiRequest('/api/v1/doctor-affiliations/mine')
+        if (active && result?.isDoctor) {
+          setDoctorProfile(result.doctor)
+          setDoctorAffiliations(result.affiliations ?? [])
+        }
+      } catch {
+        // Handled silently
+      }
+    }
+
+    void loadDoctorAffiliations()
+    return () => { active = false }
+  }, [user, appointmentActor.isDoctor])
 
   function openAuth(mode) {
     setAuthMode(mode)
@@ -249,38 +392,59 @@ function App() {
   async function handleSignOut() {
     if (!supabase) return
     setAuthError('')
+    setDoctorProfile(null)
+    setDoctorAffiliations([])
+    setMyAppointments([])
     const { error } = await supabase.auth.signOut()
     if (error) setAuthError(error.message)
     else setAuthMessage('You have been signed out.')
   }
 
-  async function handleSearch(event) {
-    event.preventDefault()
+  async function performSearch(overrideSpecialty, overrideLocation) {
     if (searchLoading) return
+    const activeSpecialty = overrideSpecialty !== undefined ? overrideSpecialty : specialty
+    const activeLocation = overrideLocation !== undefined ? overrideLocation : location
     setSearchLoading(true)
     setSearchMessage('')
     setBookingMessage('')
+    setDiscoveryError('')
     setAvailabilityByService({})
     try {
       const params = new URLSearchParams()
-      if (specialty.trim()) params.set('specialty', specialty.trim())
-      if (location.trim()) params.set('city', location.trim())
+      if (activeSpecialty.trim()) params.set('specialty', activeSpecialty.trim())
+      if (activeLocation.trim()) params.set('city', activeLocation.trim())
       const query = params.toString()
       const result = await publicApiRequest(`/api/v1/discovery${query ? `?${query}` : ''}`)
       const clinics = result.clinics ?? []
       setSearchResults(clinics)
-      const doctorCount = clinics.reduce((total, clinic) => total + (clinic.doctors?.length ?? 0), 0)
-      setSearchMessage(
-        clinics.length
-          ? `Found ${clinics.length} clinic(s) and ${doctorCount} approved doctor affiliation(s).`
-          : 'No approved clinics or doctors match those filters yet.',
-      )
+      if (result.specializations?.length) {
+        setAvailableSpecializations(result.specializations)
+      }
+      if (activeSpecialty.trim() || activeLocation.trim()) {
+        setSearchMessage(
+          clinics.length
+            ? `Found ${clinics.length} clinic(s) matching your criteria.`
+            : 'No clinics match those filters. Clear filters to view all clinics.',
+        )
+      }
     } catch (error) {
       setSearchResults([])
       setSearchMessage(error.message || 'Clinic search is temporarily unavailable.')
     } finally {
       setSearchLoading(false)
     }
+  }
+
+  function handleSearch(event) {
+    if (event) event.preventDefault()
+    performSearch()
+  }
+
+  function handleResetFilters() {
+    setSpecialty('')
+    setLocation('')
+    setDoctorNameQuery('')
+    performSearch('', '')
   }
 
   async function handleCheckSlots(serviceId) {
@@ -316,20 +480,34 @@ function App() {
     }
   }
 
-  async function handleDoctorApplicationSubmit(event) {
-    event.preventDefault()
+  async function handleDoctorApplicationSubmit(eventOrPayload) {
+    if (eventOrPayload && eventOrPayload.preventDefault) {
+      eventOrPayload.preventDefault()
+    }
     if (doctorApplyLoading) return
     setDoctorApplyLoading(true)
     setDoctorApplyMessage('')
     try {
+      const payload = eventOrPayload && !eventOrPayload.preventDefault
+        ? eventOrPayload
+        : doctorApplyForm
       await apiRequest('/api/v1/doctors/onboard', {
         method: 'POST',
-        body: JSON.stringify(doctorApplyForm),
+        body: JSON.stringify(payload),
       })
       setDoctorApplyOpen(false)
-      setDoctorApplyMessage('Doctor profile submitted. The selected clinic must approve the affiliation before the profile appears in public search.')
+      setDoctorApplyMessage('Doctor affiliation requested successfully. The clinic administrator will review your application.')
       const refreshed = await apiRequest('/api/v1/appointments/mine')
       setAppointmentActor(refreshed.actor ?? { isPatient: false, isDoctor: false, isClinicAdmin: false })
+      try {
+        const affRes = await apiRequest('/api/v1/doctor-affiliations/mine')
+        if (affRes?.isDoctor) {
+          setDoctorProfile(affRes.doctor)
+          setDoctorAffiliations(affRes.affiliations ?? [])
+        }
+      } catch {
+        // Silently continue
+      }
     } catch (error) {
       setDoctorApplyMessage(error.message || 'Doctor onboarding could not be submitted.')
     } finally {
@@ -337,14 +515,14 @@ function App() {
     }
   }
 
-  async function handleAffiliationReview(affiliationId, decision) {
+  async function handleAffiliationReview(affiliationId, decision, reason) {
     if (affiliationActionLoading) return
     setAffiliationActionLoading(affiliationId)
     setAffiliationMessage('')
     try {
       await apiRequest(`/api/v1/doctor-affiliations/${affiliationId}/review`, {
         method: 'POST',
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, reason }),
       })
       setAffiliationMessage(decision === 'approved'
         ? 'Doctor affiliation approved. The doctor can now appear in clinic discovery.'
@@ -358,14 +536,18 @@ function App() {
     }
   }
 
-  async function handleStaffAppointmentAction(appointmentId, action) {
+  async function handleStaffAppointmentAction(appointmentId, action, reason) {
     if (appointmentActionLoading) return
     setAppointmentActionLoading(appointmentId)
     setAppointmentActionMessage('')
     try {
+      const body = {}
+      if (action === 'reject') {
+        body.reason = reason || 'Rejected by clinic/doctor staff'
+      }
       const result = await apiRequest(`/api/v1/appointments/${appointmentId}/${action}`, {
         method: 'POST',
-        body: JSON.stringify(action === 'reject' ? { reason: 'Rejected by clinic staff' } : {}),
+        body: JSON.stringify(body),
       })
       const labels = {
         approve: 'Appointment approved.',
@@ -385,7 +567,7 @@ function App() {
     }
   }
 
-  async function handleCancelAppointment(appointmentId) {
+  async function handleCancelAppointment(appointmentId, reason) {
     if (appointmentActionLoading) return
     setAppointmentActionLoading(appointmentId)
     setAppointmentActionMessage('')
@@ -394,7 +576,7 @@ function App() {
         method: 'POST',
         body: JSON.stringify({
           idempotencyKey: globalThis.crypto.randomUUID(),
-          ...(appointmentActor.isClinicAdmin ? { reason: 'Cancelled by clinic administrator' } : {}),
+          reason: reason || (appointmentActor.isClinicAdmin ? 'Cancelled by clinic administrator' : undefined),
         }),
       })
       setAppointmentActionMessage(
@@ -474,30 +656,146 @@ function App() {
 
   return (
     <div className="site-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="site-header">
         <a className="brand" href="#" aria-label="MEDISLOT home">
           <span className="brand-mark"><Heartbeat size={23} weight="bold" /></span>
           <span>medi<span>slot</span></span>
         </a>
         <nav className="main-nav" aria-label="Main navigation">
+          <a href="#clinics">Clinics</a>
           <a href="#specialties">Specialities</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#why-medIslot">Why MEDISLOT</a>
+          <a href="#my-appointments">
+            {appointmentActor.isClinicAdmin ? 'Clinic Admin Portal' : appointmentActor.isDoctor ? 'Doctor Workspace' : 'My Appointments'}
+          </a>
+          <a href="#about">About</a>
         </nav>
         <div className="header-actions">
           {user ? (
             <>
-              <span className="account-label">{user.email}</span>
+              <span className="account-label" title={user.email}>{user.user_metadata?.full_name || user.email}</span>
               <button className="login-link account-button" type="button" onClick={handleSignOut}>Log out</button>
             </>
           ) : (
             <>
               <button className="login-link account-button" type="button" onClick={() => openAuth('login')}>Log in</button>
-              <button className="button button-dark button-small" type="button" onClick={() => openAuth('signup')}>Get started <ArrowRight size={16} /></button>
+              <button className="button button-primary button-small" type="button" onClick={() => openAuth('signup')}>Get started <ArrowRight size={16} /></button>
             </>
           )}
+          <button
+            ref={toggleButtonRef}
+            className="mobile-nav-toggle"
+            type="button"
+            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileNavOpen}
+            aria-controls="mobile-navigation-drawer"
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+          >
+            {mobileNavOpen ? <X size={22} weight="bold" /> : <List size={22} weight="bold" />}
+          </button>
         </div>
       </header>
+
+      {mobileNavOpen && (
+        <div
+          className="mobile-nav-backdrop"
+          role="presentation"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <nav
+            ref={drawerRef}
+            className="mobile-nav-drawer"
+            id="mobile-navigation-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mobile-nav-header">
+              <span className="brand-mark"><Heartbeat size={20} weight="bold" /></span>
+              <span className="mobile-nav-title">Navigation</span>
+              <button
+                className="mobile-nav-close"
+                type="button"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                <X size={20} weight="bold" />
+              </button>
+            </div>
+            <div className="mobile-nav-links">
+              <a
+                href="#clinics"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                Clinics
+              </a>
+              <a
+                href="#specialties"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                Specialities
+              </a>
+              <a
+                href="#my-appointments"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                {appointmentActor.isClinicAdmin
+                  ? 'Clinic Admin Portal'
+                  : appointmentActor.isDoctor
+                    ? 'Doctor Workspace'
+                    : 'My Appointments'}
+              </a>
+              <a
+                href="#about"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                About
+              </a>
+            </div>
+            <div className="mobile-nav-footer">
+              {user ? (
+                <div className="mobile-nav-user">
+                  <span className="mobile-user-name">{user.user_metadata?.full_name || user.email}</span>
+                  <button
+                    className="button button-outline button-small"
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false)
+                      handleSignOut()
+                    }}
+                  >
+                    Log out
+                  </button>
+                </div>
+              ) : (
+                <div className="mobile-nav-auth-actions">
+                  <button
+                    className="button button-outline button-small"
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false)
+                      openAuth('login')
+                    }}
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    className="button button-primary button-small"
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false)
+                      openAuth('signup')
+                    }}
+                  >
+                    Get started
+                  </button>
+                </div>
+              )}
+            </div>
+          </nav>
+        </div>
+      )}
 
       <>
       {authMode && (
@@ -546,22 +844,47 @@ function App() {
           </section>
         </div>
       )}
-      <main>
+      <main id="main-content" tabIndex="-1">
+        {/* Split-Screen Action Hero */}
         <section className="hero-section">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-dot" /> HEALTHCARE, MADE SIMPLER</div>
+            <div className="eyebrow"><span className="eyebrow-dot" /> CLINIC APPOINTMENT SCHEDULING</div>
             <h1>Good health starts with <span>the right appointment.</span></h1>
-            <p className="hero-description">Find clinics, explore verified doctors and make your next healthcare appointment with more confidence.</p>
-            <div className="hero-points">
-              <span><CheckCircle size={17} weight="fill" /> Multiple clinics</span>
-              <span><CheckCircle size={17} weight="fill" /> Clear appointment details</span>
+            <p className="hero-description">MEDISLOT brings multiple medical clinics and consultation schedules together in one place. Explore participating clinics, find doctors by speciality or name, and book your visit directly with real-time slot availability.</p>
+
+            <div className="hero-clinic-summary">
+              <div className="hero-summary-card">
+                <span className="summary-label">Matching Clinics</span>
+                <span className="summary-value">
+                  {displayedClinics.length > 0
+                    ? `${displayedClinics.length} ${displayedClinics.length === 1 ? 'clinic available' : 'clinics available'}`
+                    : 'No clinics match'}
+                </span>
+                <span className="summary-desc">
+                  {specialty || location || doctorNameQuery.trim()
+                    ? 'Filtered by active criteria'
+                    : 'Multi-clinic healthcare options'}
+                </span>
+              </div>
+              <div className="hero-summary-card">
+                <span className="summary-label">Medical Specialities</span>
+                <span className="summary-value">
+                  {availableSpecializations.length > 0 ? `${availableSpecializations.length} specialities` : 'Specialist care'}
+                </span>
+                <span className="summary-desc">From general medicine to cardiology</span>
+              </div>
+              <div className="hero-summary-card">
+                <span className="summary-label">Booking Mode</span>
+                <span className="summary-value">Direct & approval slots</span>
+                <span className="summary-desc">Real-time availability</span>
+              </div>
             </div>
           </div>
 
           <div className="search-panel">
             <div className="search-panel-heading">
               <div>
-                <span className="panel-kicker">FIND THE CARE YOU NEED</span>
+                <span className="panel-kicker">FIND & BOOK AN APPOINTMENT</span>
                 <h2>Search for a doctor</h2>
               </div>
               <span className="search-icon"><MagnifyingGlass size={21} /></span>
@@ -571,349 +894,471 @@ function App() {
               <div className="field-wrap">
                 <Stethoscope size={19} />
                 <select id="specialty" value={specialty} onChange={(event) => setSpecialty(event.target.value)}>
-                  <option value="">Choose a speciality</option>
-                  <option>General physician</option>
-                  <option>Cardiology</option>
-                  <option>Dermatology</option>
-                  <option>Orthopaedics</option>
-                  <option>Paediatrics</option>
-                  <option>Gynaecology</option>
+                  <option value="">All specialities</option>
+                  {availableSpecializations.map((spec) => (
+                    <option key={spec.id} value={spec.name}>{spec.name}</option>
+                  ))}
                 </select>
                 <CaretDown className="field-caret" size={16} />
               </div>
               <label htmlFor="location">City</label>
               <div className="field-wrap">
                 <MapPin size={19} />
-                <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Enter a city" />
+                <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="e.g. Bengaluru, Chennai" />
+              </div>
+              <label htmlFor="doctor-name">Doctor name</label>
+              <div className="field-wrap">
+                <User size={19} />
+                <input id="doctor-name" value={doctorNameQuery} onChange={(event) => setDoctorNameQuery(event.target.value)} placeholder="e.g. Dr. Anita Sharma" />
               </div>
               <label htmlFor="appointment-date">Appointment date</label>
               <div className="field-wrap date-field-wrap">
                 <CalendarCheck size={19} />
                 <input id="appointment-date" type="date" min={getLocalDateValue()} value={searchDate} onChange={(event) => { setSearchDate(event.target.value); setAvailabilityByService({}); }} />
               </div>
-              <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
-                {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
-              </button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
+                  {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
+                </button>
+                {(specialty || location || doctorNameQuery) && (
+                  <button className="button button-outline" type="button" onClick={handleResetFilters} title="Reset filters" aria-label="Reset filters">
+                    <ArrowCounterClockwise size={16} />
+                  </button>
+                )}
+              </div>
               {searchMessage && <p className="search-feedback" role="status">{searchMessage}</p>}
             </form>
-            <div className="search-panel-foot"><ShieldCheck size={16} /> Your healthcare journey, organised in one place.</div>
+            <div className="search-panel-foot"><ShieldCheck size={16} /> Multi-clinic appointment scheduling platform.</div>
           </div>
-          <div className="hero-decoration decoration-one" />
-          <div className="hero-decoration decoration-two" />
         </section>
 
-        {searchResults.length > 0 && (
-          <section className="content-section live-results-section" aria-labelledby="live-results-title">
-            <div className="section-heading">
-              <div><span className="section-kicker">LIVE CLINIC DIRECTORY</span><h2 id="live-results-title">Available care options</h2></div>
-              <p>Only active clinics and approved doctor affiliations are shown.</p>
+        {/* Practitioner & Clinic Directory with Department Navigation */}
+        <section className="content-section directory-section" id="clinics" aria-labelledby="live-results-title">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">PRACTITIONER & CLINIC DIRECTORY</span>
+              <h2 id="live-results-title">Available care options</h2>
             </div>
-            {bookingMessage && <p className="booking-feedback" role="status">{bookingMessage}</p>}
-            <div className="live-clinic-list">
-              {searchResults.map((clinic) => (
-                <article className="live-clinic-card" key={clinic.id}>
-                  <div className="live-clinic-heading">
-                    <div>
-                      <h3>{clinic.name}</h3>
-                      <p>{[clinic.address_line1, clinic.locality, clinic.city, clinic.state].filter(Boolean).join(', ')}</p>
-                    </div>
-                    <span className="clinic-timezone">{clinic.timezone}</span>
-                  </div>
-                  {clinic.doctors.length === 0 ? (
-                    <p className="empty-clinic-note">No approved doctors are currently listed for this clinic.</p>
-                  ) : (
-                    <div className="live-doctor-list">
-                      {clinic.doctors.map((doctor) => (
-                        <div className="live-doctor-card" key={doctor.doctor_clinic_id}>
-                          <div className="live-doctor-heading">
-                            <strong>{doctor.full_name}</strong>
-                            {doctor.professional_title && <span>{doctor.professional_title}</span>}
+            <p>Participating clinics and doctors from the directory.</p>
+          </div>
+
+          {initialLoading && <p className="appointment-state">Loading clinics and care options…</p>}
+          {discoveryError && (
+            <div className="booking-feedback error" role="alert">
+              {discoveryError}
+              <button className="button button-outline" type="button" onClick={() => performSearch()} style={{ marginLeft: '12px' }}>Retry</button>
+            </div>
+          )}
+          {searchMessage && <p className="search-feedback" role="status">{searchMessage}</p>}
+          {bookingMessage && <p className="booking-feedback" role="status">{bookingMessage}</p>}
+
+          <div className="directory-container">
+            {/* Department / Specialization Sidebar on Left */}
+            <aside className="department-sidebar" id="specialties" aria-label="Medical departments">
+              <div className="department-sidebar-header">
+                <h3>Departments</h3>
+                <span className="department-count">{availableSpecializations.length} specialities</span>
+              </div>
+              <div className="department-nav-list" role="tablist" aria-label="Specialization filter">
+                <button
+                  type="button"
+                  className={`department-nav-item ${!specialty ? 'active' : ''}`}
+                  onClick={() => {
+                    setSpecialty('')
+                    performSearch('', location)
+                  }}
+                  aria-pressed={!specialty}
+                >
+                  <span className="dept-icon"><Stethoscope size={18} weight="bold" /></span>
+                  <span className="dept-text">
+                    <strong>All Specialities</strong>
+                    <small>View all care options</small>
+                  </span>
+                </button>
+                {availableSpecializations.map((spec) => {
+                  const Icon = getSpecializationIcon(spec.name)
+                  const isSelected = specialty === spec.name
+                  return (
+                    <button
+                      key={spec.id || spec.name}
+                      type="button"
+                      className={`department-nav-item ${isSelected ? 'active' : ''}`}
+                      onClick={() => {
+                        setSpecialty(spec.name)
+                        performSearch(spec.name, location)
+                      }}
+                      aria-pressed={isSelected}
+                    >
+                      <span className="dept-icon"><Icon size={18} weight="bold" /></span>
+                      <span className="dept-text">
+                        <strong>{spec.name}</strong>
+                        <small>{spec.description || 'Clinical consultations'}</small>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </aside>
+
+            {/* Doctor and Clinic Results Panel on Right */}
+            <div className="directory-results-panel">
+              {!initialLoading && !searchLoading && displayedClinics.length === 0 && !discoveryError && (
+                <div className="empty-discovery-state">
+                  <p className="appointment-state">No clinics or doctors match your selected filters.</p>
+                  <button className="button button-outline" type="button" onClick={handleResetFilters}>
+                    <ArrowCounterClockwise size={15} /> Reset filters & view all clinics
+                  </button>
+                </div>
+              )}
+
+              <div className="live-clinic-list">
+                {displayedClinics.map((clinic) => {
+                  const fullClinicAddr = [
+                    clinic.address_line1,
+                    clinic.address_line2,
+                    clinic.locality,
+                    clinic.city,
+                    clinic.state,
+                    clinic.postal_code,
+                  ].filter(Boolean).join(', ')
+
+                  return (
+                    <article className="live-clinic-card" key={clinic.id}>
+                      <div className="live-clinic-heading">
+                        <div className="clinic-main-info">
+                          <div className="clinic-title-row">
+                            <h3>{clinic.name}</h3>
+                            <span className="clinic-timezone">{clinic.timezone}</span>
                           </div>
-                          {doctor.bio && <p>{doctor.bio}</p>}
-                          <div className="live-service-list">
-                            {doctor.services.map((service) => (
-                              <div className="live-service" key={service.id}>
-                                <div>
-                                  <strong>{service.display_name}</strong>
-                                  <small>{service.duration_minutes} minutes{service.consultation_fee != null ? ` · ₹${service.consultation_fee}` : ''}</small>
+                          {clinic.description && <p className="clinic-desc">{clinic.description}</p>}
+                          {fullClinicAddr && (
+                            <p className="clinic-location">
+                              <MapPin size={15} />
+                              <span>{fullClinicAddr}</span>
+                            </p>
+                          )}
+                          <div className="clinic-contact-info">
+                            {clinic.contact_phone && (
+                              <a href={`tel:${clinic.contact_phone}`} className="clinic-contact-link">
+                                <Phone size={14} /> {clinic.contact_phone}
+                              </a>
+                            )}
+                            {clinic.contact_email && (
+                              <a href={`mailto:${clinic.contact_email}`} className="clinic-contact-link">
+                                <EnvelopeSimple size={14} /> {clinic.contact_email}
+                              </a>
+                            )}
+                            {fullClinicAddr && (
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([clinic.name, fullClinicAddr].join(', '))}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="clinic-contact-link map-link"
+                              >
+                                <MapPin size={14} /> Directions
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {clinic.specializations && clinic.specializations.length > 0 && (
+                        <div className="clinic-specializations-bar">
+                          <span className="clinic-spec-label"><Tag size={13} /> Specializations:</span>
+                          <div className="clinic-spec-tags">
+                            {clinic.specializations.map((spec) => (
+                              <span className="clinic-spec-tag" key={spec.id}>{spec.name}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {clinic.doctors.length === 0 ? (
+                        <div className="empty-clinic-note-box">
+                          <p className="empty-clinic-note">No approved doctors are currently listed for this clinic. Consultation services and booking slots will appear once practitioner schedules are approved.</p>
+                        </div>
+                      ) : (
+                        <div className="doctor-directory-table">
+                          <div className="doctor-directory-table-head">
+                            <span>Doctor & Credentials</span>
+                            <span>Consultation Services & Available Slots</span>
+                          </div>
+                          <div className="live-doctor-list">
+                            {clinic.doctors.map((doctor) => (
+                              <div className="doctor-directory-row" key={doctor.doctor_clinic_id}>
+                                <div className="doctor-info-col">
+                                  <div className="doctor-avatar-badge">
+                                    <User size={22} weight="bold" />
+                                  </div>
+                                  <div className="doctor-details">
+                                    <h4 className="doctor-name">{doctor.full_name}</h4>
+                                    {doctor.professional_title && (
+                                      <span className="doctor-title">{doctor.professional_title}</span>
+                                    )}
+                                    <span className="doctor-clinic-affiliation">
+                                      Affiliated with {clinic.name}
+                                    </span>
+                                    {doctor.bio && <p className="doctor-bio">{doctor.bio}</p>}
+                                  </div>
                                 </div>
-                                <button className="button button-outline" type="button" onClick={() => handleCheckSlots(service.id)} disabled={availabilityLoading === service.id}>
-                                  {availabilityLoading === service.id ? 'Checking…' : 'View slots'}
-                                </button>
-                                {availabilityByService[service.id] && (
-                                  <div className="slot-list">
-                                    {availabilityByService[service.id].length === 0 ? (
-                                      <span className="empty-slots">No available slots on this date.</span>
-                                    ) : availabilityByService[service.id].map((slot) => (
-                                      <button
-                                        className="slot-button"
-                                        type="button"
-                                        key={slot.slot_start_at}
-                                        onClick={() => handleBookSlot(service.id, slot)}
-                                        disabled={bookingLoading === `${service.id}:${slot.slot_start_at}`}
-                                      >
-                                        {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}
-                                        {bookingLoading === `${service.id}:${slot.slot_start_at}` ? ' · Booking…' : ' · Book'}
-                                      </button>
+
+                                <div className="doctor-services-col">
+                                  <div className="live-service-list">
+                                    {doctor.services.map((service) => (
+                                      <div className="live-service" key={service.id}>
+                                        <div className="service-info">
+                                          <strong>{service.display_name}</strong>
+                                          <small className="service-duration">{service.duration_minutes} min consultation</small>
+                                        </div>
+                                        <button
+                                          className="button button-outline button-small"
+                                          type="button"
+                                          onClick={() => handleCheckSlots(service.id)}
+                                          disabled={availabilityLoading === service.id}
+                                        >
+                                          {availabilityLoading === service.id ? 'Checking…' : 'View slots'}
+                                        </button>
+                                        {availabilityByService[service.id] && (
+                                          <div className="slot-list">
+                                            {availabilityByService[service.id].length === 0 ? (
+                                              <span className="empty-slots">No open slots on selected date.</span>
+                                            ) : (
+                                              availabilityByService[service.id].map((slot) => (
+                                                <button
+                                                  className="slot-button"
+                                                  type="button"
+                                                  key={slot.slot_start_at}
+                                                  onClick={() => handleBookSlot(service.id, slot)}
+                                                  disabled={bookingLoading === `${service.id}:${slot.slot_start_at}`}
+                                                  title={`Book slot at ${new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}`}
+                                                >
+                                                  <span className="slot-time">
+                                                    {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}
+                                                  </span>
+                                                  <span className="slot-action-label">
+                                                    {bookingLoading === `${service.id}:${slot.slot_start_at}` ? ' · Booking…' : ' · Book'}
+                                                  </span>
+                                                </button>
+                                              ))
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
                                     ))}
                                   </div>
-                                )}
+                                </div>
                               </div>
                             ))}
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {user && (
-          <section className="content-section appointments-section" aria-labelledby="my-appointments-title">
-            <div className="section-heading">
-              <div><span className="section-kicker">YOUR MEDISLOT ACTIVITY</span><h2 id="my-appointments-title">Your appointments</h2></div>
-              <p>Appointment access is restricted by your authenticated account and clinic role.</p>
-            </div>
-            {appointmentsLoading && <p className="appointment-state">Loading your appointments…</p>}
-            {appointmentsError && <p className="booking-feedback" role="alert">{appointmentsError}</p>}
-            {!appointmentActor.isDoctor && (
-              <div className="doctor-onboarding-panel">
-                <div className="affiliation-review-heading">
-                  <div><span className="section-kicker">PROVIDER ACCESS</span><h3>Join MEDISLOT as a doctor</h3></div>
-                  {!doctorApplyOpen && <button className="button button-outline" type="button" onClick={openDoctorApplication}>Apply as doctor</button>}
-                </div>
-                {doctorApplyMessage && <p className="booking-feedback" role="status">{doctorApplyMessage}</p>}
-                {doctorApplyOpen && (
-                  <form className="doctor-onboarding-form" onSubmit={handleDoctorApplicationSubmit}>
-                    <label>Full name<input required maxLength="120" value={doctorApplyForm.fullName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
-                    <label>Phone number (E.164)<input required pattern="[+][1-9][0-9]{7,14}" placeholder="+919876543210" value={doctorApplyForm.phoneE164} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, phoneE164: event.target.value }))} /></label>
-                    <label>Professional title<input maxLength="160" placeholder="Consultant" value={doctorApplyForm.professionalTitle} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, professionalTitle: event.target.value }))} /></label>
-                    <label>Clinic<select required value={doctorApplyForm.clinicId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, clinicId: event.target.value }))}><option value="">Choose a clinic</option>{doctorDirectoryOptions.clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name} · {clinic.city}</option>)}</select></label>
-                    <label>Specialization<select required value={doctorApplyForm.specializationId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, specializationId: event.target.value }))}><option value="">Choose a specialization</option>{doctorDirectoryOptions.specializations.map((specialization) => <option key={specialization.id} value={specialization.id}>{specialization.name}</option>)}</select></label>
-                    <label>Service name<input required minLength="2" maxLength="160" value={doctorApplyForm.serviceName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, serviceName: event.target.value }))} /></label>
-                    <label className="doctor-bio-field">Short professional bio<textarea maxLength="4000" rows="3" value={doctorApplyForm.bio} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, bio: event.target.value }))} /></label>
-                    <div className="doctor-onboarding-actions">
-                      <button className="button button-outline" type="button" onClick={() => setDoctorApplyOpen(false)}>Close</button>
-                      <button className="button button-primary" type="submit" disabled={doctorApplyLoading || doctorDirectoryOptions.clinics.length === 0 || doctorDirectoryOptions.specializations.length === 0}>{doctorApplyLoading ? 'Submitting…' : 'Submit application'}</button>
-                    </div>
-                    {doctorDirectoryOptions.clinics.length === 0 && <p className="appointment-state">No active clinics are configured yet. Clinic options will appear when an administrator adds clinics.</p>}
-                  </form>
-                )}
-              </div>
-            )}
-            {appointmentActor.isClinicAdmin && (
-              <div className="affiliation-review-panel">
-                <div className="affiliation-review-heading">
-                  <div><span className="section-kicker">CLINIC ADMINISTRATION</span><h3>Doctor affiliation requests</h3></div>
-                  <span>{pendingAffiliations.length} pending</span>
-                </div>
-                {affiliationsLoading && <p className="appointment-state">Loading affiliation requests…</p>}
-                {affiliationMessage && <p className="booking-feedback" role="status">{affiliationMessage}</p>}
-                {!affiliationsLoading && pendingAffiliations.length === 0 && (
-                  <p className="appointment-state">There are no pending doctor requests for your clinics.</p>
-                )}
-                <div className="pending-affiliation-list">
-                  {pendingAffiliations.map((affiliation) => (
-                    <article className="pending-affiliation-card" key={affiliation.affiliation_id}>
-                      <div>
-                        <strong>{affiliation.doctor_full_name}</strong>
-                        <span>{affiliation.professional_title || 'Doctor'} · {affiliation.clinic_name}</span>
-                        {affiliation.bio && <p>{affiliation.bio}</p>}
-                        <small>Requested {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(affiliation.requested_at))}</small>
-                      </div>
-                      <div className="appointment-actions">
-                        <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'approved')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
-                          {affiliationActionLoading === affiliation.affiliation_id ? 'Saving…' : 'Approve'}
-                        </button>
-                        <button className="button button-outline" type="button" onClick={() => handleAffiliationReview(affiliation.affiliation_id, 'rejected')} disabled={affiliationActionLoading === affiliation.affiliation_id}>
-                          Reject
-                        </button>
-                      </div>
+                      )}
                     </article>
-                  ))}
-                </div>
+                  )
+                })}
               </div>
-            )}
-            {appointmentActor.isClinicAdmin && <ClinicAdminAnalyticsPanel />}
-            {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && (
-              <ScheduleManagementPanel
-                isClinicAdmin={appointmentActor.isClinicAdmin}
-                isDoctor={appointmentActor.isDoctor}
-              />
-            )}
-            {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
-            {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
-              <p className="appointment-state">No appointments are linked to this account yet.</p>
-            )}
-            <div className="appointment-list">
-              {myAppointments.map((appointment) => (
-                <article className="appointment-card" key={appointment.id}>
-                  <div>
-                    <span className={`appointment-status status-${appointment.status}`}>{appointment.status.replaceAll('_', ' ')}</span>
-                    <strong>{appointment.booking_reference}</strong>
-                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.patient?.full_name && (
-                      <small>Patient: {appointment.patient.full_name}{appointment.patient.phone_e164 ? ` · ${appointment.patient.phone_e164}` : ''}</small>
-                    )}
-                    <small>{new Intl.DateTimeFormat('en-IN', {
-                      timeZone: appointment.clinic_timezone,
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    }).format(new Date(appointment.scheduled_start_at))}</small>
-                  </div>
-                  <div className="appointment-actions">
-                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.status === 'pending' && (
-                      <>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          onClick={() => handleStaffAppointmentAction(appointment.id, 'approve')}
-                          disabled={appointmentActionLoading === appointment.id}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          onClick={() => handleStaffAppointmentAction(appointment.id, 'reject')}
-                          disabled={appointmentActionLoading === appointment.id}
-                        >
-                          Reject
-                        </button>
-                      </>
-                    )}
-                    {appointmentActor.isDoctor && appointment.status === 'confirmed' && (
-                      <button
-                        className="button button-outline"
-                        type="button"
-                        onClick={() => handleStaffAppointmentAction(appointment.id, 'complete')}
-                        disabled={appointmentActionLoading === appointment.id}
-                      >
-                        Mark completed
-                      </button>
-                    )}
-                    {(appointmentActor.isDoctor || appointmentActor.isClinicAdmin) && appointment.status === 'confirmed' && (
-                      <button
-                        className="button button-outline"
-                        type="button"
-                        onClick={() => handleStaffAppointmentAction(appointment.id, 'no-show')}
-                        disabled={appointmentActionLoading === appointment.id}
-                      >
-                        Mark no-show
-                      </button>
-                    )}
-                    {canCancelAppointments && appointment.status === 'confirmed' && (
-                      <>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
-                          disabled={availabilityLoading === appointment.doctor_clinic_service_id}
-                        >
-                          {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
-                        </button>
-                        {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
-                          <div className="slot-list appointment-slot-list">
-                            {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
-                              <button
-                                className="slot-button"
-                                type="button"
-                                key={slot.slot_start_at}
-                                onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
-                                disabled={appointmentActionLoading === appointment.id}
-                              >
-                                {new Intl.DateTimeFormat('en-IN', {
-                                  timeZone: appointment.clinic_timezone,
-                                  dateStyle: 'medium',
-                                  timeStyle: 'short',
-                                }).format(new Date(slot.slot_start_at))}
-                                {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {(canCancelAppointments || appointmentActor.isClinicAdmin) && ['pending', 'confirmed'].includes(appointment.status) && (
-                      <button
-                        className="button button-outline"
-                        type="button"
-                        onClick={() => handleCancelAppointment(appointment.id)}
-                        disabled={appointmentActionLoading === appointment.id}
-                      >
-                        {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
-                      </button>
-                    )}
-                  </div>
-                </article>
-              ))}
             </div>
-          </section>
-        )}
-
-        <section className="trust-strip" aria-label="MEDISLOT features">
-          <div><span className="trust-icon"><MapPin size={19} /></span><span><strong>Multiple clinics</strong><small>Explore care options</small></span></div>
-          <div><span className="trust-icon"><Stethoscope size={19} /></span><span><strong>Doctor discovery</strong><small>Find the right specialist</small></span></div>
-          <div><span className="trust-icon"><CalendarCheck size={19} /></span><span><strong>Easy scheduling</strong><small>Plan your visit</small></span></div>
-          <div><span className="trust-icon"><VideoCamera size={19} /></span><span><strong>Care options</strong><small>Clinic service information</small></span></div>
+          </div>
         </section>
 
-        <section className="content-section specialties-section" id="specialties">
+        {/* Patient Appointments & Workspace Section */}
+        <section className="content-section appointments-section" id="my-appointments" aria-labelledby="my-appointments-title">
           <div className="section-heading">
-            <div><span className="section-kicker">EXPLORE BY SPECIALITY</span><h2>What kind of care do you need?</h2></div>
-            <p>Start with a speciality and find care that fits your needs.</p>
+            <div>
+              <span className="section-kicker">
+                {appointmentActor.isClinicAdmin
+                  ? 'CLINIC ADMINISTRATION'
+                  : appointmentActor.isDoctor
+                    ? 'DOCTOR WORKSPACE'
+                    : 'YOUR APPOINTMENT ACTIVITY'}
+              </span>
+              <h2 id="my-appointments-title">
+                {appointmentActor.isClinicAdmin
+                  ? 'Clinic Administration Portal'
+                  : appointmentActor.isDoctor
+                    ? 'Doctor Workspace & Appointments'
+                    : 'Your appointments'}
+              </h2>
+            </div>
+            <p>
+              {appointmentActor.isClinicAdmin
+                ? 'Manage clinic operating hours, booking confirmation policies, doctor affiliations, and operations.'
+                : appointmentActor.isDoctor
+                  ? 'Manage assigned patient appointments, consultation schedules, and clinic affiliations.'
+                  : 'Manage and track your healthcare visits, reschedule times, or cancel appointments.'}
+            </p>
           </div>
-          <div className="specialty-grid">
-            {specialties.map(({ name, detail, icon: Icon }) => (
-              <button className={specialty === name ? 'specialty-card selected' : 'specialty-card'} key={name} onClick={() => { setSpecialty(name); document.getElementById('specialty')?.focus(); }}>
-                <span className="specialty-icon"><Icon size={25} weight="duotone" /></span>
-                <span className="specialty-name">{name}</span>
-                <span className="specialty-detail">{detail}</span>
-                <ArrowRight className="specialty-arrow" size={18} />
-              </button>
-            ))}
+          {!user ? (
+            <div className="guest-appointments-prompt">
+              <p>Sign in with your patient, doctor, or clinic administrator account to view appointments and manage clinics.</p>
+              <div className="guest-auth-actions">
+                <button className="button button-primary" type="button" onClick={() => openAuth('login')}>
+                  Sign in
+                </button>
+                <button className="button button-outline" type="button" onClick={() => openAuth('signup')}>
+                  Create account
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {appointmentsLoading && <p className="appointment-state">Loading appointments…</p>}
+              {appointmentsError && <p className="booking-feedback error" role="alert">{appointmentsError}</p>}
+              {appointmentActionMessage && <p className="booking-feedback" role="status">{appointmentActionMessage}</p>}
+
+              {appointmentActor.isClinicAdmin ? (
+                <ClinicAdminDashboardPanel
+                  adminProfile={user}
+                  pendingAffiliations={pendingAffiliations}
+                  affiliationsLoading={affiliationsLoading}
+                  onAffiliationReview={handleAffiliationReview}
+                  affiliationActionLoading={affiliationActionLoading}
+                  affiliationMessage={affiliationMessage}
+                  appointments={myAppointments}
+                  onStaffAction={handleStaffAppointmentAction}
+                  actionLoading={appointmentActionLoading}
+                  actionMessage={appointmentActionMessage}
+                  onCancelAppointment={handleCancelAppointment}
+                />
+              ) : appointmentActor.isDoctor ? (
+                <DoctorDashboardPanel
+                  doctorProfile={doctorProfile}
+                  affiliations={doctorAffiliations}
+                  appointments={myAppointments}
+                  onStaffAction={handleStaffAppointmentAction}
+                  actionLoading={appointmentActionLoading}
+                  actionMessage={appointmentActionMessage}
+                  clinicDirectoryOptions={doctorDirectoryOptions}
+                  onApplyAffiliation={handleDoctorApplicationSubmit}
+                  doctorApplyLoading={doctorApplyLoading}
+                />
+              ) : (
+                <>
+                  <div className="doctor-onboarding-panel">
+                    <div className="affiliation-review-heading">
+                      <div><span className="section-kicker">PROVIDER ACCESS</span><h3>Join MEDISLOT as a doctor</h3></div>
+                      {!doctorApplyOpen && <button className="button button-outline" type="button" onClick={openDoctorApplication}>Apply as doctor</button>}
+                    </div>
+                    {doctorApplyMessage && <p className="booking-feedback" role="status">{doctorApplyMessage}</p>}
+                    {doctorApplyOpen && (
+                      <form className="doctor-onboarding-form" onSubmit={handleDoctorApplicationSubmit}>
+                        <label>Full name<input required maxLength="120" value={doctorApplyForm.fullName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
+                        <label>Phone number (E.164)<input required pattern="[+][1-9][0-9]{7,14}" placeholder="+919876543210" value={doctorApplyForm.phoneE164} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, phoneE164: event.target.value }))} /></label>
+                        <label>Professional title<input maxLength="160" placeholder="Consultant" value={doctorApplyForm.professionalTitle} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, professionalTitle: event.target.value }))} /></label>
+                        <label>Clinic<select required value={doctorApplyForm.clinicId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, clinicId: event.target.value }))}><option value="">Choose a clinic</option>{doctorDirectoryOptions.clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name} · {clinic.city}</option>)}</select></label>
+                        <label>Specialization<select required value={doctorApplyForm.specializationId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, specializationId: event.target.value }))}><option value="">Choose a specialization</option>{doctorDirectoryOptions.specializations.map((specialization) => <option key={specialization.id} value={specialization.id}>{specialization.name}</option>)}</select></label>
+                        <label>Service name<input required minLength="2" maxLength="160" value={doctorApplyForm.serviceName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, serviceName: event.target.value }))} /></label>
+                        <label className="doctor-bio-field">Short professional bio<textarea maxLength="4000" rows="3" value={doctorApplyForm.bio} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, bio: event.target.value }))} /></label>
+                        <div className="doctor-onboarding-actions">
+                          <button className="button button-outline" type="button" onClick={() => setDoctorApplyOpen(false)}>Close</button>
+                          <button className="button button-primary" type="submit" disabled={doctorApplyLoading || doctorDirectoryOptions.clinics.length === 0 || doctorDirectoryOptions.specializations.length === 0}>{doctorApplyLoading ? 'Submitting…' : 'Submit application'}</button>
+                        </div>
+                        {doctorDirectoryOptions.clinics.length === 0 && <p className="appointment-state">No active clinics are configured yet. Clinic options will appear when an administrator adds clinics.</p>}
+                      </form>
+                    )}
+                  </div>
+
+                  {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
+                    <p className="appointment-state">No appointments are linked to this account yet.</p>
+                  )}
+                  <div className="appointment-list">
+                    {myAppointments.map((appointment) => (
+                      <article className="appointment-card" key={appointment.id}>
+                        <div>
+                          <span className={`appointment-status status-${appointment.status}`}>{appointment.status.replaceAll('_', ' ')}</span>
+                          <strong>{appointment.booking_reference}</strong>
+                          <small>{new Intl.DateTimeFormat('en-IN', {
+                            timeZone: appointment.clinic_timezone,
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }).format(new Date(appointment.scheduled_start_at))}</small>
+                        </div>
+                        <div className="appointment-actions">
+                          {canCancelAppointments && appointment.status === 'confirmed' && (
+                            <>
+                              <button
+                                className="button button-outline"
+                                type="button"
+                                onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
+                                disabled={availabilityLoading === appointment.doctor_clinic_service_id}
+                              >
+                                {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
+                              </button>
+                              {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
+                                <div className="slot-list appointment-slot-list">
+                                  {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
+                                    <button
+                                      className="slot-button"
+                                      type="button"
+                                      key={slot.slot_start_at}
+                                      onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
+                                      disabled={appointmentActionLoading === appointment.id}
+                                    >
+                                      {new Intl.DateTimeFormat('en-IN', {
+                                        timeZone: appointment.clinic_timezone,
+                                        dateStyle: 'medium',
+                                        timeStyle: 'short',
+                                      }).format(new Date(slot.slot_start_at))}
+                                      {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          )}
+                          {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
+                            <button
+                              className="button button-outline"
+                              type="button"
+                              onClick={() => handleCancelAppointment(appointment.id)}
+                              disabled={appointmentActionLoading === appointment.id}
+                            >
+                              {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* About MEDISLOT Section */}
+        <section className="content-section about-section" id="about" aria-labelledby="about-title">
+          <div className="about-container">
+            <span className="section-kicker">ABOUT MEDISLOT</span>
+            <h2 id="about-title">About MEDISLOT</h2>
+            <p className="about-lead">
+              MEDISLOT is a multi-clinic appointment booking platform designed to make finding and scheduling healthcare appointments simpler. Patients can explore participating clinics, discover available doctors and consultation services, check appointment availability, and manage their appointments through one convenient platform.
+            </p>
+            <p className="about-body">
+              Whether you are looking for a nearby clinic or planning a consultation with a particular specialist, MEDISLOT helps you navigate the appointment-booking process with greater clarity and convenience.
+            </p>
+            <div className="about-actions">
+              <a className="button button-outline" href="#clinics">
+                Explore clinics <ArrowRight size={16} />
+              </a>
+            </div>
           </div>
         </section>
 
-        <section className="why-section" id="why-medIslot">
-          <div className="why-intro">
-            <span className="section-kicker">A CLEARER WAY TO GET CARE</span>
-            <h2>Healthcare planning should feel simple.</h2>
-            <p>MEDISLOT brings clinic discovery and appointment planning into a single, straightforward experience.</p>
-            <a className="text-link" href="#get-started">Explore MEDISLOT <ArrowRight size={17} /></a>
-          </div>
-          <div className="benefit-list">
-            {benefits.map(({ icon: Icon, title, description }, index) => (
-              <article className="benefit-item" key={title}>
-                <span className="benefit-number">0{index + 1}</span>
-                <span className="benefit-icon"><Icon size={23} weight="duotone" /></span>
-                <div><h3>{title}</h3><p>{description}</p></div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="steps-section" id="how-it-works">
-          <div className="steps-heading"><span className="section-kicker">THREE SIMPLE STEPS</span><h2>From search to scheduled.</h2></div>
-          <div className="steps-grid">
-            <article><span>01</span><h3>Discover</h3><p>Browse clinics, doctors and available services.</p></article>
-            <article><span>02</span><h3>Choose</h3><p>Review the appointment details and select a suitable time.</p></article>
-            <article><span>03</span><h3>Book</h3><p>Confirm your appointment and keep the details handy.</p></article>
-          </div>
-        </section>
-
+        {/* Closing Call to Action */}
         <section className="closing-cta" id="get-started">
-          <div><span className="section-kicker">YOUR NEXT STEP TOWARDS BETTER CARE</span><h2>Make time for your health.</h2><p>Start by exploring the care options available to you.</p></div>
-          <a className="button button-light" href="#specialties">Explore specialities <ArrowRight size={18} /></a>
+          <div>
+            <span className="section-kicker">YOUR NEXT STEP TOWARDS BETTER CARE</span>
+            <h2>Make time for your health.</h2>
+            <p>Start by finding a clinic and checking open appointment slots.</p>
+          </div>
+          <a className="button button-light" href="#clinics">Explore clinic directory <ArrowRight size={18} /></a>
         </section>
       </main>
       </>
 
       <footer className="site-footer">
         <a className="brand footer-brand" href="#"><span className="brand-mark"><Heartbeat size={21} weight="bold" /></span><span>medi<span>slot</span></span></a>
-        <p>Making healthcare appointments easier to navigate.</p>
+        <p>Multi-clinic appointment booking platform.</p>
         <span className="copyright">© {new Date().getFullYear()} MEDISLOT</span>
       </footer>
     </div>

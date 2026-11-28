@@ -10,6 +10,9 @@ async function withServer(app, callback) {
   try {
     await callback(`http://127.0.0.1:${address.port}`);
   } finally {
+    if (typeof server.closeAllConnections === "function") {
+      server.closeAllConnections();
+    }
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 }
@@ -248,3 +251,175 @@ test("clinic booking policy route rejects unsupported confirmation modes and cut
     assert.equal(rpcCalled, false);
   });
 });
+
+test("doctor weekly schedule route forwards sessions with break intervals", async () => {
+  let call;
+  const sessionsWithBreaks = [{
+    weekday: 1,
+    starts_at_local: "09:00",
+    ends_at_local: "17:00",
+    effective_from: "2026-11-09",
+    effective_to: null,
+    breaks: [{
+      starts_at_local: "13:00",
+      ends_at_local: "14:00",
+      label: "Lunch break",
+    }],
+  }];
+
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doctor" }, error: null }),
+    createRpcClient: (accessToken) => ({
+      rpc: async (name, args) => {
+        call = { accessToken, name, args };
+        return { data: { doctor_clinic_id: affiliationId, saved: true, conflicts: [], conflict_count: 0 }, error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/doctor-affiliations/${affiliationId}/weekly-schedule`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer doctor-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ sessions: sessionsWithBreaks }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.saved, true);
+    assert.equal(call.name, "replace_doctor_schedules");
+    assert.equal(call.args.p_sessions[0].breaks[0].starts_at_local, "13:00");
+    assert.equal(call.args.p_sessions[0].breaks[0].ends_at_local, "14:00");
+    assert.equal(call.args.p_sessions[0].breaks[0].label, "Lunch break");
+  });
+});
+
+test("doctor weekly schedule rejects breaks outside working hours or with invalid times", async () => {
+  let rpcCalled = false;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doctor" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async () => {
+        rpcCalled = true;
+        return { data: {}, error: null };
+      },
+    }),
+  }), async (baseUrl) => {
+    // Break ends after session ends
+    const response1 = await fetch(`${baseUrl}/api/v1/schedules/doctor-affiliations/${affiliationId}/weekly-schedule`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer doctor-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sessions: [{
+          weekday: 1,
+          starts_at_local: "09:00",
+          ends_at_local: "17:00",
+          effective_from: "2026-11-09",
+          effective_to: null,
+          breaks: [{ starts_at_local: "16:00", ends_at_local: "18:00" }],
+        }],
+      }),
+    });
+    assert.equal(response1.status, 400);
+
+    // Break start >= break end
+    const response2 = await fetch(`${baseUrl}/api/v1/schedules/doctor-affiliations/${affiliationId}/weekly-schedule`, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer doctor-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sessions: [{
+          weekday: 1,
+          starts_at_local: "09:00",
+          ends_at_local: "17:00",
+          effective_from: "2026-11-09",
+          effective_to: null,
+          breaks: [{ starts_at_local: "14:00", ends_at_local: "13:00" }],
+        }],
+      }),
+    });
+    assert.equal(response2.status, 400);
+    assert.equal(rpcCalled, false);
+  });
+});
+
+test("doctor unavailable dates route adds an unavailable date through the trusted RPC", async () => {
+  let call;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doctor" }, error: null }),
+    createRpcClient: (accessToken) => ({
+      rpc: async (name, args) => {
+        call = { accessToken, name, args };
+        return {
+          data: {
+            doctor_clinic_id: affiliationId,
+            exception_date: "2026-12-01",
+            reason: "Medical conference",
+            saved: true,
+            conflicts: [],
+            conflict_count: 0,
+          },
+          error: null,
+        };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/doctor-affiliations/${affiliationId}/unavailable-dates`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer doctor-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        date: "2026-12-01",
+        reason: "Medical conference",
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.data.saved, true);
+    assert.equal(call.name, "add_doctor_unavailable_date");
+    assert.equal(call.args.p_doctor_clinic_id, affiliationId);
+    assert.equal(call.args.p_date, "2026-12-01");
+    assert.equal(call.args.p_reason, "Medical conference");
+  });
+});
+
+test("doctor unavailable dates route removes an unavailable date", async () => {
+  let call;
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "doctor" }, error: null }),
+    createRpcClient: (accessToken) => ({
+      rpc: async (name, args) => {
+        call = { accessToken, name, args };
+        return {
+          data: {
+            doctor_clinic_id: affiliationId,
+            exception_date: "2026-12-01",
+            removed: true,
+          },
+          error: null,
+        };
+      },
+    }),
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/schedules/doctor-affiliations/${affiliationId}/unavailable-dates/2026-12-01`, {
+      method: "DELETE",
+      headers: {
+        Authorization: "Bearer doctor-token",
+      },
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.data.removed, true);
+    assert.equal(call.name, "remove_doctor_unavailable_date");
+    assert.equal(call.args.p_doctor_clinic_id, affiliationId);
+    assert.equal(call.args.p_date, "2026-12-01");
+  });
+});
+

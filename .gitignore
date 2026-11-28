@@ -10,3 +10,9 @@ coverage/
 .vercel/
 
 supabase/.temp/
+
+# Auth Provisioning Recovery Log (Phase 2)
+.auth_recovery.json
+.auth_recovery.json.*.tmp
+*.auth_recovery.json
+

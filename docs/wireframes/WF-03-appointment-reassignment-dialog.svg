@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850" width="100%" height="100%" style="background:#f1f5f9; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <!-- Background Blurred Dashboard Mock -->
+  <rect x="0" y="0" width="1200" height="70" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="40" y="44" font-size="22" font-weight="700" fill="#0f172a">medislot</text>
+  <circle cx="25" cy="38" r="6" fill="#0284c7"/>
+  <text x="135" y="44" font-size="14" font-weight="600" fill="#64748b">/ Clinic Admin Portal</text>
+  
+  <rect x="60" y="110" width="1080" height="700" rx="8" fill="#ffffff" opacity="0.4"/>
+
+  <!-- Modal Backdrop Overlay -->
+  <rect x="0" y="0" width="1200" height="850" fill="#0f172a" opacity="0.6"/>
+
+  <!-- Reassignment Modal Container -->
+  <rect x="300" y="100" width="600" height="650" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" filter="drop-shadow(0 20px 25px rgba(0,0,0,0.25))"/>
+
+  <!-- Modal Header -->
+  <path d="M 300 112 A 12 12 0 0 1 312 100 L 888 100 A 12 12 0 0 1 900 112 L 900 170 L 300 170 Z" fill="#f8fafc"/>
+  <text x="330" y="142" font-size="20" font-weight="800" fill="#0f172a">Reassign Clinic Appointment</text>
+  <text x="860" y="142" font-size="24" font-weight="600" fill="#94a3b8" cursor="pointer">×</text>
+
+  <!-- Appointment Summary Card inside Modal -->
+  <rect x="330" y="195" width="540" height="110" rx="8" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1"/>
+  <text x="350" y="225" font-size="12" font-weight="700" fill="#0369a1">APPOINTMENT CONTEXT</text>
+  <text x="730" y="225" font-size="12" font-weight="600" fill="#0284c7">Ref: MED-83F19A</text>
+  <text x="350" y="250" font-size="15" font-weight="700" fill="#0f172a">Patient: Demo Patient • Scheduled: Nov 30, 2026, 10:00 AM</text>
+  <text x="350" y="272" font-size="13" fill="#475569">Current Doctor: Dr. Anita Sharma (Cardiology Consultation)</text>
+  <text x="350" y="292" font-size="12" font-weight="600" fill="#059669">Clinic: Metro Health Center • Status: Confirmed</text>
+
+  <!-- Form Fields -->
+  <!-- Target Doctor Dropdown -->
+  <text x="330" y="340" font-size="13" font-weight="700" fill="#334155">SELECT TARGET DOCTOR *</text>
+  <text x="330" y="358" font-size="12" fill="#64748b">Must have an approved affiliation at Metro Health Center offering Cardiology.</text>
+  <rect x="330" y="370" width="540" height="42" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="345" y="396" font-size="14" fill="#0f172a">Dr. Vikram Patel (Consultant Cardiologist)</text>
+  <text x="840" y="396" font-size="14" fill="#64748b">▼</text>
+
+  <!-- Target Service (Auto-selected or specific) -->
+  <text x="330" y="445" font-size="13" font-weight="700" fill="#334155">MATCHING SERVICE AT CLINIC</text>
+  <rect x="330" y="460" width="540" height="42" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="345" y="486" font-size="14" fill="#334155">Cardiology Specialty Review (30 mins • ₹600)</text>
+
+  <!-- Reason for Reassignment Textarea -->
+  <text x="330" y="535" font-size="13" font-weight="700" fill="#334155">REASON FOR REASSIGNMENT *</text>
+  <text x="330" y="553" font-size="12" fill="#64748b">Mandatory audit explanation recorded in database appointment history.</text>
+  <rect x="330" y="565" width="540" height="85" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="345" y="590" font-size="13" fill="#0f172a">Dr. Anita Sharma called in sick for the morning shift;</text>
+  <text x="345" y="610" font-size="13" fill="#0f172a">reassigning patient to on-duty specialist Dr. Vikram Patel.</text>
+
+  <!-- Notice -->
+  <text x="330" y="675" font-size="11" fill="#64748b">ℹ️ Target doctor slot availability and schedule bounds will be verified atomically upon submission.</text>
+
+  <!-- Modal Action Buttons -->
+  <rect x="560" y="695" width="130" height="42" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="605" y="721" font-size="14" font-weight="600" fill="#64748b">Cancel</text>
+
+  <rect x="705" y="695" width="165" height="42" rx="6" fill="#0284c7"/>
+  <text x="725" y="721" font-size="14" font-weight="600" fill="#ffffff">Confirm Reassignment</text>
+
+  <!-- Watermark -->
+  <text x="300" y="780" font-size="11" fill="#cbd5e1">MEDISLOT UI Wireframe • Administrative Appointment Reassignment Dialog</text>
+</svg>
