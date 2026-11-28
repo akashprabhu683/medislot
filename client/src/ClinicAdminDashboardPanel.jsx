@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./lib/api.js";
 import {
+  ArrowsClockwise,
   Buildings,
   CalendarCheck,
   CheckCircle,
   Clock,
+  CurrencyInr,
+  EnvelopeSimple,
   Funnel,
   MapPin,
+  PencilSimple,
+  Phone,
+  Power,
   ShieldCheck,
   Stethoscope,
   UserCheck,
+  Users,
   XCircle,
 } from "@phosphor-icons/react";
 
@@ -135,6 +142,32 @@ export default function ClinicAdminDashboardPanel({
   const [cancelPromptApptId, setCancelPromptApptId] = useState(null);
   const [cancelReasonText, setCancelReasonText] = useState("");
 
+  // Doctor Roster state
+  const [roster, setRoster] = useState([]);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterError, setRosterError] = useState("");
+  const [rosterActionLoading, setRosterActionLoading] = useState("");
+  const [rosterActionMessage, setRosterActionMessage] = useState("");
+
+  // Service Edit state
+  const [editingService, setEditingService] = useState(null);
+  const [serviceForm, setServiceForm] = useState({
+    consultationFee: "",
+    durationMinutes: "30",
+    slotIntervalMinutes: "30",
+    isActive: true,
+  });
+  const [serviceSaveLoading, setServiceSaveLoading] = useState(false);
+  const [serviceSaveError, setServiceSaveError] = useState("");
+
+  // Reassign appointment state
+  const [reassignModalAppt, setReassignModalAppt] = useState(null);
+  const [reassignDoctorId, setReassignDoctorId] = useState("");
+  const [reassignReason, setReassignReason] = useState("");
+  const [reassignLoading, setReassignLoading] = useState(false);
+  const [reassignError, setReassignError] = useState("");
+  const [reassignSuccess, setReassignSuccess] = useState("");
+
   // 1. Fetch administered clinics
   const loadAdminClinics = useCallback(async () => {
     setClinicsLoading(true);
@@ -188,11 +221,142 @@ export default function ClinicAdminDashboardPanel({
     }
   }, [analyticsFrom, analyticsTo]);
 
+  // 4. Fetch doctor roster
+  const loadRoster = useCallback(async () => {
+    setRosterLoading(true);
+    setRosterError("");
+    try {
+      const url = selectedClinicId && selectedClinicId !== "all"
+        ? `/api/v1/doctor-affiliations/roster?clinicId=${selectedClinicId}`
+        : "/api/v1/doctor-affiliations/roster";
+      const res = await apiRequest(url);
+      setRoster(res.roster ?? []);
+    } catch (err) {
+      setRosterError(err.message || "Doctor roster could not be loaded.");
+    } finally {
+      setRosterLoading(false);
+    }
+  }, [selectedClinicId]);
+
+  const handleToggleAffiliationStatus = async (affiliationId, currentActive) => {
+    const nextActive = !currentActive;
+    setRosterActionLoading(affiliationId);
+    setRosterActionMessage("");
+    try {
+      await apiRequest(`/api/v1/doctor-affiliations/${affiliationId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      setRosterActionMessage(
+        nextActive
+          ? "Doctor affiliation successfully activated."
+          : "Doctor affiliation successfully deactivated."
+      );
+      await loadRoster();
+      await loadScheduleTargets();
+    } catch (err) {
+      setRosterActionMessage(err.message || "Failed to update affiliation status.");
+    } finally {
+      setRosterActionLoading("");
+    }
+  };
+
+  const handleStartEditService = (affiliation, service) => {
+    setEditingService({
+      affiliationId: affiliation.affiliation_id,
+      doctorName: affiliation.doctor_full_name,
+      clinicName: affiliation.clinic_name,
+      service,
+    });
+    setServiceForm({
+      consultationFee: service.consultation_fee != null ? String(service.consultation_fee) : "",
+      durationMinutes: String(service.duration_minutes ?? 30),
+      slotIntervalMinutes: String(service.slot_interval_minutes ?? 30),
+      isActive: Boolean(service.is_active),
+    });
+    setServiceSaveError("");
+  };
+
+  const handleSaveService = async (e) => {
+    e.preventDefault();
+    if (!editingService) return;
+    setServiceSaveLoading(true);
+    setServiceSaveError("");
+    try {
+      const body = {
+        consultationFee: serviceForm.consultationFee === "" ? null : Number(serviceForm.consultationFee),
+        durationMinutes: Number(serviceForm.durationMinutes),
+        slotIntervalMinutes: Number(serviceForm.slotIntervalMinutes),
+        isActive: serviceForm.isActive,
+      };
+      await apiRequest(
+        `/api/v1/doctor-affiliations/${editingService.affiliationId}/services/${editingService.service.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }
+      );
+      setEditingService(null);
+      setRosterActionMessage("Doctor clinic service updated successfully.");
+      await loadRoster();
+    } catch (err) {
+      setServiceSaveError(err.message || "Failed to update service.");
+    } finally {
+      setServiceSaveLoading(false);
+    }
+  };
+
+  // Handler for appointment reassignment
+  const handleOpenReassignModal = (appt) => {
+    setReassignModalAppt(appt);
+    setReassignReason("");
+    setReassignError("");
+    setReassignSuccess("");
+    const availableDocs = roster.filter(
+      (d) => d.is_active && d.verification_status === "approved" && (selectedClinicId === "all" || d.clinic_id === selectedClinicId)
+    );
+    setReassignDoctorId(availableDocs.length > 0 ? availableDocs[0].doctor_id : "");
+  };
+
+  const handleExecuteReassign = async (e) => {
+    e.preventDefault();
+    if (!reassignModalAppt || !reassignDoctorId || !reassignReason.trim()) {
+      setReassignError("Please select a target doctor and provide an assignment reason.");
+      return;
+    }
+
+    setReassignLoading(true);
+    setReassignError("");
+    setReassignSuccess("");
+    try {
+      await apiRequest(`/api/v1/appointments/${reassignModalAppt.id}/reassign`, {
+        method: "POST",
+        body: JSON.stringify({
+          targetDoctorId: reassignDoctorId,
+          reason: reassignReason.trim(),
+        }),
+      });
+      setReassignSuccess("Appointment reassigned successfully.");
+      setTimeout(() => {
+        setReassignModalAppt(null);
+        setReassignSuccess("");
+      }, 1500);
+      if (typeof onStaffAction === "function") {
+        void onStaffAction(reassignModalAppt.id, "reassign_refresh");
+      }
+    } catch (err) {
+      setReassignError(err.message || "Failed to reassign appointment.");
+    } finally {
+      setReassignLoading(false);
+    }
+  };
+
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     void loadAdminClinics();
     void loadScheduleTargets();
-  }, [loadAdminClinics, loadScheduleTargets]);
+    void loadRoster();
+  }, [loadAdminClinics, loadScheduleTargets, loadRoster]);
 
   useEffect(() => {
     void loadAnalytics();
@@ -488,11 +652,24 @@ export default function ClinicAdminDashboardPanel({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "roster"}
+          className={`tab-btn ${activeTab === "roster" ? "active" : ""}`}
+          onClick={() => setActiveTab("roster")}
+        >
+          <Users size={16} /> Doctor Roster
+          {roster.length > 0 && (
+            <span className="count-pill">{roster.length}</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "affiliations"}
           className={`tab-btn ${activeTab === "affiliations" ? "active" : ""}`}
           onClick={() => setActiveTab("affiliations")}
         >
-          <UserCheck size={16} /> Doctor Affiliations
+          <UserCheck size={16} /> Affiliation Requests
           {pendingAffiliations.length > 0 && (
             <span className="count-pill">{pendingAffiliations.length}</span>
           )}
@@ -540,6 +717,308 @@ export default function ClinicAdminDashboardPanel({
       </nav>
 
       {/* 4. Tab Contents */}
+
+      {/* TAB 0: DOCTOR ROSTER */}
+      {activeTab === "roster" && (
+        <section className="admin-tab-content">
+          <div className="affiliation-review-heading">
+            <div>
+              <span className="section-kicker">CLINICAL STAFF</span>
+              <h3>Affiliated Doctor Roster</h3>
+            </div>
+            <span>{roster.length} affiliated doctor{roster.length === 1 ? "" : "s"}</span>
+          </div>
+          <p className="section-description">
+            Doctors practicing at your administered clinics. View contact details, toggle affiliation active status, and configure clinic-specific consultation fees and appointment durations.
+          </p>
+
+          {rosterActionMessage && (
+            <p className="booking-feedback success" role="status">
+              {rosterActionMessage}
+            </p>
+          )}
+
+          {rosterError && (
+            <p className="booking-feedback error" role="alert">
+              {rosterError}
+            </p>
+          )}
+
+          {rosterLoading && (
+            <p className="appointment-state">Loading affiliated doctor roster…</p>
+          )}
+
+          {!rosterLoading && roster.length === 0 ? (
+            <div className="empty-discovery-state">
+              <CheckCircle size={36} color="#159b8a" />
+              <p>No doctors are currently affiliated with your selected clinic.</p>
+            </div>
+          ) : (
+            <div className="doctor-roster-list" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+              {roster.map((doc) => (
+                <article
+                  className={`doctor-appointment-card ${!doc.is_active ? "inactive-affiliation-card" : ""}`}
+                  key={doc.affiliation_id}
+                  style={{
+                    border: doc.is_active ? "1px solid #dbe2e6" : "1px dashed #c0ccd6",
+                    background: doc.is_active ? "#ffffff" : "#fbfcfd",
+                    borderRadius: "12px",
+                    padding: "18px 20px",
+                  }}
+                >
+                  <div className="appointment-card-top" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                    <div>
+                      <span className="appointment-clinic-tag">
+                        <Buildings size={13} /> {doc.clinic_name}
+                      </span>
+                      <span
+                        className={`status-pill ${doc.is_active ? "status-confirmed" : "status-cancelled"}`}
+                        style={{ marginLeft: "8px", textTransform: "capitalize" }}
+                      >
+                        {doc.is_active ? "Active Affiliation" : "Deactivated"}
+                      </span>
+                      <span className="detail-meta-pill" style={{ marginLeft: "6px", fontSize: "11px", color: "#6a7d8c" }}>
+                        Status: {doc.verification_status}
+                      </span>
+                    </div>
+
+                    <div className="roster-top-actions">
+                      <button
+                        className={`button button-small ${doc.is_active ? "button-outline" : "button-primary"}`}
+                        type="button"
+                        onClick={() => handleToggleAffiliationStatus(doc.affiliation_id, doc.is_active)}
+                        disabled={rosterActionLoading === doc.affiliation_id || doc.verification_status !== "approved"}
+                        title={doc.verification_status !== "approved" ? "Only approved affiliations can be toggled" : ""}
+                      >
+                        <Power size={14} />
+                        {rosterActionLoading === doc.affiliation_id
+                          ? "Updating…"
+                          : doc.is_active
+                          ? "Deactivate Affiliation"
+                          : "Activate Affiliation"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="appointment-details-grid" style={{ marginTop: "12px" }}>
+                    <div>
+                      <small className="detail-label">Doctor Name</small>
+                      <span className="detail-value font-semibold">{doc.doctor_full_name}</span>
+                    </div>
+                    <div>
+                      <small className="detail-label">Professional Title</small>
+                      <span className="detail-value">{doc.professional_title || "General Practitioner"}</span>
+                    </div>
+                    <div>
+                      <small className="detail-label">Email</small>
+                      <span className="detail-value" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                        <EnvelopeSimple size={13} /> {doc.email || "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <small className="detail-label">Phone</small>
+                      <span className="detail-value" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                        <Phone size={13} /> {doc.phone_e164 || "—"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Doctor Services at this clinic */}
+                  <div className="roster-services-section" style={{ marginTop: "16px", borderTop: "1px solid #edf2f5", paddingTop: "12px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                      <strong style={{ fontSize: "12px", textTransform: "uppercase", letterSpacing: "0.5px", color: "#4f6374" }}>
+                        Clinic Services & Consultation Settings
+                      </strong>
+                      <span style={{ fontSize: "11px", color: "#7a8c99" }}>
+                        {doc.services?.length || 0} configured service{doc.services?.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
+
+                    {(!doc.services || doc.services.length === 0) ? (
+                      <p style={{ fontSize: "12px", color: "#8a9aa6", fontStyle: "italic", margin: 0 }}>
+                        No specific consultation services configured for this clinic.
+                      </p>
+                    ) : (
+                      <div className="roster-services-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: "10px" }}>
+                        {doc.services.map((srv) => (
+                          <div
+                            key={srv.id}
+                            style={{
+                              border: "1px solid #e2e8ec",
+                              borderRadius: "8px",
+                              padding: "10px 12px",
+                              background: srv.is_active ? "#ffffff" : "#f8f9fa",
+                              display: "flex",
+                              flexDirection: "column",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <div>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                <span style={{ fontWeight: 600, fontSize: "13px", color: "#1a2c38" }}>
+                                  {srv.display_name}
+                                </span>
+                                <span
+                                  className={`status-pill ${srv.is_active ? "status-confirmed" : "status-cancelled"}`}
+                                  style={{ fontSize: "10px", padding: "1px 6px" }}
+                                >
+                                  {srv.is_active ? "Active" : "Inactive"}
+                                </span>
+                              </div>
+                              {srv.specialization_name && (
+                                <span style={{ fontSize: "11px", color: "#6a7d8c", display: "inline-block", marginTop: "2px" }}>
+                                  Specialty: {srv.specialization_name}
+                                </span>
+                              )}
+                              <div style={{ fontSize: "12px", color: "#3a4c58", marginTop: "6px", display: "flex", gap: "12px" }}>
+                                <span>Fee: <strong>{srv.consultation_fee != null ? `₹${srv.consultation_fee}` : "Default"}</strong></span>
+                                <span>Duration: <strong>{srv.duration_minutes ?? 30}m</strong></span>
+                                <span>Interval: <strong>{srv.slot_interval_minutes ?? 30}m</strong></span>
+                              </div>
+                            </div>
+
+                            <div style={{ marginTop: "8px", display: "flex", justifyContent: "flex-end" }}>
+                              <button
+                                type="button"
+                                className="button button-outline button-small"
+                                style={{ fontSize: "11px", padding: "2px 8px", height: "auto" }}
+                                onClick={() => handleStartEditService(doc, srv)}
+                              >
+                                <PencilSimple size={12} /> Edit Service
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {/* Modal / Overlay for editing doctor service */}
+          {editingService && (
+            <div className="auth-modal-overlay" style={{ zIndex: 1000 }}>
+              <div className="auth-card" style={{ maxWidth: "480px", width: "100%" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                  <h3 style={{ margin: 0, fontSize: "17px" }}>Edit Clinic Service</h3>
+                  <button
+                    type="button"
+                    className="button button-outline button-small"
+                    style={{ padding: "4px 8px" }}
+                    onClick={() => setEditingService(null)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p style={{ fontSize: "12px", color: "#6a7d8c", margin: "0 0 14px 0" }}>
+                  Update consultation fee, duration, and availability for <strong>{editingService.doctorName}</strong> at <strong>{editingService.clinicName}</strong>.
+                </p>
+
+                {serviceSaveError && (
+                  <p className="booking-feedback error" role="alert" style={{ marginBottom: "12px" }}>
+                    {serviceSaveError}
+                  </p>
+                )}
+
+                <form onSubmit={handleSaveService} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Service Name
+                    </label>
+                    <input
+                      type="text"
+                      disabled
+                      value={editingService.service.display_name}
+                      style={{ width: "100%", background: "#f2f5f7", color: "#5a6d7c" }}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="service-fee-input" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Consultation Fee (₹ INR)
+                    </label>
+                    <input
+                      id="service-fee-input"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="Leave blank for clinic default"
+                      value={serviceForm.consultationFee}
+                      onChange={(e) => setServiceForm((prev) => ({ ...prev, consultationFee: e.target.value }))}
+                      style={{ width: "100%" }}
+                    />
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <div>
+                      <label htmlFor="service-duration-input" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                        Duration (minutes)
+                      </label>
+                      <input
+                        id="service-duration-input"
+                        type="number"
+                        min="5"
+                        max="240"
+                        required
+                        value={serviceForm.durationMinutes}
+                        onChange={(e) => setServiceForm((prev) => ({ ...prev, durationMinutes: e.target.value }))}
+                        style={{ width: "100%" }}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="service-interval-input" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                        Slot Interval (minutes)
+                      </label>
+                      <input
+                        id="service-interval-input"
+                        type="number"
+                        min="5"
+                        max="240"
+                        required
+                        value={serviceForm.slotIntervalMinutes}
+                        onChange={(e) => setServiceForm((prev) => ({ ...prev, slotIntervalMinutes: e.target.value }))}
+                        style={{ width: "100%" }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "4px 0" }}>
+                    <input
+                      id="service-active-input"
+                      type="checkbox"
+                      checked={serviceForm.isActive}
+                      onChange={(e) => setServiceForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+                    />
+                    <label htmlFor="service-active-input" style={{ fontSize: "13px", cursor: "pointer" }}>
+                      Active for patient bookings at this clinic
+                    </label>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "10px" }}>
+                    <button
+                      type="button"
+                      className="button button-outline button-small"
+                      onClick={() => setEditingService(null)}
+                      disabled={serviceSaveLoading}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="button button-primary button-small"
+                      disabled={serviceSaveLoading}
+                    >
+                      {serviceSaveLoading ? "Saving…" : "Save Changes"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* TAB 1: DOCTOR AFFILIATIONS */}
       {activeTab === "affiliations" && (
@@ -1212,6 +1691,18 @@ export default function ClinicAdminDashboardPanel({
                         Cancel on Behalf of Clinic
                       </button>
                     )}
+
+                    {(app.status === "pending" || app.status === "confirmed") && (
+                      <button
+                        className="button button-outline button-small"
+                        type="button"
+                        onClick={() => handleOpenReassignModal(app)}
+                        disabled={actionLoading === app.id}
+                        title="Reassign appointment to another affiliated doctor"
+                      >
+                        <ArrowsClockwise size={15} /> Reassign Doctor
+                      </button>
+                    )}
                   </div>
 
                   {cancelPromptApptId === app.id && (
@@ -1254,6 +1745,101 @@ export default function ClinicAdminDashboardPanel({
                   )}
                 </article>
               ))}
+            </div>
+          )}
+
+          {/* Modal for Reassigning Doctor */}
+          {reassignModalAppt && (
+            <div className="auth-modal-overlay" style={{ zIndex: 1000 }}>
+              <div className="auth-card" style={{ maxWidth: "480px", width: "100%" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                  <h3 style={{ margin: 0, fontSize: "17px" }}>Reassign Appointment Doctor</h3>
+                  <button
+                    type="button"
+                    className="button button-outline button-small"
+                    style={{ padding: "4px 8px" }}
+                    onClick={() => setReassignModalAppt(null)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p style={{ fontSize: "12px", color: "#6a7d8c", margin: "0 0 14px 0" }}>
+                  Reassign booking <strong>{reassignModalAppt.booking_reference}</strong> ({new Intl.DateTimeFormat("en-IN", {
+                    timeZone: reassignModalAppt.clinic_timezone || "Asia/Kolkata",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(new Date(reassignModalAppt.scheduled_start_at))}) to another active, affiliated doctor.
+                </p>
+
+                {reassignError && (
+                  <p className="booking-feedback error" role="alert" style={{ marginBottom: "12px" }}>
+                    {reassignError}
+                  </p>
+                )}
+
+                {reassignSuccess && (
+                  <p className="booking-feedback success" role="status" style={{ marginBottom: "12px" }}>
+                    {reassignSuccess}
+                  </p>
+                )}
+
+                <form onSubmit={handleExecuteReassign} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                  <div>
+                    <label htmlFor="reassign-doc-select" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Target Doctor
+                    </label>
+                    <select
+                      id="reassign-doc-select"
+                      value={reassignDoctorId}
+                      onChange={(e) => setReassignDoctorId(e.target.value)}
+                      style={{ width: "100%" }}
+                      required
+                    >
+                      {roster
+                        .filter((d) => d.is_active && d.verification_status === "approved" && (selectedClinicId === "all" || d.clinic_id === selectedClinicId))
+                        .map((d) => (
+                          <option key={d.doctor_id} value={d.doctor_id}>
+                            {d.doctor_full_name} ({d.professional_title || "Practitioner"}) · {d.clinic_name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="reassign-reason-input" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Reason for Reassignment (Audit required)
+                    </label>
+                    <textarea
+                      id="reassign-reason-input"
+                      rows="3"
+                      required
+                      maxLength="1000"
+                      placeholder="e.g. Primary doctor on unexpected clinical leave; reassigned to available on-duty specialist."
+                      value={reassignReason}
+                      onChange={(e) => setReassignReason(e.target.value)}
+                      style={{ width: "100%", padding: "8px", resize: "vertical" }}
+                    />
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "10px" }}>
+                    <button
+                      type="button"
+                      className="button button-outline button-small"
+                      onClick={() => setReassignModalAppt(null)}
+                      disabled={reassignLoading}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="button button-primary button-small"
+                      disabled={reassignLoading}
+                    >
+                      {reassignLoading ? "Reassigning…" : "Confirm Reassignment"}
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>
           )}
         </section>

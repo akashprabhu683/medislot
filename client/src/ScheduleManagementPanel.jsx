@@ -17,6 +17,11 @@ function editableSessions(rows = [], today = localToday()) {
     ends_at_local: row.ends_at_local,
     effective_from: row.effective_from < today ? today : row.effective_from,
     effective_to: row.effective_to ?? "",
+    breaks: (row.breaks ?? []).map((b) => ({
+      starts_at_local: b.starts_at_local,
+      ends_at_local: b.ends_at_local,
+      label: b.label ?? "",
+    })),
   }));
 }
 
@@ -26,7 +31,7 @@ function formatConflict(conflict, timezone) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(conflict.scheduled_start_at));
-  return `${conflict.booking_reference} · ${date}`;
+  return `${conflict.booking_reference} · ${date}${conflict.reason ? ` (${conflict.reason.replaceAll("_", " ")})` : ""}`;
 }
 
 export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
@@ -43,6 +48,13 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
   const [conflicts, setConflicts] = useState([]);
   const [activeTab, setActiveTab] = useState(isClinicAdmin ? "clinic" : "doctor");
 
+  // Unavailable dates state
+  const [newUnavailableDate, setNewUnavailableDate] = useState("");
+  const [newUnavailableReason, setNewUnavailableReason] = useState("");
+  const [unavailableSaving, setUnavailableSaving] = useState(false);
+  const [unavailableRemoving, setUnavailableRemoving] = useState("");
+  const [unavailableMessage, setUnavailableMessage] = useState("");
+
   const clinic = useMemo(
     () => targets.clinics.find((item) => item.clinic_id === selectedClinic),
     [targets.clinics, selectedClinic],
@@ -51,6 +63,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     () => targets.doctor_affiliations.find((item) => item.doctor_clinic_id === selectedAffiliation),
     [targets.doctor_affiliations, selectedAffiliation],
   );
+
   async function saveBookingPolicy(event) {
     event.preventDefault();
     if (!clinic || policySaving) return;
@@ -121,6 +134,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     }
     setConflicts([]);
     setMessage("");
+    setUnavailableMessage("");
   }, [selectedTarget, resolvedTab]);
 
   function updateSession(index, field, value) {
@@ -136,22 +150,89 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
       ends_at_local: "17:00",
       effective_from: selectedTarget?.local_today || localToday(),
       effective_to: "",
+      breaks: [],
     }]);
+  }
+
+  function addBreak(sessionIndex) {
+    setSessions((current) => current.map((session, sIndex) => {
+      if (sIndex !== sessionIndex) return session;
+      const currentBreaks = session.breaks || [];
+      const newBreak = {
+        starts_at_local: "13:00",
+        ends_at_local: "14:00",
+        label: "Lunch break",
+      };
+      return {
+        ...session,
+        breaks: [...currentBreaks, newBreak],
+      };
+    }));
+  }
+
+  function updateBreak(sessionIndex, breakIndex, field, value) {
+    setSessions((current) => current.map((session, sIndex) => {
+      if (sIndex !== sessionIndex) return session;
+      const updatedBreaks = (session.breaks || []).map((brk, bIndex) => (
+        bIndex === breakIndex ? { ...brk, [field]: value } : brk
+      ));
+      return { ...session, breaks: updatedBreaks };
+    }));
+  }
+
+  function removeBreak(sessionIndex, breakIndex) {
+    setSessions((current) => current.map((session, sIndex) => {
+      if (sIndex !== sessionIndex) return session;
+      return {
+        ...session,
+        breaks: (session.breaks || []).filter((_, bIndex) => bIndex !== breakIndex),
+      };
+    }));
   }
 
   async function saveSchedule(event) {
     event.preventDefault();
     if (!selectedTarget || saveLoading) return;
 
+    // Validate breaks client-side
+    if (resolvedTab === "doctor") {
+      for (let i = 0; i < sessions.length; i++) {
+        const s = sessions[i];
+        if (s.starts_at_local >= s.ends_at_local) {
+          setMessage(`Session ${i + 1} opening time must be earlier than closing time.`);
+          return;
+        }
+        for (let j = 0; j < (s.breaks || []).length; j++) {
+          const b = s.breaks[j];
+          if (b.starts_at_local >= b.ends_at_local) {
+            setMessage(`Break ${j + 1} in Session ${i + 1} start time must be before end time.`);
+            return;
+          }
+          if (b.starts_at_local < s.starts_at_local || b.ends_at_local > s.ends_at_local) {
+            setMessage(`Break "${b.label || j + 1}" (${b.starts_at_local} - ${b.ends_at_local}) must fall within working hours (${s.starts_at_local} - ${s.ends_at_local}).`);
+            return;
+          }
+        }
+      }
+    }
+
     setSaveLoading(true);
     setMessage("");
     setConflicts([]);
+
     const payload = sessions.map((session) => ({
       weekday: Number(session.weekday),
       starts_at_local: session.starts_at_local,
       ends_at_local: session.ends_at_local,
       effective_from: session.effective_from,
       effective_to: session.effective_to || null,
+      ...(resolvedTab === "doctor" && {
+        breaks: (session.breaks || []).map((b) => ({
+          starts_at_local: b.starts_at_local,
+          ends_at_local: b.ends_at_local,
+          label: b.label ? b.label.trim() : null,
+        })),
+      }),
     }));
 
     try {
@@ -166,7 +247,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
       setMessage(
         result.conflict_count
           ? `Schedule saved. ${result.conflict_count} existing appointment(s) need review; they were not changed.`
-          : "Schedule saved. No future appointment conflicts were found.",
+          : "Schedule and breaks saved successfully.",
       );
       await loadTargets();
     } catch (error) {
@@ -176,11 +257,56 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     }
   }
 
+  async function handleAddUnavailableDate(event) {
+    event.preventDefault();
+    if (!selectedAffiliation || !newUnavailableDate || unavailableSaving) return;
+    setUnavailableSaving(true);
+    setUnavailableMessage("");
+    try {
+      const result = await apiRequest(`/api/v1/schedules/doctor-affiliations/${selectedAffiliation}/unavailable-dates`, {
+        method: "POST",
+        body: JSON.stringify({
+          date: newUnavailableDate,
+          reason: newUnavailableReason.trim() || undefined,
+        }),
+      });
+      setUnavailableMessage(
+        result.conflict_count
+          ? `Unavailable date saved. ${result.conflict_count} existing appointment(s) require review on this date.`
+          : "Unavailable date added. Booking slots are now blocked for this date.",
+      );
+      setNewUnavailableDate("");
+      setNewUnavailableReason("");
+      await loadTargets();
+    } catch (error) {
+      setUnavailableMessage(error.message || "Failed to save unavailable date.");
+    } finally {
+      setUnavailableSaving(false);
+    }
+  }
+
+  async function handleRemoveUnavailableDate(dateStr) {
+    if (!selectedAffiliation || unavailableRemoving) return;
+    setUnavailableRemoving(dateStr);
+    setUnavailableMessage("");
+    try {
+      await apiRequest(`/api/v1/schedules/doctor-affiliations/${selectedAffiliation}/unavailable-dates/${dateStr}`, {
+        method: "DELETE",
+      });
+      setUnavailableMessage("Unavailable date removed. Standard schedule restored for this date.");
+      await loadTargets();
+    } catch (error) {
+      setUnavailableMessage(error.message || "Failed to remove unavailable date.");
+    } finally {
+      setUnavailableRemoving("");
+    }
+  }
+
   return (
     <section className="schedule-management-panel">
       <div className="affiliation-review-heading">
         <div><span className="section-kicker">SCHEDULE SETTINGS</span><h3>Manage availability</h3></div>
-        <span>{loading ? "Loading" : "Weekly schedule"}</span>
+        <span>{loading ? "Loading" : "Weekly schedule & time off"}</span>
       </div>
       {loading && <p className="appointment-state">Loading schedule permissions…</p>}
       {!loading && !canEditClinic && !canEditDoctor && (
@@ -190,7 +316,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
         <>
           <div className="schedule-tabs" role="tablist" aria-label="Schedule type">
             {canEditClinic && <button type="button" role="tab" aria-selected={activeTab === "clinic"} className={activeTab === "clinic" ? "active" : ""} onClick={() => setActiveTab("clinic")}>Clinic hours</button>}
-            {canEditDoctor && <button type="button" role="tab" aria-selected={resolvedTab === "doctor"} className={activeTab === "doctor" ? "active" : ""} onClick={() => setActiveTab("doctor")}>Doctor hours</button>}
+            {canEditDoctor && <button type="button" role="tab" aria-selected={resolvedTab === "doctor"} className={activeTab === "doctor" ? "active" : ""} onClick={() => setActiveTab("doctor")}>Doctor hours & breaks</button>}
           </div>
 
           {activeTab === "clinic" && canEditClinic && (
@@ -236,34 +362,172 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
               <p className="schedule-timezone">All times use {selectedTarget.timezone}. Overnight sessions must be split across weekdays.</p>
               <div className="schedule-session-list">
                 {sessions.map((session, index) => (
-                  <div className="schedule-session-row" key={index}>
-                    <label>Day
-                      <select value={session.weekday} onChange={(event) => updateSession(index, "weekday", event.target.value)}>
-                        {WEEKDAYS.map((day, dayIndex) => <option key={day} value={String(dayIndex + 1)}>{day}</option>)}
-                      </select>
-                    </label>
-                    <label>Opens
-                      <input type="time" required value={session.starts_at_local} onChange={(event) => updateSession(index, "starts_at_local", event.target.value)} />
-                    </label>
-                    <label>Closes
-                      <input type="time" required value={session.ends_at_local} onChange={(event) => updateSession(index, "ends_at_local", event.target.value)} />
-                    </label>
-                    <label>Effective from
-                      <input type="date" required min={selectedTarget.local_today || localToday()} value={session.effective_from} onChange={(event) => updateSession(index, "effective_from", event.target.value)} />
-                    </label>
-                    <label>Effective to
-                      <input type="date" min={session.effective_from || selectedTarget.local_today || localToday()} value={session.effective_to} onChange={(event) => updateSession(index, "effective_to", event.target.value)} />
-                    </label>
-                    <button className="button button-outline schedule-remove" type="button" onClick={() => setSessions((current) => current.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
+                  <div className="schedule-session-card" key={index}>
+                    <div className="schedule-session-row">
+                      <label>Day
+                        <select value={session.weekday} onChange={(event) => updateSession(index, "weekday", event.target.value)}>
+                          {WEEKDAYS.map((day, dayIndex) => <option key={day} value={String(dayIndex + 1)}>{day}</option>)}
+                        </select>
+                      </label>
+                      <label>Opens
+                        <input type="time" required value={session.starts_at_local} onChange={(event) => updateSession(index, "starts_at_local", event.target.value)} />
+                      </label>
+                      <label>Closes
+                        <input type="time" required value={session.ends_at_local} onChange={(event) => updateSession(index, "ends_at_local", event.target.value)} />
+                      </label>
+                      <label>Effective from
+                        <input type="date" required min={selectedTarget.local_today || localToday()} value={session.effective_from} onChange={(event) => updateSession(index, "effective_from", event.target.value)} />
+                      </label>
+                      <label>Effective to
+                        <input type="date" min={session.effective_from || selectedTarget.local_today || localToday()} value={session.effective_to} onChange={(event) => updateSession(index, "effective_to", event.target.value)} />
+                      </label>
+                      <button className="button button-outline schedule-remove" type="button" onClick={() => setSessions((current) => current.filter((_, rowIndex) => rowIndex !== index))}>Remove session</button>
+                    </div>
+
+                    {/* Break Intervals Section (Doctor Mode) */}
+                    {resolvedTab === "doctor" && (
+                      <div className="session-breaks-wrapper">
+                        <div className="session-breaks-header">
+                          <span className="session-breaks-title">Configured breaks</span>
+                          <button
+                            type="button"
+                            className="button button-outline button-small"
+                            onClick={() => addBreak(index)}
+                          >
+                            + Add break
+                          </button>
+                        </div>
+                        {session.breaks && session.breaks.length > 0 ? (
+                          <div className="session-breaks-list">
+                            {session.breaks.map((brk, bIndex) => (
+                              <div className="session-break-row" key={bIndex}>
+                                <label>Break start
+                                  <input
+                                    type="time"
+                                    required
+                                    value={brk.starts_at_local}
+                                    onChange={(event) => updateBreak(index, bIndex, "starts_at_local", event.target.value)}
+                                  />
+                                </label>
+                                <label>Break end
+                                  <input
+                                    type="time"
+                                    required
+                                    value={brk.ends_at_local}
+                                    onChange={(event) => updateBreak(index, bIndex, "ends_at_local", event.target.value)}
+                                  />
+                                </label>
+                                <label>Label (optional)
+                                  <input
+                                    type="text"
+                                    placeholder="e.g. Lunch"
+                                    maxLength={80}
+                                    value={brk.label || ""}
+                                    onChange={(event) => updateBreak(index, bIndex, "label", event.target.value)}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  className="button button-outline button-small"
+                                  onClick={() => removeBreak(index, bIndex)}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="session-breaks-empty">No break intervals configured for this working day.</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
               <div className="schedule-editor-actions">
                 <button className="button button-outline" type="button" onClick={addSession}>Add session</button>
-                <button className="button button-primary" type="submit" disabled={saveLoading}>{saveLoading ? "Saving…" : "Save schedule"}</button>
+                <button className="button button-primary" type="submit" disabled={saveLoading}>{saveLoading ? "Saving…" : "Save schedule & breaks"}</button>
               </div>
               {sessions.length === 0 && <p className="appointment-state">No weekly sessions means no recurring availability. Save an empty schedule to close recurring hours.</p>}
             </form>
+          )}
+
+          {/* Unavailable Dates Management Section (Doctor Affiliation) */}
+          {resolvedTab === "doctor" && affiliation && (
+            <div className="doctor-unavailable-dates-section">
+              <div className="affiliation-review-heading">
+                <div>
+                  <span className="section-kicker">BLACKOUT DATES & TIME OFF</span>
+                  <h4>Unavailable dates & leave</h4>
+                </div>
+              </div>
+              <p className="section-description">
+                Schedule specific dates off or vacations for {affiliation.clinic_name}. Patient slot generation is automatically suppressed on these dates.
+              </p>
+
+              <form className="unavailable-date-form" onSubmit={handleAddUnavailableDate}>
+                <label>Date
+                  <input
+                    type="date"
+                    required
+                    min={affiliation.local_today || localToday()}
+                    value={newUnavailableDate}
+                    onChange={(e) => setNewUnavailableDate(e.target.value)}
+                  />
+                </label>
+                <label>Reason (optional)
+                  <input
+                    type="text"
+                    maxLength={200}
+                    placeholder="e.g. Annual leave, Medical conference, Personal day"
+                    value={newUnavailableReason}
+                    onChange={(e) => setNewUnavailableReason(e.target.value)}
+                  />
+                </label>
+                <div>
+                  <button
+                    className="button button-primary"
+                    type="submit"
+                    disabled={unavailableSaving || !newUnavailableDate}
+                  >
+                    {unavailableSaving ? "Saving…" : "Add unavailable date"}
+                  </button>
+                </div>
+              </form>
+
+              {unavailableMessage && <p className="booking-feedback" role="status">{unavailableMessage}</p>}
+
+              {affiliation.unavailable_dates && affiliation.unavailable_dates.length > 0 ? (
+                <div className="unavailable-dates-list">
+                  <h5>Upcoming unavailable dates ({affiliation.unavailable_dates.length}):</h5>
+                  <div className="unavailable-dates-grid">
+                    {affiliation.unavailable_dates.map((item) => (
+                      <div className="unavailable-date-card" key={item.id || item.exception_date}>
+                        <div>
+                          <strong>
+                            {new Intl.DateTimeFormat("en-IN", {
+                              timeZone: affiliation.timezone || "Asia/Kolkata",
+                              dateStyle: "medium",
+                            }).format(new Date(`${item.exception_date}T00:00:00`))}
+                          </strong>
+                          {item.reason && <p className="unavailable-date-reason">{item.reason}</p>}
+                        </div>
+                        <button
+                          type="button"
+                          className="button button-outline button-small"
+                          disabled={unavailableRemoving === item.exception_date}
+                          onClick={() => handleRemoveUnavailableDate(item.exception_date)}
+                        >
+                          {unavailableRemoving === item.exception_date ? "Removing…" : "Remove"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="appointment-state">No upcoming unavailable dates currently scheduled.</p>
+              )}
+            </div>
           )}
         </>
       )}

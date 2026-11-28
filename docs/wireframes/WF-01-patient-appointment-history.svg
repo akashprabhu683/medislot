@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="100%" height="100%" style="background:#f8fafc; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <!-- Header / Navigation Bar -->
+  <rect x="0" y="0" width="1200" height="70" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="40" y="44" font-size="22" font-weight="700" fill="#0f172a">medislot</text>
+  <circle cx="25" cy="38" r="6" fill="#0284c7"/>
+  
+  <text x="750" y="42" font-size="14" font-weight="500" fill="#64748b">Clinics</text>
+  <text x="830" y="42" font-size="14" font-weight="500" fill="#64748b">Specialities</text>
+  <text x="930" y="42" font-size="14" font-weight="600" fill="#0284c7">My Appointments</text>
+  
+  <rect x="1080" y="18" width="80" height="34" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="1100" y="40" font-size="13" font-weight="600" fill="#334155">Log out</text>
+
+  <!-- Page Header -->
+  <text x="60" y="125" font-size="13" font-weight="700" fill="#0284c7" letter-spacing="1.5">PATIENT PORTAL</text>
+  <text x="60" y="160" font-size="28" font-weight="800" fill="#0f172a">My Scheduled Appointments</text>
+  <text x="60" y="190" font-size="15" fill="#64748b">Track upcoming consultations, cancel within clinic cutoff thresholds, or reschedule slots.</text>
+
+  <!-- Filter & Actions Bar -->
+  <rect x="60" y="220" width="1080" height="60" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="80" y="235" width="220" height="32" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="95" y="256" font-size="13" fill="#94a3b8">Filter by status (All)...</text>
+  <text x="1000" y="256" font-size="13" font-weight="600" fill="#0284c7">+ Book New Slot</text>
+
+  <!-- Appointment Card 1 (Confirmed) -->
+  <rect x="60" y="300" width="1080" height="180" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <!-- Status Badge -->
+  <rect x="90" y="325" width="95" height="26" rx="13" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="112" y="342" font-size="12" font-weight="700" fill="#059669">CONFIRMED</text>
+  <text x="200" y="343" font-size="13" font-weight="600" fill="#64748b">Ref: MED-83F19A</text>
+  
+  <text x="90" y="385" font-size="20" font-weight="700" fill="#0f172a">Cardiology Consultation [Demo]</text>
+  <text x="90" y="410" font-size="14" fill="#475569">Dr. Anita Sharma • Metro Health Center (Bengaluru)</text>
+  <text x="90" y="435" font-size="14" font-weight="600" fill="#0284c7">Monday, Nov 30, 2026 • 10:00 AM - 10:45 AM (Asia/Kolkata)</text>
+
+  <!-- Action Buttons -->
+  <rect x="850" y="415" width="120" height="40" rx="6" fill="#ffffff" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="875" y="440" font-size="14" font-weight="600" fill="#0284c7">Reschedule</text>
+  <rect x="985" y="415" width="130" height="40" rx="6" fill="#fef2f2" stroke="#fecaca" stroke-width="1.5"/>
+  <text x="1005" y="440" font-size="14" font-weight="600" fill="#dc2626">Cancel Booking</text>
+  <text x="850" y="470" font-size="11" fill="#94a3b8">* Free cancellation available until 2 hours prior to start</text>
+
+  <!-- Appointment Card 2 (Completed) -->
+  <rect x="60" y="500" width="1080" height="150" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="90" y="525" width="95" height="26" rx="13" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="110" y="542" font-size="12" font-weight="700" fill="#475569">COMPLETED</text>
+  <text x="200" y="543" font-size="13" font-weight="600" fill="#64748b">Ref: MED-42B98C</text>
+
+  <text x="90" y="580" font-size="18" font-weight="700" fill="#0f172a">General Medical Consultation [Demo]</text>
+  <text x="90" y="605" font-size="14" fill="#475569">Dr. Anita Sharma • Metro Health Center</text>
+  <text x="90" y="628" font-size="13" fill="#64748b">Consultation completed on Nov 16, 2026</text>
+
+  <rect x="985" y="590" width="130" height="38" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="1010" y="614" font-size="13" font-weight="600" fill="#64748b">View Summary</text>
+
+  <!-- Footer Watermark -->
+  <text x="60" y="760" font-size="12" fill="#94a3b8">MEDISLOT Prototype UI Wireframe • Patient Appointment History View (Simulated Data)</text>
+</svg>

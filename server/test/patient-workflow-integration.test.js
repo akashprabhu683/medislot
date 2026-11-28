@@ -127,10 +127,10 @@ test("[MOCK] patient workflow: appointment creation forwards valid payload and m
 });
 
 // ============================================================================
-// PART 2: HOSTED SUPABASE INTEGRATION TESTS (Read-Only Phase 1 Catalog Verification)
+// PART 2: HOSTED SUPABASE INTEGRATION TESTS (Read-Only Phase 2 Catalog Verification)
 // ============================================================================
 
-test("[HOSTED INTEGRATION] discovery returns Phase 1 clinics and specializations from hosted Supabase", async (t) => {
+test("[HOSTED INTEGRATION] discovery returns Phase 2 clinics, specializations, and doctors from hosted Supabase", async (t) => {
   if (!env.supabaseConfigured || !env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
     t.skip("Hosted Supabase is not configured in environment");
     return;
@@ -164,7 +164,22 @@ test("[HOSTED INTEGRATION] discovery returns Phase 1 clinics and specializations
     assert.ok(metroSpecs.includes("General Medicine"));
     assert.ok(metroSpecs.includes("Pediatrics"));
     assert.ok(metroSpecs.includes("Cardiology"));
-    assert.deepEqual(metro.doctors, [], "Phase 2 doctors must not be seeded yet");
+
+    // Verify Phase 2 doctors at Metro Health Center
+    assert.equal(metro.doctors.length, 2, "Expected exactly 2 Phase 2 doctors at Metro");
+    const metroDoctorNames = metro.doctors.map((d) => d.full_name);
+    assert.ok(metroDoctorNames.includes("Dr. Anita Sharma"));
+    assert.ok(metroDoctorNames.includes("Dr. Rajesh Patel"));
+
+    const sharmaMetro = metro.doctors.find((d) => d.full_name === "Dr. Anita Sharma");
+    assert.equal(sharmaMetro.services.length, 2);
+    const sharmaMetroServices = sharmaMetro.services.map((s) => s.display_name);
+    assert.ok(sharmaMetroServices.includes("General Medical Consultation [Demo]"));
+    assert.ok(sharmaMetroServices.includes("Cardiology Consultation [Demo]"));
+
+    const patelMetro = metro.doctors.find((d) => d.full_name === "Dr. Rajesh Patel");
+    assert.equal(patelMetro.services.length, 1);
+    assert.equal(patelMetro.services[0].display_name, "Pediatric Wellness Consultation [Demo]");
 
     const sunrise = bodyAll.data.clinics.find((c) => c.name === "Sunrise Specialty Clinic");
     assert.equal(sunrise.city, "Chennai");
@@ -173,7 +188,17 @@ test("[HOSTED INTEGRATION] discovery returns Phase 1 clinics and specializations
     const sunriseSpecs = sunrise.specializations.map((s) => s.name);
     assert.ok(sunriseSpecs.includes("General Medicine"));
     assert.ok(sunriseSpecs.includes("Dermatology"));
-    assert.deepEqual(sunrise.doctors, [], "Phase 2 doctors must not be seeded yet");
+
+    // Verify Phase 2 doctors at Sunrise Specialty Clinic
+    assert.equal(sunrise.doctors.length, 1, "Expected exactly 1 Phase 2 doctor at Sunrise");
+    assert.equal(sunrise.doctors[0].full_name, "Dr. Anita Sharma");
+    assert.equal(sunrise.doctors[0].services.length, 1);
+    assert.ok(
+      ["Specialist Review [Demo]", "Executive Health Consultation [Demo]"].includes(
+        sunrise.doctors[0].services[0].display_name,
+      ),
+      `Unexpected service display_name: ${sunrise.doctors[0].services[0].display_name}`,
+    );
 
     // 2. Specialty filtering: Cardiology should return only Metro Health Center
     const resCardio = await fetch(`${baseUrl}/api/v1/discovery?specialty=Cardiology`);
