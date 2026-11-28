@@ -1,216 +1,154 @@
--- ============================================================================
--- MEDISLOT PHASE 2: COMPREHENSIVE POST-PROVISIONING VERIFICATION SUITE
--- File: supabase/verify-phase2-provisioning.sql
--- Target: Hosted Supabase PostgreSQL 17 (medislot / wscobdchavyfrwqmagso)
--- Mode: STRICT READ-ONLY VERIFICATION (Executes Zero Mutations)
--- ============================================================================
+-- MEDISLOT Phase 2 hosted provisioning verification.
+-- READ-ONLY: SELECTs and calls to the stable get_service_availability RPC only.
+-- No INSERT, UPDATE, DELETE, DDL, Auth mutation, or hosted record mutation.
 
--- ----------------------------------------------------------------------------
--- CHECK 1: Exactly 5 Confirmed Auth Accounts
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 1: 5 Confirmed Auth Accounts' AS test_name,
-       count(*) = 5 AS passed,
-       jsonb_agg(jsonb_build_object('email', email, 'confirmed_at', email_confirmed_at)) AS evidence
-  FROM auth.users
- WHERE lower(trim(email)) IN (
-   'dr.sharma@example.medislot.test',
-   'dr.patel@example.medislot.test',
-   'admin.metro@example.medislot.test',
-   'admin.sunrise@example.medislot.test',
-   'patient.demo@example.medislot.test'
- )
-   AND email_confirmed_at IS NOT NULL;
+do $verify$
+declare
+  v_today date := (now() at time zone 'Asia/Kolkata')::date;
+  v_monday date;
+  v_wednesday date;
+  v_sunday date;
+  v_count integer;
+  v_distinct integer;
+  v_bad integer;
+  v_role_doctor uuid;
+  v_role_patient uuid;
+  v_role_admin uuid;
+begin
+  v_monday := v_today + case when extract(isodow from v_today)::integer < 1
+    then 1 else (8-extract(isodow from v_today)::integer) end;
+  if v_monday <= v_today then v_monday := v_monday + 7; end if;
+  v_wednesday := v_today + case when extract(isodow from v_today)::integer < 3
+    then 3-extract(isodow from v_today)::integer
+    else 10-extract(isodow from v_today)::integer end;
+  v_sunday := v_today + case when extract(isodow from v_today)::integer < 7
+    then 7-extract(isodow from v_today)::integer
+    else 7 end;
 
--- ----------------------------------------------------------------------------
--- CHECK 2: Exact Profile-to-Role Mappings
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 2: Exact Profile-to-Role Mappings' AS test_name,
-       count(*) = 5 AS passed,
-       jsonb_agg(jsonb_build_object('email', p.email, 'full_name', p.full_name, 'role', r.name)) AS evidence
-  FROM auth.users au
-  JOIN public.profiles p ON p.id = au.id
-  JOIN public.user_roles ur ON ur.profile_id = p.id
-  JOIN public.roles r ON r.id = ur.role_id
- WHERE p.is_active
-   AND (
-       (lower(trim(au.email)) = 'dr.sharma@example.medislot.test'     AND r.name = 'doctor') OR
-       (lower(trim(au.email)) = 'dr.patel@example.medislot.test'      AND r.name = 'doctor') OR
-       (lower(trim(au.email)) = 'admin.metro@example.medislot.test'   AND r.name = 'clinic_admin') OR
-       (lower(trim(au.email)) = 'admin.sunrise@example.medislot.test' AND r.name = 'clinic_admin') OR
-       (lower(trim(au.email)) = 'patient.demo@example.medislot.test' AND r.name = 'patient')
-   );
+  if (select count(*) from auth.users where lower(trim(email)) in (
+    'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+    'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+    'patient.demo@example.medislot.test'))<>5
+    then raise exception 'FAIL: expected five Auth users'; end if;
+  if (select count(distinct lower(trim(email))) from auth.users where lower(trim(email)) in (
+    'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+    'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+    'patient.demo@example.medislot.test') and email_confirmed_at is not null)<>5
+    then raise exception 'FAIL: all five Auth users must be confirmed'; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 3: Exactly Two Expected Doctors
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 3: 2 Expected Active Doctors' AS test_name,
-       count(*) = 2 AS passed,
-       jsonb_agg(jsonb_build_object('doctor_id', d.id, 'title', d.professional_title, 'email', p.email)) AS evidence
-  FROM public.doctors d
-  JOIN public.profiles p ON p.id = d.profile_id
- WHERE d.is_active
-   AND p.email IN ('dr.sharma@example.medislot.test', 'dr.patel@example.medislot.test');
+  select (array_agg(id order by id))[1],count(*) into v_role_doctor,v_count
+    from public.roles where name='doctor';
+  if v_count<>1 then raise exception 'FAIL: doctor role uniqueness'; end if;
+  select (array_agg(id order by id))[1],count(*) into v_role_patient,v_count
+    from public.roles where name='patient';
+  if v_count<>1 then raise exception 'FAIL: patient role uniqueness'; end if;
+  select (array_agg(id order by id))[1],count(*) into v_role_admin,v_count
+    from public.roles where name='clinic_admin';
+  if v_count<>1 then raise exception 'FAIL: clinic_admin role uniqueness'; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 4: Exactly One Expected Patient
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 4: 1 Expected Active Patient' AS test_name,
-       count(*) = 1 AS passed,
-       jsonb_agg(jsonb_build_object('patient_id', pt.id, 'name', pt.full_name, 'phone', pt.phone_e164)) AS evidence
-  FROM public.patients pt
-  JOIN public.profiles p ON p.id = pt.profile_id
- WHERE pt.is_active
-   AND pt.email = 'patient.demo@example.medislot.test';
+  if (select count(*) from public.profiles where email in (
+    'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+    'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+    'patient.demo@example.medislot.test') and is_active)<>5
+    then raise exception 'FAIL: expected five active profiles'; end if;
+  if (select count(*) from public.user_roles ur join public.profiles p on p.id=ur.profile_id
+    where (p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test') and ur.role_id=v_role_doctor)
+       or (p.email='patient.demo@example.medislot.test' and ur.role_id=v_role_patient)
+       or (p.email in ('admin.metro@example.medislot.test','admin.sunrise@example.medislot.test') and ur.role_id=v_role_admin))<>5
+    then raise exception 'FAIL: exact role assignments'; end if;
+  if (select count(*) from public.user_roles ur join public.profiles p on p.id=ur.profile_id
+    where p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+    'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+    'patient.demo@example.medislot.test'))<>5
+    then raise exception 'FAIL: unexpected extra/missing role links'; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 5: Exactly Two Expected Clinic-Admin Memberships
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 5: 2 Expected Clinic Admins' AS test_name,
-       count(*) = 2 AS passed,
-       jsonb_agg(jsonb_build_object('admin_id', ca.id, 'email', p.email, 'clinic_name', c.name)) AS evidence
-  FROM public.clinic_admins ca
-  JOIN public.profiles p ON p.id = ca.profile_id
-  JOIN public.clinics c ON c.id = ca.clinic_id
- WHERE ca.is_active
-   AND (
-       (p.email = 'admin.metro@example.medislot.test'   AND ca.clinic_id = 'c1111111-0000-4000-8000-000000000001') OR
-       (p.email = 'admin.sunrise@example.medislot.test' AND ca.clinic_id = 'c2222222-0000-4000-8000-000000000002')
-   );
+  if (select count(*) from public.doctors d join public.profiles p on p.id=d.profile_id
+    where p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test') and d.is_active)<>2
+    then raise exception 'FAIL: expected two active doctors'; end if;
+  if (select count(*) from public.patients p where p.email='patient.demo@example.medislot.test' and p.is_active)<>1
+    then raise exception 'FAIL: expected one active patient'; end if;
+  if (select count(*) from public.clinic_admins ca join public.profiles p on p.id=ca.profile_id
+    where (p.email,ca.clinic_id) in (
+      ('admin.metro@example.medislot.test','c1111111-0000-4000-8000-000000000001'::uuid),
+      ('admin.sunrise@example.medislot.test','c2222222-0000-4000-8000-000000000002'::uuid))
+      and ca.is_active)<>2
+    then raise exception 'FAIL: expected two correctly scoped active clinic admins'; end if;
+  if (select count(*) from public.clinic_admins ca join public.profiles p on p.id=ca.profile_id
+    where p.email in ('admin.metro@example.medislot.test','admin.sunrise@example.medislot.test'))<>2
+    then raise exception 'FAIL: unexpected extra clinic-admin memberships'; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 6: Exactly Four Target Services (All with consultation_fee IS NULL)
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 6: 4 Services with Fee NULL' AS test_name,
-       count(*) = 4 AS passed,
-       jsonb_agg(jsonb_build_object(
-           'service_id', s.id,
-           'display_name', s.display_name,
-           'fee', s.consultation_fee,
-           'duration', s.duration_minutes
-       )) AS evidence
-  FROM public.doctor_clinic_services s
- WHERE s.is_active
-   AND s.id IN (
-       'f1111111-0000-4000-8000-000000000001',
-       'f1111111-0000-4000-8000-000000000002',
-       'f1111111-0000-4000-8000-000000000003',
-       'f2222222-0000-4000-8000-000000000001'
-   )
-   AND s.consultation_fee IS NULL;
+  if (select count(*) from public.specializations where is_active)<>4
+    then raise exception 'FAIL: expected four active specializations'; end if;
+  if (select count(*) from public.doctor_specializations where id in (
+    'd1111111-0000-4000-8000-000000000001','d1111111-0000-4000-8000-000000000002',
+    'd2222222-0000-4000-8000-000000000001'))<>3
+    then raise exception 'FAIL: expected three doctor-specialization links'; end if;
+  if (select count(*) from public.doctor_clinics where id in (
+    'a1111111-0000-4000-8000-000000000001','a1111111-0000-4000-8000-000000000002',
+    'a2222222-0000-4000-8000-000000000001') and is_active and verification_status='approved')<>3
+    then raise exception 'FAIL: expected three approved active affiliations'; end if;
+  if (select count(*) from public.doctor_clinic_services where id in (
+    'f1111111-0000-4000-8000-000000000001','f1111111-0000-4000-8000-000000000002',
+    'f1111111-0000-4000-8000-000000000003','f2222222-0000-4000-8000-000000000001')
+    and is_active and consultation_fee is null)<>4
+    then raise exception 'FAIL: expected four active services with NULL fees'; end if;
+  if (select count(*) from public.doctor_schedules where id in (
+    'b1111111-0000-4000-8000-000000000001','b1111111-0000-4000-8000-000000000002',
+    'b1111111-0000-4000-8000-000000000003','b1111111-0000-4000-8000-000000000004',
+    'b1111111-0000-4000-8000-000000000005',
+    'b2222222-0000-4000-8000-000000000001','b2222222-0000-4000-8000-000000000002',
+    'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
+    'b2222222-0000-4000-8000-000000000005') and is_active)<>10
+    then raise exception 'FAIL: expected ten active schedules'; end if;
+  if exists (
+    select 1
+    from public.doctor_schedules a
+    join public.doctor_clinics da on da.id=a.doctor_clinic_id
+    join public.doctors d on d.id=da.doctor_id
+    join public.doctor_clinics db on db.doctor_id=d.id
+    join public.doctor_schedules b on b.doctor_clinic_id=db.id
+    where a.id in (
+      'b1111111-0000-4000-8000-000000000001','b1111111-0000-4000-8000-000000000002',
+      'b1111111-0000-4000-8000-000000000003','b1111111-0000-4000-8000-000000000004',
+      'b1111111-0000-4000-8000-000000000005',
+      'b2222222-0000-4000-8000-000000000001','b2222222-0000-4000-8000-000000000002',
+      'b2222222-0000-4000-8000-000000000003','b2222222-0000-4000-8000-000000000004',
+      'b2222222-0000-4000-8000-000000000005')
+      and a.is_active and b.is_active and a.id<>b.id
+      and a.weekday=b.weekday
+      and a.starts_at_local<b.ends_at_local and a.ends_at_local>b.starts_at_local
+      and a.effective_from<=coalesce(b.effective_to,'infinity'::date)
+      and b.effective_from<=coalesce(a.effective_to,'infinity'::date)
+  ) then raise exception 'FAIL: active schedule overlap exists across one or more doctor affiliations'; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 7: Exactly Three Target Affiliations (Approved Status)
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 7: 3 Approved Affiliations' AS test_name,
-       count(*) = 3 AS passed,
-       jsonb_agg(jsonb_build_object(
-           'affiliation_id', dc.id,
-           'clinic_id', dc.clinic_id,
-           'verification_status', dc.verification_status,
-           'default_duration', dc.default_duration_minutes
-       )) AS evidence
-  FROM public.doctor_clinics dc
- WHERE dc.is_active
-   AND dc.verification_status = 'approved'
-   AND dc.id IN (
-       'a1111111-0000-4000-8000-000000000001',
-       'a1111111-0000-4000-8000-000000000002',
-       'a2222222-0000-4000-8000-000000000001'
-   );
+  if (select count(*) from public.clinic_operating_sessions
+      where clinic_id in ('c1111111-0000-4000-8000-000000000001','c2222222-0000-4000-8000-000000000002')
+      and is_active and starts_at_local='09:00' and ends_at_local='18:00'
+      and weekday between 1 and 6)<>12
+    then raise exception 'FAIL: expected twelve Mon-Sat clinic operating sessions (09:00-18:00)'; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 8: Exactly Four Doctor-Specialization Associations
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 8: 4 Doctor Specializations' AS test_name,
-       count(*) = 4 AS passed,
-       jsonb_agg(jsonb_build_object('doctor_id', ds.doctor_id, 'spec_name', s.name)) AS evidence
-  FROM public.doctor_specializations ds
-  JOIN public.specializations s ON s.id = ds.specialization_id
-  JOIN public.doctors d ON d.id = ds.doctor_id
-  JOIN public.profiles p ON p.id = d.profile_id
- WHERE (
-       (p.email = 'dr.sharma@example.medislot.test' AND s.name IN ('General Medicine', 'Cardiology')) OR
-       (p.email = 'dr.patel@example.medislot.test'  AND s.name IN ('General Medicine', 'Pediatrics'))
-   );
+  -- Metro/Dr Sharma: next Monday has 09:00-13:00, 30-minute interval/duration => 8 slots.
+  select count(*),count(distinct slot_start_at),
+    count(*) filter(where slot_end_at-slot_start_at<>interval '30 minutes')
+    into v_count,v_distinct,v_bad
+  from public.get_service_availability(
+    'f1111111-0000-4000-8000-000000000001',v_monday);
+  if v_count<>8 or v_distinct<>8 or v_bad<>0
+    then raise exception 'FAIL: Metro Sharma next Monday expected 8 unique 30-minute slots; got %, distinct %, bad duration %',v_count,v_distinct,v_bad; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 9: Exactly Ten Active Recurring Weekly Schedules
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 9: 10 Target Active Schedules' AS test_name,
-       count(*) = 10 AS passed,
-       jsonb_agg(jsonb_build_object('schedule_id', id, 'weekday', weekday, 'start', starts_at_local, 'end', ends_at_local)) AS evidence
-  FROM public.doctor_schedules
- WHERE is_active
-   AND id IN (
-       'b1111111-0000-4000-8000-000000000001', 'b1111111-0000-4000-8000-000000000002',
-       'b1111111-0000-4000-8000-000000000003', 'b1111111-0000-4000-8000-000000000004',
-       'b1111111-0000-4000-8000-000000000005', 'b2222222-0000-4000-8000-000000000001',
-       'b2222222-0000-4000-8000-000000000002', 'b2222222-0000-4000-8000-000000000003',
-       'b2222222-0000-4000-8000-000000000004', 'b2222222-0000-4000-8000-000000000005'
-   );
+  -- Sharma's Sunrise schedule is Tuesday/Thursday only.
+  select count(*) into v_count from public.get_service_availability(
+    'f1111111-0000-4000-8000-000000000003',v_wednesday);
+  if v_count<>0 then raise exception 'FAIL: Sharma Sunrise Wednesday should return zero slots, got %',v_count; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 10: All 10 Schedules Fall Within Clinic Operating Hours (09:00 - 18:00)
--- ----------------------------------------------------------------------------
-SELECT 'CHECK 10: Schedules Within Clinic Hours' AS test_name,
-       count(*) = 10 AS passed,
-       count(CASE WHEN starts_at_local < '09:00:00'::time OR ends_at_local > '18:00:00'::time THEN 1 END) = 0 AS zero_out_of_bounds
-  FROM public.doctor_schedules
- WHERE is_active
-   AND id IN (
-       'b1111111-0000-4000-8000-000000000001', 'b1111111-0000-4000-8000-000000000002',
-       'b1111111-0000-4000-8000-000000000003', 'b1111111-0000-4000-8000-000000000004',
-       'b1111111-0000-4000-8000-000000000005', 'b2222222-0000-4000-8000-000000000001',
-       'b2222222-0000-4000-8000-000000000002', 'b2222222-0000-4000-8000-000000000003',
-       'b2222222-0000-4000-8000-000000000004', 'b2222222-0000-4000-8000-000000000005'
-   );
+  -- Patel has Monday-Friday schedules only.
+  select count(*) into v_count from public.get_service_availability(
+    'f2222222-0000-4000-8000-000000000001',v_sunday);
+  if v_count<>0 then raise exception 'FAIL: Patel Metro Sunday should return zero slots, got %',v_count; end if;
 
--- ----------------------------------------------------------------------------
--- CHECK 11: Availability RPC Check 1 — Dr. Sharma @ Metro (General Medicine, 30m)
--- Target Date: Next upcoming Monday. Expected: 8 discrete 30-minute slots between 09:00 and 13:00.
--- ----------------------------------------------------------------------------
-WITH test_date AS (
-  SELECT (CURRENT_DATE + ((1 - EXTRACT(isodow FROM CURRENT_DATE)::int + 7) % 7 + 7))::date AS next_monday
-),
-slots AS (
-  SELECT slot_start_at, slot_end_at
-    FROM test_date td,
-         public.get_service_availability('f1111111-0000-4000-8000-000000000001'::uuid, td.next_monday)
-)
-SELECT 'CHECK 11: RPC Slots Dr. Sharma @ Metro (Monday)' AS test_name,
-       count(*) = 8 AS count_is_8,
-       count(slot_start_at) = count(distinct slot_start_at) AS no_duplicates,
-       bool_and(slot_end_at = slot_start_at + interval '30 minutes') AS exact_30m_duration
-  FROM slots;
-
--- ----------------------------------------------------------------------------
--- CHECK 12: Availability RPC Check 2 — Negative Test: Wednesday @ Sunrise
--- Target Date: Next upcoming Wednesday. Expected: EXACTLY 0 SLOTS (Collision eliminated).
--- ----------------------------------------------------------------------------
-WITH test_date AS (
-  SELECT (CURRENT_DATE + ((3 - EXTRACT(isodow FROM CURRENT_DATE)::int + 7) % 7 + 7))::date AS next_wednesday
-),
-slots AS (
-  SELECT slot_start_at, slot_end_at
-    FROM test_date td,
-         public.get_service_availability('f1111111-0000-4000-8000-000000000003'::uuid, td.next_wednesday)
-)
-SELECT 'CHECK 12: Negative Test Wednesday @ Sunrise' AS test_name,
-       count(*) = 0 AS zero_slots_passed
-  FROM slots;
-
--- ----------------------------------------------------------------------------
--- CHECK 13: Availability RPC Check 3 — Negative Test: Sunday @ Metro
--- Target Date: Next upcoming Sunday. Expected: EXACTLY 0 SLOTS.
--- ----------------------------------------------------------------------------
-WITH test_date AS (
-  SELECT (CURRENT_DATE + ((7 - EXTRACT(isodow FROM CURRENT_DATE)::int + 7) % 7 + 7))::date AS next_sunday
-),
-slots AS (
-  SELECT slot_start_at, slot_end_at
-    FROM test_date td,
-         public.get_service_availability('f2222222-0000-4000-8000-000000000001'::uuid, td.next_sunday)
-)
-SELECT 'CHECK 13: Negative Test Sunday @ Metro' AS test_name,
-       count(*) = 0 AS zero_slots_passed
-  FROM slots;
+  raise notice 'PASS: Auth 5 confirmed; profiles 5; roles 5; doctors 2; patient 1; clinic admins 2.';
+  raise notice 'PASS: specializations 4; doctor-specialization links 3; affiliations 3; NULL-fee services 4; schedules 10; clinic sessions 12.';
+  raise notice 'PASS: availability Monday % => 8 unique 30-minute slots; Sharma Sunrise Wednesday % => 0; Patel Sunday % => 0.',
+    v_monday,v_wednesday,v_sunday;
+end;
+$verify$;

@@ -1,165 +1,134 @@
--- ============================================================================
--- MEDISLOT PHASE 2: IDENTITY ROLLBACK SPECIFICATION
--- File: supabase/rollback-identity-provisioning.sql
--- Target: Hosted Supabase PostgreSQL 17 (medislot / wscobdchavyfrwqmagso)
--- Mode: TARGETED RECOVERY (Manual Execution Only — Deactivates Identities & Roles)
--- Dependency: Must be executed AFTER Catalog Rollback has deactivated affiliations!
--- ============================================================================
+-- MEDISLOT Phase 2 identity rollback.
+-- DEFAULT MODE IS PREVIEW ONLY. Set v_execute=true only after explicit approval.
+-- This script never deletes or modifies auth.users and never deletes profiles.
+-- It deactivates only the five exact synthetic identities and removes their five
+-- role links after validating the complete expected identity/role/entity mapping.
 
--- ----------------------------------------------------------------------------
--- STEP 1: READ-ONLY PREVIEW QUERY (Run before executing recovery transaction)
--- Resolves target emails to exact Auth IDs and displays all records slated for mutation.
--- ----------------------------------------------------------------------------
-WITH target_users AS (
-  SELECT id, lower(trim(email)) AS email
-    FROM auth.users
-   WHERE lower(trim(email)) IN (
-     'dr.sharma@example.medislot.test',
-     'dr.patel@example.medislot.test',
-     'admin.metro@example.medislot.test',
-     'admin.sunrise@example.medislot.test',
-     'patient.demo@example.medislot.test'
-   )
-)
-SELECT 'profile' AS entity, p.id::text, p.full_name AS details_1, p.email AS details_2, p.is_active
-  FROM public.profiles p
-  JOIN target_users tu ON tu.id = p.id
-UNION ALL
-SELECT 'user_role', ur.id::text, ur.profile_id::text, r.name, null, true
-  FROM public.user_roles ur
-  JOIN public.roles r ON r.id = ur.role_id
-  JOIN target_users tu ON tu.id = ur.profile_id
- WHERE (
-       (tu.email IN ('dr.sharma@example.medislot.test', 'dr.patel@example.medislot.test') AND r.name = 'doctor') OR
-       (tu.email IN ('admin.metro@example.medislot.test', 'admin.sunrise@example.medislot.test') AND r.name = 'clinic_admin') OR
-       (tu.email = 'patient.demo@example.medislot.test' AND r.name = 'patient')
- )
-UNION ALL
-SELECT 'doctor', d.id::text, d.profile_id::text, d.professional_title, tu.email, d.is_active
-  FROM public.doctors d
-  JOIN target_users tu ON tu.id = d.profile_id
-UNION ALL
-SELECT 'patient', pt.id::text, pt.profile_id::text, pt.full_name, tu.email, pt.is_active
-  FROM public.patients pt
-  JOIN target_users tu ON tu.id = pt.profile_id
-UNION ALL
-SELECT 'clinic_admin', ca.id::text, ca.profile_id::text, ca.clinic_id::text, tu.email, ca.is_active
-  FROM public.clinic_admins ca
-  JOIN target_users tu ON tu.id = ca.profile_id
-ORDER BY entity, id;
+begin;
+do $rollback$
+declare
+  v_execute boolean := false; -- Change only after reviewing preview and approval.
+  v_doctor_role uuid;
+  v_patient_role uuid;
+  v_admin_role uuid;
+  v_count integer;
+begin
+  select (array_agg(id order by id))[1],count(*) into v_doctor_role,v_count
+    from public.roles where name='doctor';
+  if v_count<>1 then raise exception 'Expected exactly one doctor role'; end if;
+  select (array_agg(id order by id))[1],count(*) into v_patient_role,v_count
+    from public.roles where name='patient';
+  if v_count<>1 then raise exception 'Expected exactly one patient role'; end if;
+  select (array_agg(id order by id))[1],count(*) into v_admin_role,v_count
+    from public.roles where name='clinic_admin';
+  if v_count<>1 then raise exception 'Expected exactly one clinic_admin role'; end if;
 
--- ----------------------------------------------------------------------------
--- STEP 2: TRANSACTIONAL IDENTITY RECOVERY MUTATION
--- Scoped strictly to resolved profile UUIDs for the 5 target accounts.
--- ----------------------------------------------------------------------------
-DO $$
-DECLARE
-    v_sharma_id      uuid;
-    v_patel_id       uuid;
-    v_metro_id       uuid;
-    v_sunrise_id     uuid;
-    v_patient_id     uuid;
+  if (select count(*) from public.profiles where email in (
+    'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+    'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+    'patient.demo@example.medislot.test'))<>5
+    then raise exception 'Rollback halted: expected five exact demo profiles'; end if;
 
-    v_doctor_role_id       uuid;
-    v_clinic_admin_role_id uuid;
-    v_patient_role_id      uuid;
+  if (select count(*) from public.profiles p
+      join auth.users u on u.id=p.id and lower(trim(u.email))=p.email
+      where p.email in (
+        'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+        'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+        'patient.demo@example.medislot.test') and u.email_confirmed_at is not null)<>5
+    then raise exception 'Rollback halted: profile-to-confirmed-Auth identity mapping mismatch'; end if;
 
-    v_count          integer;
-    v_admins_updated integer;
-    v_docs_updated   integer;
-    v_pats_updated   integer;
-    v_roles_deleted  integer;
-    v_profs_updated  integer;
+  if exists (
+    select 1 from public.profiles p
+    where p.email in (
+      'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+      'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+      'patient.demo@example.medislot.test')
+      and not exists (select 1 from public.user_roles ur0 where ur0.profile_id=p.id)
+  ) then raise exception 'Rollback halted: a demo profile has no role link'; end if;
 
-    v_clinic_metro_id   constant uuid := 'c1111111-0000-4000-8000-000000000001';
-    v_clinic_sunrise_id constant uuid := 'c2222222-0000-4000-8000-000000000002';
-BEGIN
-    RAISE NOTICE '>>> [IDENTITY ROLLBACK] Stage 1: Resolving and Verifying Target Identities and Roles...';
+  if exists (
+    select 1 from public.profiles p
+    join public.user_roles ur on ur.profile_id=p.id
+    where p.email in (
+      'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+      'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+      'patient.demo@example.medislot.test')
+    group by p.id,p.email
+    having count(*)<>1 or bool_or(ur.role_id is distinct from
+      case
+        when p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test') then v_doctor_role
+        when p.email='patient.demo@example.medislot.test' then v_patient_role
+        else v_admin_role
+      end)
+  ) then raise exception 'Rollback halted: demo profile role mapping differs from the expected one-role mapping'; end if;
 
-    -- Resolve each target email
-    SELECT id INTO v_sharma_id  FROM auth.users WHERE lower(trim(email)) = 'dr.sharma@example.medislot.test';
-    SELECT id INTO v_patel_id   FROM auth.users WHERE lower(trim(email)) = 'dr.patel@example.medislot.test';
-    SELECT id INTO v_metro_id   FROM auth.users WHERE lower(trim(email)) = 'admin.metro@example.medislot.test';
-    SELECT id INTO v_sunrise_id FROM auth.users WHERE lower(trim(email)) = 'admin.sunrise@example.medislot.test';
-    SELECT id INTO v_patient_id FROM auth.users WHERE lower(trim(email)) = 'patient.demo@example.medislot.test';
+  if (select count(*) from public.doctors d join public.profiles p on p.id=d.profile_id
+      where p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test'))<>2
+    then raise exception 'Rollback halted: doctor entity ownership mismatch'; end if;
+  if (select count(*) from public.patients p where p.email='patient.demo@example.medislot.test')<>1
+    then raise exception 'Rollback halted: patient entity ownership mismatch'; end if;
+  if (select count(*) from public.clinic_admins ca join public.profiles p on p.id=ca.profile_id
+      where p.email in ('admin.metro@example.medislot.test','admin.sunrise@example.medislot.test'))<>2
+    then raise exception 'Rollback halted: unexpected clinic-admin memberships exist for target profiles'; end if;
+  if (select count(*) from public.clinic_admins ca join public.profiles p on p.id=ca.profile_id
+      where (p.email,ca.clinic_id) in (
+        ('admin.metro@example.medislot.test','c1111111-0000-4000-8000-000000000001'::uuid),
+        ('admin.sunrise@example.medislot.test','c2222222-0000-4000-8000-000000000002'::uuid))
+        and ca.is_active)<>2
+    then raise exception 'Rollback halted: clinic-admin membership ownership mismatch'; end if;
 
-    -- Resolve and validate canonical roles (fail-closed checks)
-    SELECT count(*), (array_agg(id))[1] INTO v_count, v_doctor_role_id
-      FROM public.roles WHERE name = 'doctor';
-    IF v_count <> 1 OR v_doctor_role_id IS NULL THEN
-        RAISE EXCEPTION 'ROLLBACK PRECONDITION FAILED: Expected exactly 1 role row for doctor, found %', v_count
-            USING ERRCODE = 'P0001';
-    END IF;
+  if v_execute and exists (select 1 from public.doctor_clinics dc
+      join public.doctors d on d.id=dc.doctor_id
+      join public.profiles p on p.id=d.profile_id
+      where p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test')
+        and dc.is_active)
+    then raise exception 'Rollback halted: active doctor affiliations remain; execute catalog rollback first'; end if;
+  if not v_execute then
+    raise notice 'Preview only: before enabling identity rollback, execute the catalog rollback and verify all three affiliations are inactive.';
+  end if;
 
-    SELECT count(*), (array_agg(id))[1] INTO v_count, v_clinic_admin_role_id
-      FROM public.roles WHERE name = 'clinic_admin';
-    IF v_count <> 1 OR v_clinic_admin_role_id IS NULL THEN
-        RAISE EXCEPTION 'ROLLBACK PRECONDITION FAILED: Expected exactly 1 role row for clinic_admin, found %', v_count
-            USING ERRCODE = 'P0001';
-    END IF;
+  raise notice 'PREVIEW ONLY: would deactivate 2 doctors, 1 patient, 2 clinic-admin memberships, and 5 profiles; delete 5 user_roles links.';
+  raise notice 'Auth accounts are preserved. No appointments, clinics, schedules, or unrelated records are touched.';
+  if not v_execute then
+    raise notice 'v_execute=false: preview complete; transaction makes no data changes.';
+    return;
+  end if;
 
-    SELECT count(*), (array_agg(id))[1] INTO v_count, v_patient_role_id
-      FROM public.roles WHERE name = 'patient';
-    IF v_count <> 1 OR v_patient_role_id IS NULL THEN
-        RAISE EXCEPTION 'ROLLBACK PRECONDITION FAILED: Expected exactly 1 role row for patient, found %', v_count
-            USING ERRCODE = 'P0001';
-    END IF;
+  update public.doctors d set is_active=false
+    from public.profiles p where p.id=d.profile_id
+      and p.email in ('dr.sharma@example.medislot.test','dr.patel@example.medislot.test');
+  get diagnostics v_count=row_count;
+  if v_count<>2 then raise exception 'Expected to deactivate 2 doctors; affected %',v_count; end if;
 
-    -- 1. Deactivate Clinic Admin Memberships
-    WITH updated AS (
-        UPDATE public.clinic_admins
-           SET is_active = false
-         WHERE (profile_id = v_metro_id   AND clinic_id = v_clinic_metro_id)
-            OR (profile_id = v_sunrise_id AND clinic_id = v_clinic_sunrise_id)
-         RETURNING 1
-    )
-    SELECT count(*) INTO v_admins_updated FROM updated;
-    RAISE NOTICE 'Clinic admin memberships deactivated: %', v_admins_updated;
+  update public.patients set is_active=false
+    where email='patient.demo@example.medislot.test';
+  get diagnostics v_count=row_count;
+  if v_count<>1 then raise exception 'Expected to deactivate 1 patient; affected %',v_count; end if;
 
-    -- 2. Deactivate Doctors
-    WITH updated AS (
-        UPDATE public.doctors
-           SET is_active = false, updated_at = now()
-         WHERE profile_id IN (v_sharma_id, v_patel_id)
-         RETURNING 1
-    )
-    SELECT count(*) INTO v_docs_updated FROM updated;
-    RAISE NOTICE 'Doctors deactivated: %', v_docs_updated;
+  update public.clinic_admins ca set is_active=false
+    from public.profiles p where p.id=ca.profile_id
+      and (p.email,ca.clinic_id) in (
+        ('admin.metro@example.medislot.test','c1111111-0000-4000-8000-000000000001'::uuid),
+        ('admin.sunrise@example.medislot.test','c2222222-0000-4000-8000-000000000002'::uuid))
+      and ca.is_active;
+  get diagnostics v_count=row_count;
+  if v_count<>2 then raise exception 'Expected to deactivate 2 clinic-admin memberships; affected %',v_count; end if;
 
-    -- 3. Deactivate Patient
-    WITH updated AS (
-        UPDATE public.patients
-           SET is_active = false, updated_at = now()
-         WHERE profile_id = v_patient_id
-         RETURNING 1
-    )
-    SELECT count(*) INTO v_pats_updated FROM updated;
-    RAISE NOTICE 'Patients deactivated: %', v_pats_updated;
+  update public.profiles set is_active=false
+    where email in (
+      'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+      'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+      'patient.demo@example.medislot.test');
+  get diagnostics v_count=row_count;
+  if v_count<>5 then raise exception 'Expected to deactivate 5 profiles; affected %',v_count; end if;
 
-    -- 4. Delete User Role Junctions (Scoped strictly to Phase 2 profile-role pairs)
-    WITH deleted AS (
-        DELETE FROM public.user_roles
-         WHERE (v_sharma_id  IS NOT NULL AND profile_id = v_sharma_id  AND role_id = v_doctor_role_id)
-            OR (v_patel_id   IS NOT NULL AND profile_id = v_patel_id   AND role_id = v_doctor_role_id)
-            OR (v_metro_id   IS NOT NULL AND profile_id = v_metro_id   AND role_id = v_clinic_admin_role_id)
-            OR (v_sunrise_id IS NOT NULL AND profile_id = v_sunrise_id AND role_id = v_clinic_admin_role_id)
-            OR (v_patient_id IS NOT NULL AND profile_id = v_patient_id AND role_id = v_patient_role_id)
-         RETURNING 1
-    )
-    SELECT count(*) INTO v_roles_deleted FROM deleted;
-    RAISE NOTICE 'User role assignments deleted: %', v_roles_deleted;
-
-    -- 5. Deactivate Profiles (Zero destructive deletions)
-    WITH updated AS (
-        UPDATE public.profiles
-           SET is_active = false, updated_at = now()
-         WHERE id IN (v_sharma_id, v_patel_id, v_metro_id, v_sunrise_id, v_patient_id)
-         RETURNING 1
-    )
-    SELECT count(*) INTO v_profs_updated FROM updated;
-    RAISE NOTICE 'Profiles deactivated: %', v_profs_updated;
-
-    RAISE NOTICE '>>> [IDENTITY ROLLBACK COMPLETE] Intended recovery state reached: Seeded identities deactivated.';
-    RAISE NOTICE '>>> NOTE: Auth users in auth.users are preserved. Delete them via GoTrue Admin API if required.';
-END;
-$$;
+  delete from public.user_roles ur using public.profiles p
+    where p.id=ur.profile_id and p.email in (
+      'dr.sharma@example.medislot.test','dr.patel@example.medislot.test',
+      'admin.metro@example.medislot.test','admin.sunrise@example.medislot.test',
+      'patient.demo@example.medislot.test');
+  get diagnostics v_count=row_count;
+  if v_count<>5 then raise exception 'Expected to delete 5 user_roles links; affected %',v_count; end if;
+end;
+$rollback$;
+commit;

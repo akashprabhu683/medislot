@@ -1,104 +1,84 @@
-// ============================================================================
-// MEDISLOT PHASE 2: AUTH PREFLIGHT PROBE (READ-ONLY)
-// File: scripts/auth_preflight.js
-// Mode: STRICT READ-ONLY PREFLIGHT (Zero mutations, Zero creations)
-// ============================================================================
+const { createRequire } = require('node:module');
+const path = require('node:path');
+const requireFromServer = createRequire(path.resolve(process.cwd(), 'server', 'package.json'));
+const { createClient } = requireFromServer('@supabase/supabase-js');
 
-import { createClient } from "@supabase/supabase-js";
+const TARGETS = [
+  'dr.sharma@example.medislot.test',
+  'dr.patel@example.medislot.test',
+  'admin.metro@example.medislot.test',
+  'admin.sunrise@example.medislot.test',
+  'patient.demo@example.medislot.test',
+];
+const normalize = (value) => String(value ?? '').trim().toLowerCase();
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-if (!supabaseUrl || !serviceKey) {
-  console.error("[ERROR] Missing required environment variable: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
-  process.exit(1);
-}
-
-const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
-
-export const targetEmails = Object.freeze([
-  "dr.sharma@example.medislot.test",
-  "dr.patel@example.medislot.test",
-  "admin.metro@example.medislot.test",
-  "admin.sunrise@example.medislot.test",
-  "patient.demo@example.medislot.test",
-]);
-
-/**
- * Runs a paginated inspection across all users in GoTrue.
- * Enforces a strict fail-stop if ANY target account already exists.
- * Does not mutate, confirm, adopt, or delete any record.
- */
-export async function runAuthPreflight({ expectAbsent = false } = {}) {
-  console.log(">>> [PREFLIGHT] Starting paginated GoTrue user traversal...");
-  const existingUsers = [];
-  let page = 1;
-  const perPage = 100;
-  let hasMore = true;
-
-  while (hasMore) {
-    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
-    if (error) {
-      throw new Error(`GoTrue user listing failed on page ${page}: ${error.message}`);
-    }
-
-    const users = data?.users ?? [];
-    existingUsers.push(...users);
-
-    if (users.length < perPage) {
-      hasMore = false;
-    } else {
-      page++;
-    }
+function config() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required');
+  const parsed = new URL(url);
+  if (parsed.hostname !== 'wscobdchavyfrwqmagso.supabase.co') {
+    throw new Error(`Refusing unexpected Supabase project host: ${parsed.hostname}`);
   }
-
-  console.log(`[PREFLIGHT] Traversed ${page} page(s), inspected ${existingUsers.length} total GoTrue user(s).`);
-
-  const collidingAccounts = [];
-  for (const user of existingUsers) {
-    const normalizedEmail = typeof user.email === "string" ? user.email.trim().toLowerCase() : null;
-    if (normalizedEmail && targetEmails.includes(normalizedEmail)) {
-      collidingAccounts.push({
-        id: user.id,
-        email: normalizedEmail,
-        confirmed: Boolean(user.email_confirmed_at),
-        createdAt: user.created_at,
-      });
-    }
-  }
-
-  // Preflight check: 0 accounts present (Initial clean slate)
-  if (collidingAccounts.length === 0) {
-    console.log("[PREFLIGHT PASS] All 5 target emails are completely absent from auth.users. Safe to proceed.");
-    return { status: "absent", count: 0, totalUsers: existingUsers.length };
-  }
-
-  // Post-creation verification check: exactly 5 confirmed accounts present
-  const allConfirmed = collidingAccounts.length === 5 && collidingAccounts.every((c) => c.confirmed);
-  if (!expectAbsent && allConfirmed) {
-    console.log(`[VERIFICATION PASS] All 5 target accounts exist and are confirmed in auth.users:`);
-    for (const c of collidingAccounts) {
-      console.log(` - User: ${c.email} | ID: ${c.id} | Confirmed: ${c.confirmed}`);
-    }
-    return { status: "verified", count: 5, accounts: collidingAccounts, totalUsers: existingUsers.length };
-  }
-
-  // Any other state is a failure: partial creation, unconfirmed users, or collision before creation
-  console.error(`[PREFLIGHT HALT] Found ${collidingAccounts.length}/5 target account(s) in auth.users (expectAbsent=${expectAbsent}):`);
-  for (const c of collidingAccounts) {
-    console.error(` - ID: ${c.id} | Email: ${c.email} | Confirmed: ${c.confirmed} | CreatedAt: ${c.createdAt}`);
-  }
-  throw new Error(
-    `Preflight check failed: Found ${collidingAccounts.length} target accounts (allConfirmed=${allConfirmed}). Expected 0 for preflight or 5 confirmed for post-verification.`
-  );
-}
-
-// Allow direct CLI execution: `node scripts/auth_preflight.js`
-if (process.argv[1] && process.argv[1].endsWith("auth_preflight.js")) {
-  runAuthPreflight().catch((err) => {
-    console.error(`[FATAL] ${err.message}`);
-    process.exit(1);
+  return createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
   });
 }
+
+async function listAllUsers(client) {
+  const users = [];
+  const pageSize = 100;
+  for (let page = 1; ; page += 1) {
+    const { data, error } = await client.auth.admin.listUsers({ page, perPage: pageSize });
+    if (error) throw new Error(`Auth listUsers page ${page} failed: ${error.message}`);
+    const batch = data?.users ?? [];
+    users.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  return users;
+}
+
+async function runPreflight() {
+  const client = config();
+  const users = await listAllUsers(client);
+  const matches = new Map(TARGETS.map((email) => [email, []]));
+  for (const user of users) {
+    const email = normalize(user.email);
+    if (matches.has(email)) matches.get(email).push(user);
+  }
+
+  const report = TARGETS.map((email) => {
+    const rows = matches.get(email);
+    return {
+      email,
+      count: rows.length,
+      confirmed: rows.length === 1 && Boolean(rows[0].email_confirmed_at),
+      userId: rows.length === 1 ? rows[0].id : null,
+    };
+  });
+  const duplicates = report.filter((row) => row.count > 1);
+  if (duplicates.length) throw new Error(`Duplicate normalized target emails: ${duplicates.map((r) => r.email).join(', ')}`);
+  const existing = report.filter((row) => row.count === 1);
+  return {
+    project: new URL(process.env.SUPABASE_URL).hostname,
+    scannedUsers: users.length,
+    targets: report,
+    existingTargets: existing.length,
+    missingTargets: report.filter((row) => row.count === 0).length,
+    allFiveConfirmed: report.every((row) => row.confirmed),
+  };
+}
+
+if (require.main === module) {
+  runPreflight()
+    .then((report) => {
+      console.log(JSON.stringify(report, null, 2));
+      if (report.existingTargets !== 0) process.exitCode = 2;
+    })
+    .catch((error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
+}
+
+module.exports = { TARGETS, listAllUsers, runPreflight };

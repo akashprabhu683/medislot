@@ -1,307 +1,57 @@
-# MEDISLOT — Phase 2 Hosted Database Provisioning & Catalog Execution Report (Final Calibrated Safety Baseline)
+# Phase 2 Hosted Provisioning — Independent Safety Review
 
-**Document Reference:** `docs/35-PHASE2-HOSTED-PROVISIONING-REPORT.md`
-**Repository:** `akashprabhu683/medislot`
-**Working Branch:** `test/database-integration-and-service-defaults`
-**Base Commit:** `7377b3e`
-**Target Database:** Hosted Supabase PostgreSQL 17 (`medislot` / `wscobdchavyfrwqmagso` in Mumbai `ap-south-1`)
-**Audit Scope:** Preflight Only — Strict Fail-Closed Execution Package
-**Execution Status:** **STOPPED — PENDING MANUAL OPERATOR REVIEW & AUTHORIZATION (ZERO HOSTED MUTATIONS EXECUTED)**
-**Revision Date:** 2026-11-10
+**Status: NOT APPROVED FOR HOSTED EXECUTION.** This branch contains a reviewed draft package only. No hosted SQL has been executed and no Supabase Auth or database records have been created, changed, or deleted by this work.
 
----
+## Target and scope
 
-## 1. Summary of Safety Corrections Implemented
+- Supabase project ref: `wscobdchavyfrwqmagso`
+- Region: Mumbai (`ap-south-1`)
+- PostgreSQL: 17
+- Synthetic accounts use the reserved `.test` domain.
+- Demo clinics: Metro Health Center (Bengaluru) and Sunrise Specialty Clinic (Chennai).
+- The Phase 2 catalog seed creates 3 doctor-specialization links, 3 affiliations, 4 services with **NULL consultation fees**, and 10 doctor schedules.
+- Clinic operating hours are supplied by the Phase 1 seed: Monday–Saturday, 09:00–18:00, for both clinics.
 
-This revision incorporates the complete set of safety checks and guards:
+## Files in this branch
 
-1. **Identity Provisioning SQL (`supabase/phase2-identity-provisioning.sql`):**
-   - **Mode:** Mutating (Requires explicit operator authorization).
-   - Validates that target clinics Metro (`c111...0001`) and Sunrise (`c222...0002`) exist and are active.
-   - Validates that application roles (`doctor`, `clinic_admin`, `patient`) each have exactly 1 record in `public.roles`.
-   - Requires exactly 1 Auth account in `auth.users` for each target email, rejects duplicate normalized email matches, and requires `email_confirmed_at IS NOT NULL`.
-   - Preserves all fail-closed absence checks for profiles, user_roles, doctors, patients, and clinic_admins.
-   - Uses plain, non-destructive `INSERT` statements only (no `ON CONFLICT DO UPDATE`, no silent resolution).
-   - Enforces exact profile-to-role mappings and entity postcondition counts inside a single transaction.
+| File | Purpose | Effect |
+|---|---|---|
+| `scripts/auth_preflight.js` | Paginated read-only Auth inventory | Read-only |
+| `scripts/auth_create.js` | Gated creation of five new synthetic Auth users | Mutating Auth |
+| `supabase/phase2-identity-provisioning.sql` | Insert profiles, roles, doctors, patient and clinic-admin memberships | Mutating SQL |
+| `supabase/hosted-catalog-seed-phase2.sql` | Insert doctor catalog, affiliations, services and schedules | Mutating SQL |
+| `supabase/verify-phase2-provisioning.sql` | Assert identities, catalog counts and RPC availability | Read-only |
+| `supabase/rollback-identity-provisioning.sql` | Preview-first deactivation of five demo identities and removal of role links | Mutating SQL only when enabled |
+| `supabase/rollback-catalog-seed-phase2.sql` | Preview-first deactivation of catalog rows and deletion of exact junction rows | Mutating SQL only when enabled |
+| `.gitignore` | Excludes local Auth recovery journal | Repository hygiene |
+| `server/package.json` | Runs Node tests sequentially to avoid Windows ephemeral-port collisions | Test configuration |
 
-2. **Catalog Seeding SQL (`supabase/hosted-catalog-seed-phase2.sql`):**
-   - **Mode:** Mutating (Requires explicit operator authorization).
-   - Validates that both doctors exist and are active, both clinics exist and are active, and all 3 canonical specializations (`e111...0001`, `e111...0002`, `e111...0003`) exist and are active.
-   - Validates absence of deterministic affiliation UUIDs AND doctor/clinic natural keys.
-   - Validates absence of deterministic service UUIDs AND service natural keys `(doctor_clinic_id, specialization_id)`.
-   - Validates absence of deterministic schedule UUIDs.
-   - **Cross-Clinic Schedule Collision Preflight:** Actively tests across all doctor clinics for time overlap (`starts_at_local < ends_at_local` intersection), date overlap (`effective_from` to `effective_to`), and active status.
-   - Uses accurate schema column names from migration 17 (`default_duration_minutes`, `default_slot_interval_minutes`, `default_buffer_before_minutes`, `default_buffer_after_minutes`; omits non-existent `affiliation_notes`).
-   - Plain `INSERT` statements with `consultation_fee = NULL` for all 4 services.
-   - Strict postcondition assertions for 4 doctor-spec links, 3 affiliations, 4 services, and 10 disjoint schedules.
+## Automated validation
 
-3. **Auth Account Creation Scripts (`scripts/auth_preflight.js`, `scripts/auth_create.js`):**
-   - `auth_preflight.js` (**Read-Only**): Fully paginated GoTrue listing (`perPage: 100`), case-insensitive email normalization, explicit null email handling, fail-stop on any existing target account.
-   - `auth_create.js` (**Mutating** — Requires explicit operator authorization):
-     - Executes read-only preflight first.
-     - Persists each successfully created account immediately to local recovery file `.auth_recovery.json`.
-     - Explicitly excludes secrets (no passwords, tokens, or service-role keys stored).
-     - Excluded from git via `.gitignore`.
-     - Explicit file-write error handling: aborts immediately if recovery logging fails to prevent unrecorded accounts.
-     - Documents TOCTOU race conditions and partial-creation manual recovery.
+The GitHub Actions workflow includes a separate PostgreSQL 17 job for this package. It creates only the migrated schema and minimal Auth compatibility surface, applies the Phase 1 hosted catalog seed, inserts five synthetic confirmed Auth fixtures, executes the Phase 2 identity and catalog SQL, runs the read-only verification, and checks both rollback scripts in preview mode. It intentionally does not reuse the broader core-schema test script because that script leaves concurrency fixtures in its database. This CI job is isolated from hosted Supabase and does not create or modify hosted records.
 
-4. **Scoped Rollback Specifications (`supabase/rollback-*.sql`):**
-   - **Mode:** Targeted Emergency Recovery (Manual Execution Only).
-   - Clearly documents dependency order: Catalog Rollback must execute BEFORE Identity Rollback.
-   - Scoped strictly to deterministic UUIDs and resolved entity IDs; zero domain-wide wildcards.
-   - Read-only preview queries provided for operator inspection prior to execution.
-   - Auth users are never deleted by SQL (manual GoTrue admin deletion only).
+## Required execution order — only after approval
 
-5. **Post-Provisioning Verification (`supabase/verify-phase2-provisioning.sql`):**
-   - **Mode:** Strict Read-Only Verification.
-   - 13 discrete assertions covering accounts, roles, doctors, patients, admins, services (fee NULL), affiliations, schedules, clinic hours bounds, and availability RPC slot generation.
-   - Negative tests for off-days and eliminated Wednesday Sunrise sessions.
+1. **Read-only Auth preflight.** Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the local process environment. Run `node scripts/auth_preflight.js`. It must report all five targets missing. Any existing target, duplicate normalized email, or unexpected project host is a stop condition.
+2. **Auth creation.** This is a separate, explicitly gated mutation. Set `MEDISLOT_ALLOW_AUTH_CREATION=YES` and `MEDISLOT_DEMO_PASSWORD` (12+ characters) only after approval. Run `node scripts/auth_create.js`. It checks the exact project host and paginates all users immediately before creating anything. It refuses to adopt, confirm, or overwrite an existing account.
+3. **Identity SQL.** Review the five confirmed Auth identities and execute `phase2-identity-provisioning.sql` only after a separate approval.
+4. **Catalog SQL.** Execute `hosted-catalog-seed-phase2.sql` only after the identity and Phase 1 prerequisites are verified and separately approved.
+5. **Read-only verification.** Run `verify-phase2-provisioning.sql`. All assertions must pass. Any failure blocks demonstration sign-off.
+6. **Rollback.** Both rollback scripts default to preview-only with `v_execute=false`. Do not change that value unless a separate rollback is explicitly approved. If both are required, run catalog rollback first and identity rollback second. The identity rollback preserves Auth users and profiles. Catalog rollback uses deterministic IDs and exact ownership/configuration assertions.
 
----
+## Safety properties and known limitations
 
-## 2. Stage Breakdown & Operational Classifications
+- SQL seeds use vacancy assertions and plain INSERT statements. There are no upserts in the Phase 2 SQL files.
+- Identity provisioning resolves Auth UUIDs dynamically by normalized email and requires exactly five unique, confirmed accounts.
+- The Auth creation script uses a local `.auth_recovery.json` journal, written before each remote request and updated after the response. The journal contains only synthetic email addresses, IDs, timestamps and states — never passwords or service-role keys.
+- **Distributed transaction limitation:** GoTrue/Auth creation and the local filesystem cannot participate in one atomic transaction. If a process crashes after Supabase creates an account but before the journal records its returned ID, the journal remains in `pending` state. The next run will refuse to proceed because the target email exists. Reconcile that account manually from the Supabase Auth user list; do not retry blindly or delete it automatically.
+- The catalog seed rejects existing active schedule overlaps across every clinic affiliation belonging to the same doctor, including overlaps within the proposed batch.
+- The demo schedule plan intentionally removes the previous extra Wednesday Sunrise session. Sharma's Metro sessions are Monday/Wednesday/Friday; Sunrise sessions are Tuesday/Thursday. Patel's Metro sessions are Monday–Friday.
+- All four service fees are NULL; no real pricing is seeded.
+- The Phase 1 seed is a prerequisite and contains conflict-update statements. Do not rerun it against hosted data without a separate review and approval. Its existing hosted state must be inspected before Phase 2.
+- The SQL scripts have not been executed against a local or hosted PostgreSQL instance in this review. GitHub content review is not a substitute for running them against a disposable database with the exact migrations applied.
+- The verification script assumes the synthetic demo database has no pre-existing bookings that consume the eight expected Metro/Dr Sharma slots on the next Monday. If bookings are present, investigate rather than weakening the assertion.
 
-| Step | Operation / Script | Classification | Required Precondition / Approval |
-|:---:|:---|:---:|:---|
-| **0** | Preflight Baseline & Environment Inspection | **Read-Only** | Automated |
-| **1** | Paginated Auth Preflight (`scripts/auth_preflight.js`) | **Read-Only** | Automated |
-| **2** | Auth Account Creation (`scripts/auth_create.js`) | **MUTATING** | **Requires Explicit Operator Approval** |
-| **3** | Identity Provisioning SQL (`supabase/phase2-identity-provisioning.sql`) | **MUTATING** | **Requires Explicit Operator Approval** |
-| **4** | Catalog Seeding SQL (`supabase/hosted-catalog-seed-phase2.sql`) | **MUTATING** | **Requires Explicit Operator Approval** |
-| **5** | Verification Suite (`supabase/verify-phase2-provisioning.sql`) | **Read-Only** | Automated post-seeding check |
-| **6** | Catalog Rollback (`supabase/rollback-catalog-seed-phase2.sql`) | **MUTATING** | **Emergency Manual Recovery Only** |
-| **7** | Identity Rollback (`supabase/rollback-identity-provisioning.sql`) | **MUTATING** | **Emergency Manual Recovery Only** |
+## Approval boundary
 
----
-
-## 3. Auth Account Creation Specification
-
-### 3.1 Read-Only Auth Preflight Script (`scripts/auth_preflight.js`)
-
-```javascript
-import { createClient } from "@supabase/supabase-js";
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-if (!supabaseUrl || !serviceKey) {
-  console.error("[ERROR] Missing required environment variable: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
-  process.exit(1);
-}
-
-const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
-
-export const targetEmails = Object.freeze([
-  "dr.sharma@example.medislot.test",
-  "dr.patel@example.medislot.test",
-  "admin.metro@example.medislot.test",
-  "admin.sunrise@example.medislot.test",
-  "patient.demo@example.medislot.test",
-]);
-
-export async function runAuthPreflight({ expectAbsent = false } = {}) {
-  console.log(">>> [PREFLIGHT] Starting paginated GoTrue user traversal...");
-  const existingUsers = [];
-  let page = 1;
-  const perPage = 100;
-  let hasMore = true;
-
-  while (hasMore) {
-    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
-    if (error) throw new Error(`GoTrue user listing failed on page ${page}: ${error.message}`);
-    const users = data?.users ?? [];
-    existingUsers.push(...users);
-    if (users.length < perPage) hasMore = false;
-    else page++;
-  }
-
-  console.log(`[PREFLIGHT] Traversed ${page} page(s), inspected ${existingUsers.length} total GoTrue user(s).`);
-
-  const collidingAccounts = [];
-  for (const user of existingUsers) {
-    const normalizedEmail = typeof user.email === "string" ? user.email.trim().toLowerCase() : null;
-    if (normalizedEmail && targetEmails.includes(normalizedEmail)) {
-      collidingAccounts.push({
-        id: user.id,
-        email: normalizedEmail,
-        confirmed: Boolean(user.email_confirmed_at),
-        createdAt: user.created_at,
-      });
-    }
-  }
-
-  if (collidingAccounts.length === 0) {
-    console.log("[PREFLIGHT PASS] All 5 target emails are completely absent from auth.users. Safe to proceed.");
-    return { status: "absent", count: 0, totalUsers: existingUsers.length };
-  }
-
-  const allConfirmed = collidingAccounts.length === 5 && collidingAccounts.every((c) => c.confirmed);
-  if (!expectAbsent && allConfirmed) {
-    console.log("[VERIFICATION PASS] All 5 target accounts exist and are confirmed in auth.users:");
-    for (const c of collidingAccounts) {
-      console.log(` - User: ${c.email} | ID: ${c.id} | Confirmed: ${c.confirmed}`);
-    }
-    return { status: "verified", count: 5, accounts: collidingAccounts, totalUsers: existingUsers.length };
-  }
-
-  console.error(`[PREFLIGHT HALT] Found ${collidingAccounts.length}/5 target account(s) in auth.users (expectAbsent=${expectAbsent}):`);
-  for (const c of collidingAccounts) {
-    console.error(` - ID: ${c.id} | Email: ${c.email} | Confirmed: ${c.confirmed} | CreatedAt: ${c.createdAt}`);
-  }
-  throw new Error(
-    `Preflight check failed: Found ${collidingAccounts.length} target accounts (allConfirmed=${allConfirmed}). Expected 0 for preflight or 5 confirmed for post-verification.`
-  );
-}
-
-if (process.argv[1] && process.argv[1].endsWith("auth_preflight.js")) {
-  runAuthPreflight().catch((err) => {
-    console.error(`[FATAL] ${err.message}`);
-    process.exit(1);
-  });
-}
-```
-
-### 3.2 Mutating Account Creation Runner (`scripts/auth_create.js`)
-
-```javascript
-import fs from "node:fs";
-import path from "node:path";
-import { createClient } from "@supabase/supabase-js";
-import { runAuthPreflight } from "./auth_preflight.js";
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const demoPassword = process.env.MEDISLOT_DEMO_PASSWORD || process.env.DEMO_ACCOUNTS_PASSWORD;
-const allowCreation = process.env.MEDISLOT_ALLOW_AUTH_CREATION;
-
-if (!supabaseUrl || !serviceKey || !demoPassword) {
-  console.error("[ERROR] Missing required environment variables: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, MEDISLOT_DEMO_PASSWORD.");
-  process.exit(1);
-}
-
-if (allowCreation !== "YES") {
-  console.error("[ERROR] Safety guard active: MEDISLOT_ALLOW_AUTH_CREATION must be set to 'YES' to proceed with account creation.");
-  process.exit(1);
-}
-
-const expectedSupabaseUrl = "https://wscobdchavyfrwqmagso.supabase.co";
-
-if (supabaseUrl !== expectedSupabaseUrl) {
-  console.error("[ERROR] Supabase URL does not match the authorized MEDISLOT project.");
-  process.exit(1);
-}
-
-const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
-
-export const accountDefinitions = Object.freeze([
-  { email: "dr.sharma@example.medislot.test", name: "Dr. Anita Sharma", phone: "+919845000001" },
-  { email: "dr.patel@example.medislot.test", name: "Dr. Rajesh Patel", phone: "+919845000002" },
-  { email: "admin.metro@example.medislot.test", name: "Admin Metro Health", phone: "+919845000003" },
-  { email: "admin.sunrise@example.medislot.test", name: "Admin Sunrise Specialty", phone: "+919845000004" },
-  { email: "patient.demo@example.medislot.test", name: "Demo Patient", phone: "+919845000005" },
-]);
-
-const recoveryFilePath = path.resolve(process.cwd(), ".auth_recovery.json");
-
-if (fs.existsSync(recoveryFilePath)) {
-  console.error("[SAFETY HALT] Recovery journal already exists. Manual inspection required.");
-  process.exit(1);
-}
-
-export async function createDemoAuthAccounts() {
-  console.log(">>> [AUTH PROVISIONING] Step 1: Enforcing Read-Only Auth Preflight...");
-  await runAuthPreflight({ expectAbsent: true });
-
-  console.log(">>> [AUTH PROVISIONING] Step 2: Beginning Account Creation...");
-  const executionCreatedAccounts = [];
-
-  for (const acc of accountDefinitions) {
-    try {
-      console.log(`[PROVISIONING] Creating user: ${acc.email}...`);
-      const { data, error } = await supabaseAdmin.auth.admin.createUser({
-        email: acc.email,
-        password: demoPassword,
-        email_confirm: true,
-        user_metadata: { full_name: acc.name, phone_e164: acc.phone },
-      });
-
-      if (error || !data?.user) {
-        throw new Error(`GoTrue rejected creation for ${acc.email}: ${error?.message ?? "No user object returned"}`);
-      }
-
-      const record = {
-        id: data.user.id,
-        email: acc.email,
-        created_at: new Date().toISOString(),
-      };
-      executionCreatedAccounts.push(record);
-      console.log(`[CREATED] User: ${acc.email} | ID: ${data.user.id} | Confirmed: true`);
-
-      try {
-        const payload = {
-          session_started_at: executionCreatedAccounts[0].created_at,
-          last_updated_at: record.created_at,
-          total_created: executionCreatedAccounts.length,
-          created_accounts: executionCreatedAccounts,
-        };
-        fs.writeFileSync(recoveryFilePath, JSON.stringify(payload, null, 2), "utf8");
-      } catch (writeErr) {
-        console.error(`[FATAL] Failed to persist account ${acc.email} (${data.user.id}) to recovery file: ${writeErr.message}`);
-        console.error("[SAFETY HALT] Halting further account creation immediately to prevent untracked orphans.");
-        throw new Error(`Recovery log persistence failure: ${writeErr.message}`);
-      }
-    } catch (err) {
-      console.error(`\n================================================================================`);
-      console.error(`[EXECUTION HALTED] Account creation stopped on ${acc.email}: ${err.message}`);
-      console.error(`[MANUAL RECOVERY REQUIRED] Accounts created prior to abort:`);
-      for (const created of executionCreatedAccounts) {
-        console.error(` - ID: ${created.id} | Email: ${created.email}`);
-      }
-      console.error(`Check local recovery file: ${recoveryFilePath}`);
-      console.error(`To recover manually, delete these specific IDs using GoTrue admin API.`);
-      console.error(`================================================================================\n`);
-      throw err;
-    }
-  }
-
-  console.log(`\n>>> [AUTH PROVISIONING COMPLETE] Exactly ${executionCreatedAccounts.length}/5 accounts created and confirmed.`);
-  console.log(`Recovery log persisted cleanly at: ${recoveryFilePath}`);
-  return executionCreatedAccounts;
-}
-
-if (process.argv[1] && process.argv[1].endsWith("auth_create.js")) {
-  createDemoAuthAccounts().catch((err) => {
-    console.error(`[FATAL] ${err.message}`);
-    process.exit(1);
-  });
-}
-```
-
----
-
-## 4. Script 1: Identity & Role Provisioning SQL (`supabase/phase2-identity-provisioning.sql`)
-
-See the full executable file at [supabase/phase2-identity-provisioning.sql](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/supabase/phase2-identity-provisioning.sql).
-
----
-
-## 5. Script 2: Catalog Seeding SQL (`supabase/hosted-catalog-seed-phase2.sql`)
-
-See the full executable file at [supabase/hosted-catalog-seed-phase2.sql](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/supabase/hosted-catalog-seed-phase2.sql).
-
----
-
-## 6. Rollback Specifications
-
-- Catalog Rollback: [supabase/rollback-catalog-seed-phase2.sql](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/supabase/rollback-catalog-seed-phase2.sql)
-- Identity Rollback: [supabase/rollback-identity-provisioning.sql](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/supabase/rollback-identity-provisioning.sql)
-
----
-
-## 7. Post-Provisioning Verification Suite
-
-See the full verification suite at [supabase/verify-phase2-provisioning.sql](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/supabase/verify-phase2-provisioning.sql).
+This package is **review-ready, not execution-approved**. Approval to edit this GitHub branch does not authorize any hosted mutation. Each Auth creation, identity SQL, catalog SQL, and rollback action requires separate explicit approval. Never run SQL in the Supabase SQL editor or invoke Auth admin mutations merely because the files are present.
