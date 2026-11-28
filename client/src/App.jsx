@@ -206,7 +206,7 @@ function App() {
       if (error) setAuthError(error.message)
       setUser(data.session?.user ?? null)
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       setUser(session?.user ?? null)
       if (event === 'PASSWORD_RECOVERY') {
         setAuthMode('update-password')
@@ -215,6 +215,14 @@ function App() {
         setAuthPasswordConfirm('')
         setAuthMessage('')
         setAuthError('')
+      } else if (event === 'SIGNED_IN' && session?.user) {
+        const metadata = session.user.user_metadata ?? {}
+        if (metadata.full_name && metadata.phone_e164) {
+          await supabase.rpc('bootstrap_patient_profile', {
+            p_full_name: metadata.full_name,
+            p_phone_e164: metadata.phone_e164,
+          }).catch(() => null)
+        }
       }
     })
     return () => {
@@ -313,6 +321,12 @@ function App() {
         if (error) throw error
         setAuthMessage('Your patient profile is ready. You can now use MEDISLOT booking features.')
         setAuthMode('')
+        const refreshed = await apiRequest('/api/v1/appointments/mine').catch(() => null)
+        if (refreshed) {
+          setMyAppointments(refreshed.appointments ?? [])
+          setCanCancelAppointments(Boolean(refreshed.canCancel))
+          setAppointmentActor(refreshed.actor ?? { isPatient: true, isDoctor: false, isClinicAdmin: false })
+        }
       } else if (authMode === 'update-password') {
         if (authPassword !== authPasswordConfirm) {
           throw new Error('The passwords do not match.')
@@ -630,6 +644,18 @@ function App() {
       setBookingMessage('Sign in with your patient account to book this slot.')
       return
     }
+    if (appointmentActor.isDoctor || appointmentActor.isClinicAdmin) {
+      setBookingMessage('Doctor and clinic administrator accounts cannot book patient appointments.')
+      return
+    }
+    if (!appointmentActor.isPatient) {
+      const meta = user.user_metadata ?? {}
+      setAuthFullName(meta.full_name ?? '')
+      setAuthPhone(meta.phone_e164 ?? '')
+      openAuth('profile-setup')
+      setBookingMessage('Please complete your patient profile to book this appointment.')
+      return
+    }
     if (bookingLoading) return
     const requestId = `${serviceId}:${slot.slot_start_at}`
     setBookingLoading(requestId)
@@ -648,7 +674,15 @@ function App() {
       )
       await handleCheckSlots(serviceId)
     } catch (error) {
-      setBookingMessage(error.message || 'The appointment could not be booked.')
+      if (error.code === 'PATIENT_PROFILE_REQUIRED') {
+        const meta = user.user_metadata ?? {}
+        setAuthFullName(meta.full_name ?? '')
+        setAuthPhone(meta.phone_e164 ?? '')
+        openAuth('profile-setup')
+        setBookingMessage('Please complete your patient profile to book this appointment.')
+      } else {
+        setBookingMessage(error.message || 'The appointment could not be booked.')
+      }
     } finally {
       setBookingLoading('')
     }

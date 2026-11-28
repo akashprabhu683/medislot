@@ -44,9 +44,15 @@ function sendRpcError(error, res, next) {
     });
   }
   if (code === "42501") {
+    const isPatientProfileRequired = String(error?.message).includes("An active patient profile is required");
     return res.status(403).json({
       success: false,
-      error: { code: "FORBIDDEN", message: "You are not authorized to perform this appointment action." },
+      error: {
+        code: isPatientProfileRequired ? "PATIENT_PROFILE_REQUIRED" : "FORBIDDEN",
+        message: isPatientProfileRequired
+          ? "An active patient profile is required to book an appointment."
+          : "You are not authorized to perform this appointment action.",
+      },
     });
   }
   if (code === "28000") {
@@ -162,7 +168,49 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
         p_requested_start_at: new Date(parsed.data.startAt).toISOString(),
         p_idempotency_key: parsed.data.idempotencyKey,
       });
-      if (error) return sendRpcError(error, res, next);
+      if (error) {
+        if (
+          error.code === "42501" &&
+          String(error.message).includes("An active patient profile is required")
+        ) {
+          const metadata = req.auth.user?.user_metadata ?? {};
+          if (
+            typeof metadata.full_name === "string" &&
+            metadata.full_name.trim().length >= 1 &&
+            typeof metadata.phone_e164 === "string" &&
+            /^\+[1-9][0-9]{7,14}$/.test(metadata.phone_e164.trim())
+          ) {
+            const [doctorRoleRes, adminRoleRes] = await Promise.all([
+              client.rpc("current_user_has_role", { p_role: "doctor" }),
+              client.rpc("current_user_has_role", { p_role: "clinic_admin" }),
+            ]).catch(() => [null, null]);
+
+            const isStaff = Boolean(
+              doctorRoleRes?.data === true ||
+              adminRoleRes?.data === true
+            );
+
+            if (!isStaff) {
+              const bootstrapResult = await client.rpc("bootstrap_patient_profile", {
+                p_full_name: metadata.full_name.trim(),
+                p_phone_e164: metadata.phone_e164.trim(),
+              });
+              if (!bootstrapResult.error && bootstrapResult.data) {
+                const retried = await client.rpc("create_appointment", {
+                  p_service_id: parsed.data.serviceId,
+                  p_requested_start_at: new Date(parsed.data.startAt).toISOString(),
+                  p_idempotency_key: parsed.data.idempotencyKey,
+                });
+                if (!retried.error) {
+                  return res.status(201).json({ success: true, data: retried.data?.[0] ?? null });
+                }
+                return sendRpcError(retried.error, res, next);
+              }
+            }
+          }
+        }
+        return sendRpcError(error, res, next);
+      }
       return res.status(201).json({ success: true, data: data?.[0] ?? null });
     } catch (error) {
       return next(error);
