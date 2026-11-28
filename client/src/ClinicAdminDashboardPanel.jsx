@@ -6,7 +6,6 @@ import {
   CalendarCheck,
   CheckCircle,
   Clock,
-  CurrencyInr,
   EnvelopeSimple,
   Funnel,
   MapPin,
