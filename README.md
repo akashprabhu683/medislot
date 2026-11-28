@@ -141,8 +141,8 @@ Create `server/.env` based on `server/env.example`:
 | :--- | :---: | :--- |
 | `NODE_ENV` | Yes | Application environment (`development`, `production`, `test`) |
 | `PORT` | Yes | HTTP port for the Express backend (default: `5000`) |
-| `CLIENT_URL` | Yes | Frontend application URL for CORS allowlisting (e.g., `http://localhost:5173`) |
-| `CORS_ORIGINS` | No | Comma-separated list of additional trusted browser origins |
+| `CLIENT_URL` | Yes | Frontend application URL for CORS allowlisting (e.g., `http://localhost:5173` or `https://medislot-lake.vercel.app`; trailing slashes normalized) |
+| `CORS_ORIGINS` | No | Comma-separated list of additional trusted browser origins (merged and normalized) |
 | `SUPABASE_URL` | Yes | Hosted Supabase project URL (`https://<project-ref>.supabase.co`) |
 | `SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase publishable/anon API key used for client authentication |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional / Admin | Server-only service-role key for administrative migrations or background cron jobs |

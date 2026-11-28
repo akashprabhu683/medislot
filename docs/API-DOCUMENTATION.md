@@ -16,8 +16,9 @@ This document describes the implemented REST API endpoints for the MEDISLOT heal
 
 ### Global Middleware
 - **Security Headers**: Enabled via `helmet()`.
-- **CORS Protection**: Restricted to trusted origins (`CLIENT_URL` / `http://localhost:5173`).
-- **Rate Limiting**: Configured per client IP (default: 100 requests per 15-minute window).
+- **CORS Protection**: Restricted to trusted origins (`CLIENT_URL`, `CORS_ORIGINS`, with defaults for `http://localhost:5173` and `https://medislot-lake.vercel.app`; trailing slashes normalized automatically).
+- **Health Checks & Preflight**: `/api/v1/health` and `OPTIONS` preflight requests are exempt from rate-limiting counters.
+- **Rate Limiting**: Configured per client IP behind reverse proxy via `trust proxy` (default: 100 requests per 15-minute window for API routes).
 - **Body Limit**: Enforced strict JSON limit of `20kb`.
 
 ---

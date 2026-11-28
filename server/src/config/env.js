@@ -50,12 +50,38 @@ if (!parsed.success) {
 }
 
 const values = parsed.data;
-const origins = values.CORS_ORIGINS
-  ? values.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean)
-  : [values.CLIENT_URL];
+
+export const PRODUCTION_FRONTEND_ORIGIN = "https://medislot-lake.vercel.app";
+export const DEFAULT_DEV_ORIGIN = "http://localhost:5173";
+
+export function normalizeOrigin(value) {
+  if (!value || typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed.replace(/\/+$/, "");
+  }
+}
+
+export function parseCorsOrigins({ clientUrl, corsOrigins }) {
+  const rawOrigins = [
+    DEFAULT_DEV_ORIGIN,
+    PRODUCTION_FRONTEND_ORIGIN,
+    clientUrl,
+    ...(corsOrigins ? corsOrigins.split(",") : []),
+  ];
+  return [...new Set(rawOrigins.map(normalizeOrigin).filter(Boolean))];
+}
+
+const resolvedCorsOrigins = parseCorsOrigins({
+  clientUrl: values.CLIENT_URL,
+  corsOrigins: values.CORS_ORIGINS,
+});
 
 export const env = Object.freeze({
   ...values,
-  corsOrigins: Object.freeze([...new Set(origins)]),
+  corsOrigins: Object.freeze(resolvedCorsOrigins),
   supabaseConfigured: Boolean(values.SUPABASE_URL && values.SUPABASE_PUBLISHABLE_KEY),
 });
