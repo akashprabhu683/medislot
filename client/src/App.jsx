@@ -4,6 +4,7 @@ import { apiRequest, publicApiRequest } from './lib/api.js'
 import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
 import ClinicAdminDashboardPanel from './ClinicAdminDashboardPanel.jsx'
 import DoctorOnboardingPage from './DoctorOnboardingPage.jsx'
+import AuthenticatedDashboardHeader from './AuthenticatedDashboardHeader.jsx'
 import {
   ArrowCounterClockwise,
   ArrowRight,
@@ -892,92 +893,104 @@ function App() {
         </div>
       )}
       <main id="main-content" tabIndex="-1">
-        {/* Split-Screen Action Hero */}
-        <section className="hero-section">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-dot" /> CLINIC APPOINTMENT SCHEDULING</div>
-            <h1>Good health starts with <span>the right appointment.</span></h1>
-            <p className="hero-description">MEDISLOT brings multiple medical clinics and consultation schedules together in one place. Explore participating clinics, find doctors by speciality or name, and book your visit directly with real-time slot availability.</p>
+        {!user ? (
+          /* Split-Screen Action Hero (Public Landing Page) */
+          <section className="hero-section">
+            <div className="hero-copy">
+              <div className="eyebrow"><span className="eyebrow-dot" /> CLINIC APPOINTMENT SCHEDULING</div>
+              <h1>Good health starts with <span>the right appointment.</span></h1>
+              <p className="hero-description">MEDISLOT brings multiple medical clinics and consultation schedules together in one place. Explore participating clinics, find doctors by speciality or name, and book your visit directly with real-time slot availability.</p>
 
-            <div className="hero-clinic-summary">
-              <div className="hero-summary-card">
-                <span className="summary-label">Matching Clinics</span>
-                <span className="summary-value">
-                  {displayedClinics.length > 0
-                    ? `${displayedClinics.length} ${displayedClinics.length === 1 ? 'clinic available' : 'clinics available'}`
-                    : 'No clinics match'}
-                </span>
-                <span className="summary-desc">
-                  {specialty || location || doctorNameQuery.trim()
-                    ? 'Filtered by active criteria'
-                    : 'Multi-clinic healthcare options'}
-                </span>
-              </div>
-              <div className="hero-summary-card">
-                <span className="summary-label">Medical Specialities</span>
-                <span className="summary-value">
-                  {availableSpecializations.length > 0 ? `${availableSpecializations.length} specialities` : 'Specialist care'}
-                </span>
-                <span className="summary-desc">From general medicine to cardiology</span>
-              </div>
-              <div className="hero-summary-card">
-                <span className="summary-label">Booking Mode</span>
-                <span className="summary-value">Direct & approval slots</span>
-                <span className="summary-desc">Real-time availability</span>
+              <div className="hero-clinic-summary">
+                <div className="hero-summary-card">
+                  <span className="summary-label">Matching Clinics</span>
+                  <span className="summary-value">
+                    {displayedClinics.length > 0
+                      ? `${displayedClinics.length} ${displayedClinics.length === 1 ? 'clinic available' : 'clinics available'}`
+                      : 'No clinics match'}
+                  </span>
+                  <span className="summary-desc">
+                    {specialty || location || doctorNameQuery.trim()
+                      ? 'Filtered by active criteria'
+                      : 'Multi-clinic healthcare options'}
+                  </span>
+                </div>
+                <div className="hero-summary-card">
+                  <span className="summary-label">Medical Specialities</span>
+                  <span className="summary-value">
+                    {availableSpecializations.length > 0 ? `${availableSpecializations.length} specialities` : 'Specialist care'}
+                  </span>
+                  <span className="summary-desc">From general medicine to cardiology</span>
+                </div>
+                <div className="hero-summary-card">
+                  <span className="summary-label">Booking Mode</span>
+                  <span className="summary-value">Direct & approval slots</span>
+                  <span className="summary-desc">Real-time availability</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="search-panel">
-            <div className="search-panel-heading">
-              <div>
-                <span className="panel-kicker">FIND & BOOK AN APPOINTMENT</span>
-                <h2>Search for a doctor</h2>
+            <div className="search-panel">
+              <div className="search-panel-heading">
+                <div>
+                  <span className="panel-kicker">FIND & BOOK AN APPOINTMENT</span>
+                  <h2>Search for a doctor</h2>
+                </div>
+                <span className="search-icon"><MagnifyingGlass size={21} /></span>
               </div>
-              <span className="search-icon"><MagnifyingGlass size={21} /></span>
-            </div>
-            <form onSubmit={handleSearch}>
-              <label htmlFor="specialty">Medical speciality</label>
-              <div className="field-wrap">
-                <Stethoscope size={19} />
-                <select id="specialty" value={specialty} onChange={(event) => setSpecialty(event.target.value)}>
-                  <option value="">All specialities</option>
-                  {availableSpecializations.map((spec) => (
-                    <option key={spec.id} value={spec.name}>{spec.name}</option>
-                  ))}
-                </select>
-                <CaretDown className="field-caret" size={16} />
-              </div>
-              <label htmlFor="location">City</label>
-              <div className="field-wrap">
-                <MapPin size={19} />
-                <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="e.g. Bengaluru, Chennai" />
-              </div>
-              <label htmlFor="doctor-name">Doctor name</label>
-              <div className="field-wrap">
-                <User size={19} />
-                <input id="doctor-name" value={doctorNameQuery} onChange={(event) => setDoctorNameQuery(event.target.value)} placeholder="e.g. Dr. Anita Sharma" />
-              </div>
-              <label htmlFor="appointment-date">Appointment date</label>
-              <div className="field-wrap date-field-wrap">
-                <CalendarCheck size={19} />
-                <input id="appointment-date" type="date" min={getLocalDateValue()} value={searchDate} onChange={(event) => { setSearchDate(event.target.value); setAvailabilityByService({}); }} />
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
-                  {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
-                </button>
-                {(specialty || location || doctorNameQuery) && (
-                  <button className="button button-outline" type="button" onClick={handleResetFilters} title="Reset filters" aria-label="Reset filters">
-                    <ArrowCounterClockwise size={16} />
+              <form onSubmit={handleSearch}>
+                <label htmlFor="specialty">Medical speciality</label>
+                <div className="field-wrap">
+                  <Stethoscope size={19} />
+                  <select id="specialty" value={specialty} onChange={(event) => setSpecialty(event.target.value)}>
+                    <option value="">All specialities</option>
+                    {availableSpecializations.map((spec) => (
+                      <option key={spec.id} value={spec.name}>{spec.name}</option>
+                    ))}
+                  </select>
+                  <CaretDown className="field-caret" size={16} />
+                </div>
+                <label htmlFor="location">City</label>
+                <div className="field-wrap">
+                  <MapPin size={19} />
+                  <input id="location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="e.g. Bengaluru, Chennai" />
+                </div>
+                <label htmlFor="doctor-name">Doctor name</label>
+                <div className="field-wrap">
+                  <User size={19} />
+                  <input id="doctor-name" value={doctorNameQuery} onChange={(event) => setDoctorNameQuery(event.target.value)} placeholder="e.g. Dr. Anita Sharma" />
+                </div>
+                <label htmlFor="appointment-date">Appointment date</label>
+                <div className="field-wrap date-field-wrap">
+                  <CalendarCheck size={19} />
+                  <input id="appointment-date" type="date" min={getLocalDateValue()} value={searchDate} onChange={(event) => { setSearchDate(event.target.value); setAvailabilityByService({}); }} />
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
+                    {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
                   </button>
-                )}
-              </div>
-              {searchMessage && <p className="search-feedback" role="status">{searchMessage}</p>}
-            </form>
-            <div className="search-panel-foot"><ShieldCheck size={16} /> Multi-clinic appointment scheduling platform.</div>
-          </div>
-        </section>
+                  {(specialty || location || doctorNameQuery) && (
+                    <button className="button button-outline" type="button" onClick={handleResetFilters} title="Reset filters" aria-label="Reset filters">
+                      <ArrowCounterClockwise size={16} />
+                    </button>
+                  )}
+                </div>
+                {searchMessage && <p className="search-feedback" role="status">{searchMessage}</p>}
+              </form>
+              <div className="search-panel-foot"><ShieldCheck size={16} /> Multi-clinic appointment scheduling platform.</div>
+            </div>
+          </section>
+        ) : (
+          /* Separate Compact Dashboard Header for Authenticated Users */
+          <AuthenticatedDashboardHeader
+            user={user}
+            appointmentActor={appointmentActor}
+            myAppointments={myAppointments}
+            doctorProfile={doctorProfile}
+            doctorAffiliations={doctorAffiliations}
+            pendingAffiliations={pendingAffiliations}
+          />
+        )}
 
         {/* Practitioner & Clinic Directory with Department Navigation */}
         <section className="content-section directory-section" id="clinics" aria-labelledby="live-results-title">

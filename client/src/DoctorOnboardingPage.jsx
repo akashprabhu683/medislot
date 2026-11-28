@@ -99,9 +99,9 @@ export default function DoctorOnboardingPage({
       )}
 
       {appointmentActor.isClinicAdmin && (
-        <div className="doctor-guest-notice" role="status">
-          <Buildings size={22} weight="bold" />
-          <div>
+        <div className="doctor-guest-notice doctor-onboarding-admin-notice" role="status">
+          <Buildings size={22} weight="bold" className="doctor-onboarding-admin-notice-icon" />
+          <div className="doctor-onboarding-admin-notice-text">
             <strong>You are signed in as a Clinic Administrator.</strong> You can review pending
             doctor affiliation requests in the <a href="#my-appointments">Clinic Admin Portal</a>.
           </div>
