@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "./lib/api.js";
 import {
   ArrowsClockwise,
@@ -177,6 +177,10 @@ export default function ClinicAdminDashboardPanel({
   const [patientsLoading, setPatientsLoading] = useState(false);
   const [patientsError, setPatientsError] = useState("");
   const [patientsSearchInput, setPatientsSearchInput] = useState("");
+  const patientsSearchInputRef = useRef(patientsSearchInput);
+  useEffect(() => {
+    patientsSearchInputRef.current = patientsSearchInput;
+  }, [patientsSearchInput]);
 
   // Specializations tab state
   const [clinicSpecializations, setClinicSpecializations] = useState([]);
@@ -483,7 +487,7 @@ export default function ClinicAdminDashboardPanel({
 
   useEffect(() => {
     if (activeTab === "patients") {
-      void loadPatients(1, patientsSearchInput, selectedClinicId);
+      void loadPatients(1, patientsSearchInputRef.current, selectedClinicId);
     }
   }, [activeTab, selectedClinicId, loadPatients]);
 

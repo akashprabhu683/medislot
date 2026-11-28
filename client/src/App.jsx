@@ -459,23 +459,30 @@ function App() {
 
   // Restore doctor application draft if returning from auth, or sync user profile
   useEffect(() => {
+    let active = true
     try {
       const returnHash = sessionStorage.getItem('medislot_auth_return_hash')
       const savedDraft = sessionStorage.getItem('medislot_doctor_apply_draft')
       if (savedDraft) {
         const parsed = JSON.parse(savedDraft)
-        setDoctorApplyForm((curr) => ({
-          ...curr,
-          ...parsed,
-          fullName: curr.fullName || parsed.fullName || user?.user_metadata?.full_name || '',
-          phoneE164: curr.phoneE164 || parsed.phoneE164 || user?.user_metadata?.phone_e164 || '',
-        }))
+        queueMicrotask(() => {
+          if (!active) return
+          setDoctorApplyForm((curr) => ({
+            ...curr,
+            ...parsed,
+            fullName: curr.fullName || parsed.fullName || user?.user_metadata?.full_name || '',
+            phoneE164: curr.phoneE164 || parsed.phoneE164 || user?.user_metadata?.phone_e164 || '',
+          }))
+        })
       } else if (user) {
-        setDoctorApplyForm((curr) => ({
-          ...curr,
-          fullName: curr.fullName || user.user_metadata?.full_name || '',
-          phoneE164: curr.phoneE164 || user.user_metadata?.phone_e164 || '',
-        }))
+        queueMicrotask(() => {
+          if (!active) return
+          setDoctorApplyForm((curr) => ({
+            ...curr,
+            fullName: curr.fullName || user.user_metadata?.full_name || '',
+            phoneE164: curr.phoneE164 || user.user_metadata?.phone_e164 || '',
+          }))
+        })
       }
       if (user && returnHash === '#join-doctor') {
         sessionStorage.removeItem('medislot_auth_return_hash')
@@ -486,6 +493,9 @@ function App() {
       }
     } catch {
       // Storage might be restricted
+    }
+    return () => {
+      active = false
     }
   }, [user])
 
