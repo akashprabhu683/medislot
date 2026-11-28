@@ -1435,6 +1435,97 @@ html, body {
   gap: 10px;
 }
 
+/* Dedicated Doctor Onboarding Page Styles */
+.doctor-onboarding-page-section {
+  padding-top: 32px;
+}
+
+.doctor-onboarding-intro-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0 28px;
+}
+
+.doctor-onboarding-card {
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.doctor-onboarding-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.provider-feature-icon {
+  color: var(--color-primary);
+  margin-bottom: 4px;
+}
+
+.doctor-onboarding-card strong {
+  color: var(--color-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.doctor-onboarding-card p {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.doctor-guest-notice {
+  margin: 16px 0 24px;
+  padding: 14px 18px;
+  border-radius: var(--radius-sm);
+  background: rgba(19, 78, 74, 0.05);
+  border: 1px solid rgba(19, 78, 74, 0.16);
+  color: var(--color-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.doctor-guest-notice .guest-notice-text {
+  flex: 1;
+}
+
+.doctor-active-provider-notice {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.25);
+  color: #065f46;
+}
+
+.provider-status-badge {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--color-primary-tint-border);
+}
+
+@media (max-width: 768px) {
+  .doctor-onboarding-intro-grid {
+    grid-template-columns: 1fr;
+  }
+  .doctor-guest-notice {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* ==========================================================================
    DOCTOR DASHBOARD PANEL
    ========================================================================== */
@@ -2879,6 +2970,36 @@ html, body {
   }
   .unavailable-date-form {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Patient Directory Styles */
+.patient-directory-filter-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 16px 0 20px;
+}
+
+.patient-directory-table tr:hover {
+  background: rgba(19, 78, 74, 0.02) !important;
+}
+
+.patient-directory-table-container {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+@media (max-width: 768px) {
+  .patient-directory-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .patient-search-form {
+    max-width: 100% !important;
   }
 }
 

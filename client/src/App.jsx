@@ -3,6 +3,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabase.js'
 import { apiRequest, publicApiRequest } from './lib/api.js'
 import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
 import ClinicAdminDashboardPanel from './ClinicAdminDashboardPanel.jsx'
+import DoctorOnboardingPage from './DoctorOnboardingPage.jsx'
 import {
   ArrowCounterClockwise,
   ArrowRight,
@@ -59,7 +60,6 @@ function App() {
   const [affiliationsLoading, setAffiliationsLoading] = useState(false)
   const [affiliationActionLoading, setAffiliationActionLoading] = useState('')
   const [affiliationMessage, setAffiliationMessage] = useState('')
-  const [doctorApplyOpen, setDoctorApplyOpen] = useState(false)
   const [doctorApplyLoading, setDoctorApplyLoading] = useState(false)
   const [doctorApplyMessage, setDoctorApplyMessage] = useState('')
   const [doctorDirectoryOptions, setDoctorDirectoryOptions] = useState({ clinics: [], specializations: [] })
@@ -474,42 +474,66 @@ function App() {
     }
   }
 
-  async function openDoctorApplication() {
-    setDoctorApplyOpen(true)
-    setDoctorApplyMessage('')
-    setDoctorApplyForm((current) => ({
-      ...current,
-      fullName: current.fullName || user?.user_metadata?.full_name || '',
-      phoneE164: current.phoneE164 || user?.user_metadata?.phone_e164 || '',
-    }))
-    if (doctorDirectoryOptions.clinics.length > 0) return
+  // Restore doctor application draft if returning from auth, or sync user profile
+  useEffect(() => {
     try {
-      const result = await publicApiRequest('/api/v1/discovery')
-      setDoctorDirectoryOptions({
-        clinics: result.clinics ?? [],
-        specializations: result.specializations ?? [],
-      })
-    } catch (error) {
-      setDoctorApplyMessage(error.message || 'Clinic options could not be loaded.')
+      const returnHash = sessionStorage.getItem('medislot_auth_return_hash')
+      const savedDraft = sessionStorage.getItem('medislot_doctor_apply_draft')
+      if (savedDraft) {
+        const parsed = JSON.parse(savedDraft)
+        setDoctorApplyForm((curr) => ({
+          ...curr,
+          ...parsed,
+          fullName: curr.fullName || parsed.fullName || user?.user_metadata?.full_name || '',
+          phoneE164: curr.phoneE164 || parsed.phoneE164 || user?.user_metadata?.phone_e164 || '',
+        }))
+      } else if (user) {
+        setDoctorApplyForm((curr) => ({
+          ...curr,
+          fullName: curr.fullName || user.user_metadata?.full_name || '',
+          phoneE164: curr.phoneE164 || user.user_metadata?.phone_e164 || '',
+        }))
+      }
+      if (user && returnHash === '#join-doctor') {
+        sessionStorage.removeItem('medislot_auth_return_hash')
+        sessionStorage.removeItem('medislot_doctor_apply_draft')
+        if (window.location.hash !== '#join-doctor') {
+          window.location.hash = '#join-doctor'
+        }
+      }
+    } catch {
+      // Storage might be restricted
     }
-  }
+  }, [user])
 
   async function handleDoctorApplicationSubmit(eventOrPayload) {
     if (eventOrPayload && eventOrPayload.preventDefault) {
       eventOrPayload.preventDefault()
     }
     if (doctorApplyLoading) return
+    const payload = eventOrPayload && !eventOrPayload.preventDefault
+      ? eventOrPayload
+      : doctorApplyForm
+
+    if (!user) {
+      try {
+        sessionStorage.setItem('medislot_doctor_apply_draft', JSON.stringify(payload))
+        sessionStorage.setItem('medislot_auth_return_hash', '#join-doctor')
+      } catch {
+        // Storage might be restricted
+      }
+      openAuth('signup')
+      setAuthMessage('Create your MEDISLOT account or sign in to complete your doctor application. Your form draft has been preserved.')
+      return
+    }
+
     setDoctorApplyLoading(true)
     setDoctorApplyMessage('')
     try {
-      const payload = eventOrPayload && !eventOrPayload.preventDefault
-        ? eventOrPayload
-        : doctorApplyForm
       await apiRequest('/api/v1/doctors/onboard', {
         method: 'POST',
         body: JSON.stringify(payload),
       })
-      setDoctorApplyOpen(false)
       setDoctorApplyMessage('Doctor affiliation requested successfully. The clinic administrator will review your application.')
       const refreshed = await apiRequest('/api/v1/appointments/mine')
       setAppointmentActor(refreshed.actor ?? { isPatient: false, isDoctor: false, isClinicAdmin: false })
@@ -702,6 +726,7 @@ function App() {
           <a href="#my-appointments">
             {appointmentActor.isClinicAdmin ? 'Clinic Admin Portal' : appointmentActor.isDoctor ? 'Doctor Workspace' : 'My Appointments'}
           </a>
+          <a href="#join-doctor">Join as Doctor</a>
           <a href="#about">About</a>
         </nav>
         <div className="header-actions">
@@ -779,6 +804,12 @@ function App() {
                   : appointmentActor.isDoctor
                     ? 'Doctor Workspace'
                     : 'My Appointments'}
+              </a>
+              <a
+                href="#join-doctor"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                Join as Doctor
               </a>
               <a
                 href="#about"
@@ -1267,30 +1298,6 @@ function App() {
                 />
               ) : (
                 <>
-                  <div className="doctor-onboarding-panel">
-                    <div className="affiliation-review-heading">
-                      <div><span className="section-kicker">PROVIDER ACCESS</span><h3>Join MEDISLOT as a doctor</h3></div>
-                      {!doctorApplyOpen && <button className="button button-outline" type="button" onClick={openDoctorApplication}>Apply as doctor</button>}
-                    </div>
-                    {doctorApplyMessage && <p className="booking-feedback" role="status">{doctorApplyMessage}</p>}
-                    {doctorApplyOpen && (
-                      <form className="doctor-onboarding-form" onSubmit={handleDoctorApplicationSubmit}>
-                        <label>Full name<input required maxLength="120" value={doctorApplyForm.fullName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
-                        <label>Phone number (E.164)<input required pattern="[+][1-9][0-9]{7,14}" placeholder="+919876543210" value={doctorApplyForm.phoneE164} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, phoneE164: event.target.value }))} /></label>
-                        <label>Professional title<input maxLength="160" placeholder="Consultant" value={doctorApplyForm.professionalTitle} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, professionalTitle: event.target.value }))} /></label>
-                        <label>Clinic<select required value={doctorApplyForm.clinicId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, clinicId: event.target.value }))}><option value="">Choose a clinic</option>{doctorDirectoryOptions.clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name} · {clinic.city}</option>)}</select></label>
-                        <label>Specialization<select required value={doctorApplyForm.specializationId} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, specializationId: event.target.value }))}><option value="">Choose a specialization</option>{doctorDirectoryOptions.specializations.map((specialization) => <option key={specialization.id} value={specialization.id}>{specialization.name}</option>)}</select></label>
-                        <label>Service name<input required minLength="2" maxLength="160" value={doctorApplyForm.serviceName} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, serviceName: event.target.value }))} /></label>
-                        <label className="doctor-bio-field">Short professional bio<textarea maxLength="4000" rows="3" value={doctorApplyForm.bio} onChange={(event) => setDoctorApplyForm((current) => ({ ...current, bio: event.target.value }))} /></label>
-                        <div className="doctor-onboarding-actions">
-                          <button className="button button-outline" type="button" onClick={() => setDoctorApplyOpen(false)}>Close</button>
-                          <button className="button button-primary" type="submit" disabled={doctorApplyLoading || doctorDirectoryOptions.clinics.length === 0 || doctorDirectoryOptions.specializations.length === 0}>{doctorApplyLoading ? 'Submitting…' : 'Submit application'}</button>
-                        </div>
-                        {doctorDirectoryOptions.clinics.length === 0 && <p className="appointment-state">No active clinics are configured yet. Clinic options will appear when an administrator adds clinics.</p>}
-                      </form>
-                    )}
-                  </div>
-
                   {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
                     <p className="appointment-state">No appointments are linked to this account yet.</p>
                   )}
@@ -1358,6 +1365,22 @@ function App() {
             </>
           )}
         </section>
+
+        {/* Dedicated Doctor Onboarding Section */}
+        <DoctorOnboardingPage
+          user={user}
+          appointmentActor={appointmentActor}
+          doctorDirectoryOptions={doctorDirectoryOptions}
+          form={doctorApplyForm}
+          setForm={setDoctorApplyForm}
+          onSubmit={handleDoctorApplicationSubmit}
+          loading={doctorApplyLoading}
+          message={doctorApplyMessage}
+          onRequireAuth={(mode, msg) => {
+            openAuth(mode)
+            if (msg) setAuthMessage(msg)
+          }}
+        />
 
         {/* About MEDISLOT Section */}
         <section className="content-section about-section" id="about" aria-labelledby="about-title">

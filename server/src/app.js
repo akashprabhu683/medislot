@@ -23,6 +23,7 @@ export function createApp({
   supabasePublishableKey = null,
   verifyAccessToken = null,
   createRpcClient = null,
+  createServiceClient = null,
   trustProxy = 1,
 } = {}) {
   const app = express();
@@ -92,6 +93,7 @@ export function createApp({
   app.use("/api/v1/clinic-admin", createClinicAnalyticsRouter({
     verifyAccessToken,
     createRpcClient: rpcClientFactory,
+    createServiceClient,
   }));
   app.use("/api/v1/schedules", createScheduleManagementRouter({
     verifyAccessToken,

@@ -8,12 +8,14 @@ import {
   Clock,
   EnvelopeSimple,
   Funnel,
+  MagnifyingGlass,
   MapPin,
   PencilSimple,
   Phone,
   Power,
   ShieldCheck,
   Stethoscope,
+  User,
   UserCheck,
   Users,
   XCircle,
@@ -167,6 +169,26 @@ export default function ClinicAdminDashboardPanel({
   const [reassignError, setReassignError] = useState("");
   const [reassignSuccess, setReassignSuccess] = useState("");
 
+  // Patients Directory state
+  const [patients, setPatients] = useState([]);
+  const [patientsTotal, setPatientsTotal] = useState(0);
+  const [patientsPage, setPatientsPage] = useState(1);
+  const [patientsTotalPages, setPatientsTotalPages] = useState(0);
+  const [patientsLoading, setPatientsLoading] = useState(false);
+  const [patientsError, setPatientsError] = useState("");
+  const [patientsSearchInput, setPatientsSearchInput] = useState("");
+
+  // Specializations tab state
+  const [clinicSpecializations, setClinicSpecializations] = useState([]);
+  const [availableGlobalSpecializations, setAvailableGlobalSpecializations] = useState([]);
+  const [specsLoading, setSpecsLoading] = useState(false);
+  const [specsError, setSpecsError] = useState("");
+  const [specsMessage, setSpecsMessage] = useState("");
+  const [selectedAddSpecId, setSelectedAddSpecId] = useState("");
+  const [addSpecLoading, setAddSpecLoading] = useState(false);
+  const [confirmRemoveSpecId, setConfirmRemoveSpecId] = useState(null);
+  const [removeSpecLoading, setRemoveSpecLoading] = useState(false);
+
   // 1. Fetch administered clinics
   const loadAdminClinics = useCallback(async () => {
     setClinicsLoading(true);
@@ -236,6 +258,104 @@ export default function ClinicAdminDashboardPanel({
       setRosterLoading(false);
     }
   }, [selectedClinicId]);
+
+  // 5. Fetch patient directory
+  const loadPatients = useCallback(async (page = 1, search = "", clinicId = selectedClinicId) => {
+    setPatientsLoading(true);
+    setPatientsError("");
+    try {
+      const params = new URLSearchParams();
+      params.set("page", String(page));
+      params.set("limit", "10");
+      if (search && search.trim()) {
+        params.set("search", search.trim());
+      }
+      if (clinicId && clinicId !== "all") {
+        params.set("clinicId", clinicId);
+      }
+      const res = await apiRequest(`/api/v1/clinic-admin/patients?${params.toString()}`);
+      setPatients(res.patients ?? []);
+      setPatientsTotal(res.total ?? 0);
+      setPatientsPage(res.page ?? 1);
+      setPatientsTotalPages(res.totalPages ?? 0);
+    } catch (err) {
+      setPatientsError(err.message || "Patient directory could not be loaded.");
+    } finally {
+      setPatientsLoading(false);
+    }
+  }, [selectedClinicId]);
+
+  // 6. Fetch clinic specializations
+  const loadSpecializations = useCallback(async (clinicId = selectedClinicId) => {
+    setSpecsLoading(true);
+    setSpecsError("");
+    try {
+      const url = clinicId && clinicId !== "all"
+        ? `/api/v1/clinic-admin/specializations?clinicId=${clinicId}`
+        : "/api/v1/clinic-admin/specializations";
+      const res = await apiRequest(url);
+      setClinicSpecializations(res.specializations ?? []);
+      setAvailableGlobalSpecializations(res.availableSpecializations ?? []);
+    } catch (err) {
+      setSpecsError(err.message || "Specializations could not be loaded.");
+    } finally {
+      setSpecsLoading(false);
+    }
+  }, [selectedClinicId]);
+
+  const handleAddSpecialization = async (e) => {
+    e.preventDefault();
+    if (!selectedAddSpecId) return;
+    const targetClinic = selectedClinicId !== "all" ? selectedClinicId : adminClinics[0]?.id;
+    if (!targetClinic) {
+      setSpecsError("Please select a clinic to associate this specialization with.");
+      return;
+    }
+
+    setAddSpecLoading(true);
+    setSpecsMessage("");
+    setSpecsError("");
+    try {
+      await apiRequest("/api/v1/clinic-admin/specializations", {
+        method: "POST",
+        body: JSON.stringify({
+          clinicId: targetClinic,
+          specializationId: selectedAddSpecId,
+        }),
+      });
+      setSpecsMessage("Specialization successfully associated with clinic.");
+      setSelectedAddSpecId("");
+      await loadSpecializations(selectedClinicId);
+    } catch (err) {
+      setSpecsError(err.message || "Failed to add specialization.");
+    } finally {
+      setAddSpecLoading(false);
+    }
+  };
+
+  const handleRemoveSpecialization = async (specializationId, fallbackClinicId) => {
+    const targetClinic = selectedClinicId !== "all" ? selectedClinicId : fallbackClinicId;
+    if (!targetClinic) {
+      setSpecsError("Target clinic could not be identified.");
+      return;
+    }
+
+    setRemoveSpecLoading(true);
+    setSpecsMessage("");
+    setSpecsError("");
+    try {
+      await apiRequest(`/api/v1/clinic-admin/specializations/${specializationId}?clinicId=${targetClinic}`, {
+        method: "DELETE",
+      });
+      setSpecsMessage("Specialization association removed successfully.");
+      setConfirmRemoveSpecId(null);
+      await loadSpecializations(selectedClinicId);
+    } catch (err) {
+      setSpecsError(err.message || "Failed to remove specialization association.");
+    } finally {
+      setRemoveSpecLoading(false);
+    }
+  };
 
   const handleToggleAffiliationStatus = async (affiliationId, currentActive) => {
     const nextActive = !currentActive;
@@ -360,6 +480,18 @@ export default function ClinicAdminDashboardPanel({
   useEffect(() => {
     void loadAnalytics();
   }, [loadAnalytics]);
+
+  useEffect(() => {
+    if (activeTab === "patients") {
+      void loadPatients(1, patientsSearchInput, selectedClinicId);
+    }
+  }, [activeTab, selectedClinicId, loadPatients]);
+
+  useEffect(() => {
+    if (activeTab === "specializations") {
+      void loadSpecializations(selectedClinicId);
+    }
+  }, [activeTab, selectedClinicId, loadSpecializations]);
 
   // Synchronize clinic configuration draft when selected config clinic changes
   const activeConfigClinic = useMemo(
@@ -697,11 +829,37 @@ export default function ClinicAdminDashboardPanel({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "specializations"}
+          className={`tab-btn ${activeTab === "specializations" ? "active" : ""}`}
+          onClick={() => setActiveTab("specializations")}
+        >
+          <Stethoscope size={16} /> Specializations
+          {clinicSpecializations.length > 0 && (
+            <span className="count-pill">{clinicSpecializations.length}</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "appointments"}
           className={`tab-btn ${activeTab === "appointments" ? "active" : ""}`}
           onClick={() => setActiveTab("appointments")}
         >
           <CalendarCheck size={16} /> Clinic Appointments
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "patients"}
+          className={`tab-btn ${activeTab === "patients" ? "active" : ""}`}
+          onClick={() => setActiveTab("patients")}
+        >
+          <User size={16} /> Patients
+          {patientsTotal > 0 && (
+            <span className="count-pill">{patientsTotal}</span>
+          )}
         </button>
 
         <button
@@ -1577,6 +1735,182 @@ export default function ClinicAdminDashboardPanel({
         </section>
       )}
 
+      {/* TAB: SPECIALIZATIONS MANAGEMENT */}
+      {activeTab === "specializations" && (
+        <section className="admin-tab-content">
+          <div className="affiliation-review-heading">
+            <div>
+              <span className="section-kicker">CLINICAL OFFERINGS</span>
+              <h3>Clinic Specializations</h3>
+            </div>
+            <span>
+              {clinicSpecializations.length} active specialization{clinicSpecializations.length === 1 ? "" : "s"}
+            </span>
+          </div>
+
+          <p className="section-description">
+            Medical specializations offered at your administered clinics. Associate existing medical specializations with your clinics so doctors can configure consultation services and patients can discover relevant care.
+          </p>
+
+          {specsMessage && (
+            <p className="booking-feedback success" role="status">
+              {specsMessage}
+            </p>
+          )}
+
+          {specsError && (
+            <p className="booking-feedback error" role="alert">
+              {specsError}
+            </p>
+          )}
+
+          {/* Clinic selector and Add Specialization form */}
+          <div className="appointments-filter-bar" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "16px" }}>
+            {adminClinics.length > 1 && (
+              <label className="clinic-spec-label" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span>Select Clinic:</span>
+                <select
+                  className="clinic-filter-select"
+                  value={selectedClinicId}
+                  onChange={(e) => {
+                    const nextClinic = e.target.value;
+                    setSelectedClinicId(nextClinic);
+                    setSpecsMessage("");
+                    setSpecsError("");
+                    void loadSpecializations(nextClinic);
+                  }}
+                >
+                  <option value="all">All Administered Clinics</option>
+                  {adminClinics.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {c.city}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {/* Form to associate an unassociated global specialization */}
+            <form
+              onSubmit={handleAddSpecialization}
+              style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}
+            >
+              <select
+                className="clinic-filter-select"
+                value={selectedAddSpecId}
+                onChange={(e) => setSelectedAddSpecId(e.target.value)}
+                style={{ minWidth: "220px" }}
+              >
+                <option value="">Select a specialization to add…</option>
+                {availableGlobalSpecializations
+                  .filter((s) => !clinicSpecializations.some((cs) => cs.specializationId === s.id && (selectedClinicId === "all" || cs.clinicId === selectedClinicId)))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+              <button
+                className="button button-small button-primary"
+                type="submit"
+                disabled={!selectedAddSpecId || addSpecLoading}
+              >
+                {addSpecLoading ? "Adding…" : "+ Add Specialization"}
+              </button>
+            </form>
+          </div>
+
+          {specsLoading && (
+            <p className="appointment-state">Loading clinic specializations…</p>
+          )}
+
+          {!specsLoading && clinicSpecializations.length === 0 && (
+            <div className="empty-discovery-state">
+              <CheckCircle size={36} color="#159b8a" />
+              <p>No specializations are currently associated with this clinic view. Use the selector above to add an available specialization.</p>
+            </div>
+          )}
+
+          {!specsLoading && clinicSpecializations.length > 0 && (
+            <div className="doctor-roster-list" style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}>
+              {clinicSpecializations.map((cs) => (
+                <article
+                  className="doctor-appointment-card"
+                  key={cs.id}
+                  style={{
+                    border: "1px solid var(--border-color)",
+                    background: "var(--surface-card)",
+                    borderRadius: "12px",
+                    padding: "16px 20px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" }}>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: "15px", color: "var(--color-primary)" }}>{cs.name}</strong>
+                        <span className="status-pill status-confirmed" style={{ fontSize: "11px" }}>
+                          Active Offering
+                        </span>
+                        {adminClinics.length > 1 && (
+                          <span className="appointment-clinic-tag" style={{ fontSize: "11px" }}>
+                            <Buildings size={12} /> {adminClinics.find((c) => c.id === cs.clinicId)?.name || "Administered Clinic"}
+                          </span>
+                        )}
+                      </div>
+                      {cs.description && (
+                        <p style={{ margin: "6px 0 0", fontSize: "13px", color: "var(--text-muted)", lineHeight: 1.4 }}>
+                          {cs.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      {confirmRemoveSpecId !== cs.specializationId ? (
+                        <button
+                          className="button button-small button-outline"
+                          type="button"
+                          onClick={() => {
+                            setSpecsError("");
+                            setSpecsMessage("");
+                            setConfirmRemoveSpecId(cs.specializationId);
+                          }}
+                          style={{ color: "#c53030", borderColor: "#feb2b2" }}
+                        >
+                          Remove Association
+                        </button>
+                      ) : (
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "rgba(197, 48, 48, 0.06)", padding: "8px 12px", borderRadius: "8px", border: "1px solid rgba(197, 48, 48, 0.2)" }}>
+                          <span style={{ fontSize: "12px", color: "#c53030", fontWeight: 600 }}>
+                            Confirm remove?
+                          </span>
+                          <button
+                            className="button button-small"
+                            type="button"
+                            onClick={() => handleRemoveSpecialization(cs.specializationId, cs.clinicId)}
+                            disabled={removeSpecLoading}
+                            style={{ background: "#c53030", color: "#fff", borderColor: "#c53030" }}
+                          >
+                            {removeSpecLoading ? "Removing…" : "Yes, Remove"}
+                          </button>
+                          <button
+                            className="button button-small button-outline"
+                            type="button"
+                            onClick={() => setConfirmRemoveSpecId(null)}
+                            disabled={removeSpecLoading}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* TAB 4: CLINIC APPOINTMENTS */}
       {activeTab === "appointments" && (
         <section className="admin-tab-content">
@@ -1844,7 +2178,263 @@ export default function ClinicAdminDashboardPanel({
         </section>
       )}
 
-      {/* TAB 5: ANALYTICS BREAKDOWN */}
+      {/* TAB 5: PATIENTS DIRECTORY */}
+      {activeTab === "patients" && (
+        <section className="admin-tab-content">
+          <div className="affiliation-review-heading">
+            <div>
+              <span className="section-kicker">PATIENT DIRECTORY</span>
+              <h3>Clinic Patients</h3>
+            </div>
+            <span>
+              {patientsTotal} registered patient{patientsTotal === 1 ? "" : "s"}
+            </span>
+          </div>
+
+          <p className="section-description">
+            Patients who have scheduled visits at your administered clinics. Search by name, email, or phone number to view appointment history and visit counts.
+          </p>
+
+          {/* Search and Clinic Filter Bar */}
+          <div className="appointments-filter-bar patient-directory-filter-bar">
+            <form
+              className="patient-search-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setPatientsPage(1);
+                void loadPatients(1, patientsSearchInput, selectedClinicId);
+              }}
+              style={{ display: "flex", gap: "8px", flex: 1, maxWidth: "480px" }}
+            >
+              <div style={{ position: "relative", flex: 1 }}>
+                <input
+                  type="search"
+                  placeholder="Search by name, email, or phone…"
+                  value={patientsSearchInput}
+                  onChange={(e) => setPatientsSearchInput(e.target.value)}
+                  className="clinic-filter-select"
+                  style={{ width: "100%", paddingLeft: "34px" }}
+                />
+                <MagnifyingGlass
+                  size={16}
+                  style={{
+                    position: "absolute",
+                    left: "10px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "var(--text-muted)",
+                  }}
+                />
+              </div>
+              <button className="button button-small button-primary" type="submit" disabled={patientsLoading}>
+                Search
+              </button>
+              {patientsSearchInput && (
+                <button
+                  className="button button-small button-outline"
+                  type="button"
+                  onClick={() => {
+                    setPatientsSearchInput("");
+                    setPatientsPage(1);
+                    void loadPatients(1, "", selectedClinicId);
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </form>
+
+            {adminClinics.length > 1 && (
+              <label className="clinic-spec-label" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span>Clinic:</span>
+                <select
+                  className="clinic-filter-select"
+                  value={selectedClinicId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedClinicId(nextId);
+                    setPatientsPage(1);
+                    void loadPatients(1, patientsSearchInput, nextId);
+                  }}
+                >
+                  <option value="all">All Administered Clinics</option>
+                  {adminClinics.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {c.city}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          {/* Error State */}
+          {patientsError && (
+            <p className="booking-feedback error" role="alert">
+              {patientsError}
+            </p>
+          )}
+
+          {/* Loading State */}
+          {patientsLoading && (
+            <p className="appointment-state">Loading patient directory…</p>
+          )}
+
+          {/* Empty State */}
+          {!patientsLoading && !patientsError && patients.length === 0 && (
+            <div className="empty-discovery-state">
+              <CheckCircle size={36} color="#159b8a" />
+              <p>
+                {patientsSearchInput
+                  ? "No patients matched your search criteria."
+                  : "No patients have booked appointments at this clinic yet."}
+              </p>
+            </div>
+          )}
+
+          {/* Patients Table */}
+          {!patientsLoading && patients.length > 0 && (
+            <>
+              <div className="patient-directory-table-container" style={{ overflowX: "auto" }}>
+                <table className="patient-directory-table" style={{ width: "100%", borderCollapse: "collapse", marginTop: "12px" }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", borderBottom: "2px solid var(--border-color)", fontSize: "13px", color: "var(--text-muted)" }}>
+                      <th style={{ padding: "12px 14px" }}>Patient Name</th>
+                      <th style={{ padding: "12px 14px" }}>Email Address</th>
+                      <th style={{ padding: "12px 14px" }}>Phone Number</th>
+                      <th style={{ padding: "12px 14px", textAlign: "center" }}>Clinic Appointments</th>
+                      <th style={{ padding: "12px 14px" }}>Most Recent Visit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {patients.map((p) => (
+                      <tr
+                        key={p.id}
+                        style={{
+                          borderBottom: "1px solid var(--border-color)",
+                          background: "var(--surface-card)",
+                        }}
+                      >
+                        <td style={{ padding: "14px", fontWeight: "600", color: "var(--color-primary)" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <div
+                              style={{
+                                width: "32px",
+                                height: "32px",
+                                borderRadius: "50%",
+                                background: "var(--color-primary-tint)",
+                                color: "var(--color-primary)",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontWeight: "700",
+                                fontSize: "13px",
+                              }}
+                            >
+                              {(p.fullName || "P").charAt(0).toUpperCase()}
+                            </div>
+                            <div>
+                              <div>{p.fullName || "Unknown Patient"}</div>
+                              <small style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "monospace" }}>
+                                {p.id.slice(0, 8)}…
+                              </small>
+                            </div>
+                          </div>
+                        </td>
+                        <td style={{ padding: "14px", fontSize: "13px", color: "var(--text-body)" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                            <EnvelopeSimple size={14} color="var(--text-muted)" />
+                            <a href={`mailto:${p.email}`} style={{ color: "inherit", textDecoration: "none" }}>
+                              {p.email}
+                            </a>
+                          </div>
+                        </td>
+                        <td style={{ padding: "14px", fontSize: "13px", color: "var(--text-body)" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                            <Phone size={14} color="var(--text-muted)" />
+                            <span>{p.phone || "—"}</span>
+                          </div>
+                        </td>
+                        <td style={{ padding: "14px", textAlign: "center" }}>
+                          <span
+                            className="count-pill"
+                            style={{
+                              background: "var(--color-primary-tint)",
+                              color: "var(--color-primary)",
+                              fontWeight: "700",
+                            }}
+                          >
+                            {p.appointmentCount} visit{p.appointmentCount === 1 ? "" : "s"}
+                          </span>
+                        </td>
+                        <td style={{ padding: "14px", fontSize: "13px", color: "var(--text-body)" }}>
+                          {p.lastAppointmentDate ? (
+                            new Intl.DateTimeFormat("en-IN", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            }).format(new Date(p.lastAppointmentDate))
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Controls */}
+              {patientsTotalPages > 1 && (
+                <div
+                  className="patient-pagination-bar"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginTop: "20px",
+                    paddingTop: "16px",
+                    borderTop: "1px solid var(--border-color)",
+                    flexWrap: "wrap",
+                    gap: "12px",
+                  }}
+                >
+                  <span style={{ fontSize: "13px", color: "var(--text-muted)" }}>
+                    Showing page {patientsPage} of {patientsTotalPages} ({patientsTotal} total patients)
+                  </span>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button
+                      className="button button-small button-outline"
+                      type="button"
+                      disabled={patientsPage <= 1 || patientsLoading}
+                      onClick={() => {
+                        const prevPage = patientsPage - 1;
+                        setPatientsPage(prevPage);
+                        void loadPatients(prevPage, patientsSearchInput, selectedClinicId);
+                      }}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      className="button button-small button-outline"
+                      type="button"
+                      disabled={patientsPage >= patientsTotalPages || patientsLoading}
+                      onClick={() => {
+                        const nextPage = patientsPage + 1;
+                        setPatientsPage(nextPage);
+                        void loadPatients(nextPage, patientsSearchInput, selectedClinicId);
+                      }}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {/* TAB 6: ANALYTICS BREAKDOWN */}
       {activeTab === "analytics" && (
         <section className="admin-tab-content">
           <div className="affiliation-review-heading">
