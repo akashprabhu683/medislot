@@ -15,7 +15,7 @@ import { createSupabaseRpcClient } from "./lib/supabase.js";
 import { errorHandler, notFoundHandler } from "./middleware/errors.js";
 
 export function createApp({
-  corsOrigins = ["http://localhost:5173"],
+  corsOrigins = ["http://localhost:5173", "https://medislot-lake.vercel.app"],
   rateLimitWindowMs = 15 * 60 * 1000,
   rateLimitMax = 100,
   supabaseConfigured = false,
@@ -23,6 +23,7 @@ export function createApp({
   supabasePublishableKey = null,
   verifyAccessToken = null,
   createRpcClient = null,
+  trustProxy = 1,
 } = {}) {
   const app = express();
   const rpcClientFactory = createRpcClient ?? ((accessToken) => createSupabaseRpcClient({
@@ -31,30 +32,56 @@ export function createApp({
     accessToken,
   }));
 
+  if (trustProxy) {
+    app.set("trust proxy", trustProxy);
+  }
+
+  const normalizedAllowedOrigins = new Set(
+    (corsOrigins ?? [])
+      .map((origin) => {
+        if (!origin || typeof origin !== "string") return null;
+        const trimmed = origin.trim();
+        try {
+          return new URL(trimmed).origin;
+        } catch {
+          return trimmed.replace(/\/+$/, "");
+        }
+      })
+      .filter(Boolean),
+  );
+
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(cors({
     origin(origin, callback) {
-      if (!origin || corsOrigins.includes(origin)) return callback(null, true);
+      if (!origin) return callback(null, true);
+      const normalized = origin.trim().replace(/\/+$/, "");
+      if (normalizedAllowedOrigins.has(normalized)) return callback(null, true);
       return callback(null, false);
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "Accept", "X-Requested-With"],
     maxAge: 600,
+    optionsSuccessStatus: 204,
   }));
+
+  // Health check endpoints are mounted before rate limiting and body parsing
+  // so health checks and uptime monitoring are never blocked or throttled.
+  app.use("/api/v1/health", createHealthRouter({ supabaseConfigured }));
+  app.use("/health", createHealthRouter({ supabaseConfigured }));
+
   app.use(express.json({ limit: "20kb", strict: true }));
   app.use(rateLimit({
     windowMs: rateLimitWindowMs,
     limit: rateLimitMax,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    skip: (req) => req.method === "OPTIONS" || req.path === "/api/v1/health" || req.path === "/health",
     message: {
       success: false,
       error: { code: "RATE_LIMITED", message: "Too many requests. Please try again later." },
     },
   }));
-
-  app.use("/api/v1/health", createHealthRouter({ supabaseConfigured }));
   app.use("/api/v1/auth", createAuthRouter({ verifyAccessToken }));
   app.use("/api/v1/availability", createAvailabilityRouter({ createRpcClient: rpcClientFactory }));
   app.use("/api/v1/discovery", createDiscoveryRouter({ createRpcClient: rpcClientFactory }));

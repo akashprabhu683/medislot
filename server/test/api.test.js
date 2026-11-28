@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createApp } from "../src/app.js";
+import { parseCorsOrigins, normalizeOrigin, PRODUCTION_FRONTEND_ORIGIN } from "../src/config/env.js";
 
 async function withServer(app, callback) {
   const server = createServer(app);
@@ -70,12 +71,75 @@ test("protected route returns only the verified identity", async () => {
   });
 });
 
+test("production frontend origin (https://medislot-lake.vercel.app) is allowed by default and receives CORS permission", async () => {
+  await withServer(createApp(), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/health`, {
+      headers: { Origin: "https://medislot-lake.vercel.app" },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://medislot-lake.vercel.app");
+  });
+});
+
+test("production frontend origin receives CORS permission for OPTIONS preflight on appointments and discovery", async () => {
+  await withServer(createApp(), async (baseUrl) => {
+    // OPTIONS preflight on /api/v1/appointments/mine
+    const preflightAppointments = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://medislot-lake.vercel.app",
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "Authorization,Accept",
+      },
+    });
+    assert.equal(preflightAppointments.status, 204);
+    assert.equal(preflightAppointments.headers.get("access-control-allow-origin"), "https://medislot-lake.vercel.app");
+    assert.ok((preflightAppointments.headers.get("access-control-allow-methods") ?? "").includes("GET"));
+    assert.ok((preflightAppointments.headers.get("access-control-allow-headers") ?? "").includes("Authorization"));
+
+    // OPTIONS preflight on /api/v1/discovery
+    const preflightDiscovery = await fetch(`${baseUrl}/api/v1/discovery`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://medislot-lake.vercel.app",
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "Accept",
+      },
+    });
+    assert.equal(preflightDiscovery.status, 204);
+    assert.equal(preflightDiscovery.headers.get("access-control-allow-origin"), "https://medislot-lake.vercel.app");
+  });
+});
+
+test("CORS origin normalization handles trailing slashes in configuration gracefully", async () => {
+  await withServer(createApp({
+    corsOrigins: ["https://medislot-lake.vercel.app/", "http://localhost:5173/"],
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/health`, {
+      headers: { Origin: "https://medislot-lake.vercel.app" },
+    });
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://medislot-lake.vercel.app");
+  });
+});
+
 test("unapproved browser origins do not receive CORS permission", async () => {
   await withServer(createApp({ corsOrigins: ["http://localhost:5173"] }), async (baseUrl) => {
+    // GET request
     const response = await fetch(`${baseUrl}/api/v1/health`, {
       headers: { Origin: "https://untrusted.example" },
     });
     assert.equal(response.headers.get("access-control-allow-origin"), null);
+
+    // OPTIONS preflight
+    const preflight = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://untrusted.example",
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "Authorization",
+      },
+    });
+    assert.equal(preflight.headers.get("access-control-allow-origin"), null);
   });
 });
 
@@ -94,6 +158,89 @@ test("approved browser origins receive CORS permission with PUT method in prefli
     const allowedMethods = response.headers.get("access-control-allow-methods") ?? "";
     assert.ok(allowedMethods.includes("PUT"), "CORS preflight must allow PUT method");
   });
+});
+
+test("CORS headers are applied to error responses for approved origins", async () => {
+  await withServer(createApp({
+    corsOrigins: ["https://medislot-lake.vercel.app"],
+    verifyAccessToken: async () => ({ user: null, error: new Error("invalid") }),
+  }), async (baseUrl) => {
+    // 404 response
+    const notFound = await fetch(`${baseUrl}/api/v1/nonexistent-route`, {
+      headers: { Origin: "https://medislot-lake.vercel.app" },
+    });
+    assert.equal(notFound.status, 404);
+    assert.equal(notFound.headers.get("access-control-allow-origin"), "https://medislot-lake.vercel.app");
+
+    // 401 response
+    const unauthorized = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: {
+        Origin: "https://medislot-lake.vercel.app",
+        Authorization: "Bearer invalid-token",
+      },
+    });
+    assert.equal(unauthorized.status, 401);
+    assert.equal(unauthorized.headers.get("access-control-allow-origin"), "https://medislot-lake.vercel.app");
+  });
+});
+
+test("health check endpoint is exempt from rate limiting", async () => {
+  await withServer(createApp({
+    rateLimitMax: 3,
+    rateLimitWindowMs: 60000,
+  }), async (baseUrl) => {
+    for (let i = 0; i < 8; i++) {
+      const response = await fetch(`${baseUrl}/api/v1/health`);
+      assert.equal(response.status, 200, `Health check request #${i + 1} must return 200`);
+      const body = await response.json();
+      assert.equal(body.success, true);
+    }
+  });
+});
+
+test("application endpoints are protected by rate limiting", async () => {
+  await withServer(createApp({
+    rateLimitMax: 2,
+    rateLimitWindowMs: 60000,
+    corsOrigins: ["https://medislot-lake.vercel.app"],
+    verifyAccessToken: async () => ({ user: null, error: new Error("unauthorized") }),
+  }), async (baseUrl) => {
+    // First 2 requests should reach route handler (401 due to missing auth)
+    const res1 = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { Origin: "https://medislot-lake.vercel.app" },
+    });
+    assert.equal(res1.status, 401);
+
+    const res2 = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { Origin: "https://medislot-lake.vercel.app" },
+    });
+    assert.equal(res2.status, 401);
+
+    // 3rd request should be blocked by rate limit (HTTP 429)
+    const res3 = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { Origin: "https://medislot-lake.vercel.app" },
+    });
+    assert.equal(res3.status, 429);
+    assert.equal(res3.headers.get("access-control-allow-origin"), "https://medislot-lake.vercel.app");
+    const body = await res3.json();
+    assert.equal(body.error.code, "RATE_LIMITED");
+
+    // But health endpoint is exempt and still returns 200!
+    const healthRes = await fetch(`${baseUrl}/api/v1/health`);
+    assert.equal(healthRes.status, 200);
+  });
+});
+
+test("parseCorsOrigins normalizes inputs and always includes production and local origins", () => {
+  const origins = parseCorsOrigins({
+    clientUrl: "https://medislot-lake.vercel.app/",
+    corsOrigins: "http://localhost:5173/, https://custom-clinic.com/ ",
+  });
+  assert.ok(origins.includes("https://medislot-lake.vercel.app"));
+  assert.ok(origins.includes("http://localhost:5173"));
+  assert.ok(origins.includes("https://custom-clinic.com"));
+  assert.ok(!origins.includes("https://medislot-lake.vercel.app/"));
+  assert.equal(origins.some((o) => o.endsWith("/")), false, "No origin may contain a trailing slash");
 });
 
 
