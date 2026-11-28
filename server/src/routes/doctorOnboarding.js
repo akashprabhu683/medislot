@@ -37,12 +37,17 @@ function handleOnboardingRpcError(error, res, next) {
       error: { code: "CONFLICT", message: "Doctor profile or affiliation already exists." },
     });
   }
-  if (error?.code === "22023") {
+  if (error?.code === "22023" || error?.code === "23514") {
     return res.status(400).json({
       success: false,
       error: { code: "INVALID_REQUEST", message: error.message || "Invalid doctor profile data." },
     });
   }
+  console.error("[DOCTOR_ONBOARDING_UNEXPECTED_ERROR]", {
+    code: error?.code,
+    message: error?.message,
+    details: error?.details,
+  });
   return next(error);
 }
 

@@ -100,6 +100,9 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
   const authenticate = createAuthenticate({ verifyAccessToken });
 
   router.get("/mine", authenticate, async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    res.set("Pragma", "no-cache");
+
     const client = createRpcClient?.(req.auth.accessToken);
     if (!client) {
       return res.status(503).json({

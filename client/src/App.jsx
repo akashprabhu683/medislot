@@ -215,14 +215,6 @@ function App() {
         setAuthPasswordConfirm('')
         setAuthMessage('')
         setAuthError('')
-      } else if (event === 'SIGNED_IN' && session?.user) {
-        const metadata = session.user.user_metadata ?? {}
-        if (metadata.full_name && metadata.phone_e164) {
-          await supabase.rpc('bootstrap_patient_profile', {
-            p_full_name: metadata.full_name,
-            p_phone_e164: metadata.phone_e164,
-          }).catch(() => null)
-        }
       }
     })
     return () => {
@@ -364,23 +356,13 @@ function App() {
           setAuthMessage('Almost there. We have sent a verification link to your email address. Open that message to verify your email, then return to MEDISLOT and sign in.')
         }
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authEmail.trim(),
+          password: authPassword,
+        })
         if (error) throw error
-        const metadata = data.user?.user_metadata ?? {}
-        if (metadata.full_name && metadata.phone_e164) {
-          const { error: bootstrapError } = await supabase.rpc('bootstrap_patient_profile', {
-            p_full_name: metadata.full_name,
-            p_phone_e164: metadata.phone_e164,
-          })
-          if (bootstrapError) throw bootstrapError
-          setAuthMessage('You are signed in to MEDISLOT.')
-          setAuthMode('')
-        } else {
-          setAuthFullName(metadata.full_name ?? '')
-          setAuthPhone(metadata.phone_e164 ?? '')
-          setAuthMode('profile-setup')
-          setAuthMessage('')
-        }
+        setAuthMessage('You are signed in to MEDISLOT.')
+        setAuthMode('')
       }
       setAuthPassword('')
     } catch (error) {

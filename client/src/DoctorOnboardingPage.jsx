@@ -19,8 +19,11 @@ export default function DoctorOnboardingPage({
   onRequireAuth,
 }) {
   const clinics = doctorDirectoryOptions.clinics ?? [];
-  const specializations = doctorDirectoryOptions.specializations ?? [];
-  const hasOptions = clinics.length > 0 && specializations.length > 0;
+  const selectedClinic = clinics.find((c) => c.id === form.clinicId);
+  const availableSpecializations = selectedClinic?.specializations?.length > 0
+    ? selectedClinic.specializations
+    : (doctorDirectoryOptions.specializations ?? []);
+  const hasOptions = clinics.length > 0 && availableSpecializations.length > 0;
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -193,7 +196,17 @@ export default function DoctorOnboardingPage({
             <select
               required
               value={form.clinicId}
-              onChange={(e) => setForm((curr) => ({ ...curr, clinicId: e.target.value }))}
+              onChange={(e) => {
+                const newClinicId = e.target.value;
+                const clinicObj = clinics.find((c) => c.id === newClinicId);
+                const clinicSpecs = clinicObj?.specializations ?? [];
+                const keepsSpec = clinicSpecs.some((s) => s.id === form.specializationId);
+                setForm((curr) => ({
+                  ...curr,
+                  clinicId: newClinicId,
+                  specializationId: keepsSpec ? curr.specializationId : "",
+                }));
+              }}
             >
               <option value="">Choose a clinic</option>
               {clinics.map((c) => (
@@ -212,7 +225,7 @@ export default function DoctorOnboardingPage({
               onChange={(e) => setForm((curr) => ({ ...curr, specializationId: e.target.value }))}
             >
               <option value="">Choose a specialization</option>
-              {specializations.map((s) => (
+              {availableSpecializations.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

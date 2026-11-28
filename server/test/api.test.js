@@ -645,6 +645,8 @@ test("appointment list uses the verified user token and RLS-scoped database quer
     });
     const body = await response.json();
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(response.headers.get("pragma"), "no-cache");
     assert.equal(receivedToken, "verified-token");
     assert.deepEqual(body.data.appointments, [appointment]);
     assert.equal(body.data.canCancel, true);
@@ -777,7 +779,7 @@ test("doctor onboarding forwards validated identity and clinic details to the pe
   });
 });
 
-test("doctor onboarding maps database constraints to 404 and 409", async () => {
+test("doctor onboarding maps database constraints to 400, 404 and 409", async () => {
   let rpcError = { code: "23503", message: "clinic not found" };
   await withServer(createApp({
     verifyAccessToken: async () => ({ user: { id: "doc-1" }, error: null }),
@@ -817,5 +819,146 @@ test("doctor onboarding maps database constraints to 404 and 409", async () => {
     assert.equal(res409.status, 409);
     const body409 = await res409.json();
     assert.equal(body409.error.code, "CONFLICT");
+
+    // 23514 -> 400 (Specialization is not offered by the selected clinic)
+    rpcError = { code: "23514", message: "Specialization is not offered by the selected clinic" };
+    const res400 = await fetch(`${baseUrl}/api/v1/doctors/onboard`, {
+      method: "POST",
+      headers: { Authorization: "Bearer doctor-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Doctor Name",
+        phoneE164: "+919876543210",
+        clinicId: "29000000-0000-4000-8000-000000000003",
+        specializationId: "29000000-0000-4000-8000-000000000004",
+        serviceName: "General Consultation",
+      }),
+    });
+    assert.equal(res400.status, 400);
+    const body400 = await res400.json();
+    assert.equal(body400.error.code, "INVALID_REQUEST");
+    assert.equal(body400.error.message, "Specialization is not offered by the selected clinic");
+  });
+});
+
+test("GET /api/v1/appointments/mine resolves correct role flags for doctor, clinic admin, and guest", async () => {
+  function makeApp(roleType) {
+    return createApp({
+      verifyAccessToken: async () => ({ user: { id: "user-1" }, error: null }),
+      createRpcClient: () => {
+        const query = {
+          select() { return this; },
+          order() { return this; },
+          eq() { return this; },
+          limit() { return this; },
+          then(resolve, reject) {
+            return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+          },
+        };
+        return {
+          rpc: async (name, args) => {
+            if (name === "current_patient_id") {
+              return { data: roleType === "patient" ? "patient-row-1" : null, error: null };
+            }
+            if (name === "current_user_has_role") {
+              if (args.p_role === "doctor") return { data: roleType === "doctor", error: null };
+              if (args.p_role === "clinic_admin") return { data: roleType === "clinic_admin", error: null };
+            }
+            return { data: null, error: null };
+          },
+          from: () => query,
+        };
+      },
+    });
+  }
+
+  // Doctor role resolution
+  await withServer(makeApp("doctor"), async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: { Authorization: "Bearer doc-token" },
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.data.actor, {
+      isPatient: false,
+      isDoctor: true,
+      isClinicAdmin: false,
+    });
+  });
+
+  // Clinic admin role resolution
+  await withServer(makeApp("clinic_admin"), async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: { Authorization: "Bearer admin-token" },
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.data.actor, {
+      isPatient: false,
+      isDoctor: false,
+      isClinicAdmin: true,
+    });
+  });
+
+  // Unlinked user role resolution
+  await withServer(makeApp("none"), async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: { Authorization: "Bearer guest-token" },
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.data.actor, {
+      isPatient: false,
+      isDoctor: false,
+      isClinicAdmin: false,
+    });
+  });
+});
+
+test("GET /api/v1/appointments/mine rejects unauthenticated requests with 401", async () => {
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: null, error: new Error("invalid token") }),
+  }), async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/v1/appointments/mine`);
+    assert.equal(res.status, 401);
+    const body = await res.json();
+    assert.equal(body.error.code, "AUTH_REQUIRED");
+  });
+});
+
+test("GET /api/v1/appointments/mine enforces no-store caching and prevents conditional 304 re-use", async () => {
+  await withServer(createApp({
+    verifyAccessToken: async () => ({ user: { id: "user-1" }, error: null }),
+    createRpcClient: () => {
+      const query = {
+        select() { return this; },
+        order() { return this; },
+        eq() { return this; },
+        limit() { return this; },
+        then(resolve, reject) {
+          return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+        },
+      };
+      return {
+        rpc: async () => ({ data: null, error: null }),
+        from: () => query,
+      };
+    },
+  }), async (baseUrl) => {
+    const firstRes = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: { Authorization: "Bearer valid-token" },
+    });
+    assert.equal(firstRes.status, 200);
+    assert.equal(firstRes.headers.get("cache-control"), "private, no-store");
+    const etag = firstRes.headers.get("etag");
+
+    // Second request with conditional header must still return 200 (not 304) due to no-store
+    const secondRes = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: {
+        Authorization: "Bearer valid-token",
+        ...(etag ? { "If-None-Match": etag } : {}),
+      },
+    });
+    assert.equal(secondRes.status, 200);
+    assert.equal(secondRes.headers.get("cache-control"), "private, no-store");
   });
 });
