@@ -441,60 +441,47 @@ Returns the doctor profile and clinic affiliations for the authenticated doctor.
 
 ---
 
-### 3.7 Clinic Analytics & Facilities
+### 3.7 Clinic Administration, Patient Directory & Analytics
+
+All endpoints in this section require a valid Supabase bearer token and the `clinic_admin` role. Data is limited to clinics administered by the authenticated administrator.
 
 #### `GET /api/v1/clinic-admin/clinics`
-Returns the list of clinics administered by the authenticated clinic admin.
+Returns the administrator's clinic records.
 
-- **Authentication**: Required (`Bearer <token>`)
-- **Required Role**: `clinic_admin`
-- **Success Response (200 OK)**:
-```json
-{
-  "success": true,
-  "data": {
-    "clinics": [
-      {
-        "id": "c1111111-0000-4000-8000-000000000001",
-        "name": "Metro Health Center",
-        "city": "Bengaluru",
-        "timezone": "Asia/Kolkata",
-        "is_active": true
-      }
-    ]
-  }
-}
-```
+#### `GET /api/v1/clinic-admin/patients`
+Returns a paginated patient directory for the administrator's active clinic memberships. Patients are included through appointment relationships to services offered by those clinics.
+
+- **Query parameters:**
+  - `clinicId` (optional UUID): restrict to one clinic administered by the caller.
+  - `search` (optional, max 100 characters): matches patient name, email or phone.
+  - `page` (optional integer, default 1).
+  - `limit` (optional integer, default 20; maximum 100).
+- **Response data:** `patients`, `total`, `page`, `limit`, `totalPages`.
+- A clinic ID outside the caller's active clinic memberships is rejected.
+
+#### `GET /api/v1/clinic-admin/patients/:patientId/appointments`
+Returns a patient summary, appointment history and summary counts, limited to appointments associated with the administrator's clinics.
+
+- **Path parameter:** `patientId` (UUID).
+- **Response data:**
+  - `patient`: patient ID, name, email, phone and account-created timestamp.
+  - `appointments`: appointment ID, booking reference, start/end timestamps, status, clinic, doctor and specialization labels.
+  - `summary`: total, confirmed, pending, completed, cancelled and no-show counts.
+- **Privacy boundary:** A patient is returned only when appointment history exists within the administrator's authorized clinic scope. An out-of-scope or unknown patient is not disclosed as a global patient record.
 
 #### `GET /api/v1/clinic-admin/analytics`
-Retrieves aggregated operational appointment analytics across a date range (maximum 93 days).
+Retrieves clinic-scoped operational analytics for a date range of up to 93 days.
 
-- **Authentication**: Required (`Bearer <token>`)
-- **Required Role**: `clinic_admin`
-- **Query Parameters**:
-  - `from` *(required, `YYYY-MM-DD`)*: Start date.
-  - `to` *(required, `YYYY-MM-DD`)*: End date.
-- **Success Response (200 OK)**:
-```json
-{
-  "success": true,
-  "data": {
-    "clinics": [
-      {
-        "clinic_id": "c1111111-0000-4000-8000-000000000001",
-        "clinic_name": "Metro Health Center",
-        "total_appointments": 42,
-        "confirmed_count": 25,
-        "completed_count": 12,
-        "cancelled_count": 3,
-        "no_show_count": 2
-      }
-    ]
-  }
-}
-```
-
----
+- **Query parameters:**
+  - `from` (required, `YYYY-MM-DD`).
+  - `to` (required, `YYYY-MM-DD`; must be on or after `from`).
+  - `clinicId` (optional UUID): one of the caller's administered clinics.
+  - `doctorSearch` (optional, max 100 characters).
+  - `sortBy` (optional): `name_asc`, `name_desc`, `appointments_asc`, or `appointments_desc`; defaults to `appointments_desc`.
+  - `page` (optional integer, default 1).
+  - `limit` (optional integer, default 10; maximum 100).
+- **Response data:** `clinics`, `overview`, `daily`, `weekly`, paginated `doctors`, and `doctor_pagination`.
+- **Errors:** `400 INVALID_DATE_RANGE` for malformed/reversed/over-93-day ranges; `400 INVALID_QUERY_PARAMS` for other invalid query parameters; `403 CLINIC_ADMIN_REQUIRED` for callers without an active clinic-admin role.
 
 ### 3.8 Schedule & Policy Management
 
@@ -875,3 +862,41 @@ Reassigns an existing pending or confirmed appointment to another eligible docto
   - `404 APPOINTMENT_NOT_FOUND`: Appointment ID not found.
   - `409 INVALID_APPOINTMENT_STATE`: Appointment status is not `pending` or `confirmed`.
   - `409 SLOT_UNAVAILABLE`: Target doctor is unavailable at the scheduled appointment time.
+
+
+---
+
+## 3.10 Clinic-admin patient appointment history
+
+### `GET /api/v1/clinic-admin/patients/:patientId/appointments`
+
+Returns a patient summary, clinic-scoped appointment history and summary counts for a patient who has appointment history within a clinic administered by the authenticated clinic administrator.
+
+- **Authentication:** Required (`Bearer <supabase_jwt_access_token>`)
+- **Required role:** `clinic_admin`
+- **Path parameter:** `patientId` — patient UUID.
+- **Authorization:** The request is restricted to clinics administered by the caller. A patient identifier does not grant access to records outside the caller's clinic scope.
+- **Response handling:** The endpoint returns a sanitized patient summary, appointments visible within the authorized clinic scope and summary counts. It does not provide global patient-account editing, suspension or deletion.
+- **Error handling:** Invalid UUIDs are rejected; unauthenticated or unauthorized callers are denied; records outside the administrator's clinic scope are not disclosed.
+
+Example request:
+
+~~~http
+GET /api/v1/clinic-admin/patients/00000000-0000-4000-8000-000000000001/appointments
+Authorization: Bearer <supabase_jwt_access_token>
+~~~
+
+The patient history view is intended for clinic operations and must not be treated as a global patient record search.
+
+## 3.11 Transactional email notification behavior
+
+Appointment routes dispatch notifications asynchronously after successful booking, rescheduling, cancellation, approval and rejection operations. Recipient resolution uses the patient identity, assigned doctor and active clinic-administrator membership for the appointment's clinic. Duplicate recipient addresses are suppressed, and actor self-notifications are suppressed for relevant staff actions.
+
+Email transport is optional and configured through server-only SMTP environment variables. If SMTP is not configured, dispatch is skipped. If sending fails, the appointment transaction is not rolled back. The API response does not guarantee email delivery; the operator must verify provider logs and the recipient inbox during the synthetic end-to-end test.
+
+Notification recipients:
+- Patient: appointment lifecycle updates.
+- Assigned doctor: appointment assigned/updated and relevant lifecycle decisions.
+- Active clinic administrator(s): appointment events requiring clinic oversight, scoped to the appointment clinic.
+
+No email credential belongs in API request payloads, browser code or this documentation.

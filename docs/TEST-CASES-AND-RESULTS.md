@@ -1,3 +1,7 @@
+> **Historical test catalogue.** The totals below describe an earlier test inventory and must not be quoted as the current test count after later analytics, patient-history and email changes. The authoritative current automated result available during this reconciliation is GitHub Actions run [#353](https://github.com/akashprabhu683/medislot/actions/runs/46262748734), where the server test job and all other three CI jobs passed at commit `0b9a8333f84eacaf9cf90705d91f699dd98259e6`. Run `npm test` in `server/` to obtain the exact current local test count. Historical hosted/browser scenarios below are dated evidence, not current hosted-state assertions.
+
+---
+
 # MEDISLOT — Test Cases and Execution Results
 
 This document presents the complete catalog of verified test cases, automated test suites, hosted database assertions, and browser integration scenarios for the MEDISLOT healthcare scheduling platform. All test scenarios are derived directly from executable tests in `server/test/`, database verification scripts, and live environment checks.
@@ -185,7 +189,7 @@ While the appointment reassignment engine (`reassign_appointment`) is fully impl
 
 ## 5. Test Suite Verification Command Reference
 
-All 67 automated test cases can be reproduced locally using the Node.js native test runner:
+The historical 67-test set can be reproduced locally using the Node.js native test runner:
 
 ```powershell
 # Run the complete test suite (all 67 tests)

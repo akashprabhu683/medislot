@@ -5,8 +5,8 @@
 **Implementation Plan Reference:** `docs/24-WEEK1-PROTOTYPE-IMPLEMENTATION-PLAN.md`  
 **Audit Target:** Week 1 Multi-Clinic Appointment Booking Prototype  
 **Auditor:** Automated Database & Full-Stack Engineering Assistant  
-**Date:** 2026-11-08  
-**Working Branch:** `test/database-integration-and-service-defaults`  
+**Last reconciled:** 2026-11-29  
+**Source baseline:** `main` at `0b9a8333f84eacaf9cf90705d91f699dd98259e6`  
 
 ---
 
@@ -14,13 +14,19 @@
 
 The MEDISLOT codebase was audited directly against the requirements of the `FULLSTACK_TASK1.pdf` assignment specification and the Week 1 Prototype Implementation Plan.
 
-### Core Audit Verdict: **SUBMISSION-READY (PROTOTYPE COMPLIANT)**
-- **Total Requirements Audited:** 12 Core Assignment Dimensions
-- **Pass:** 11 / 12 (91.7%)
-- **Partial / Deferred by Specification:** 1 / 12 (Email Notifications — explicitly designated as optional in Module 5 of the assignment specification)
-- **Fail:** 0 / 12 (0%)
+### Current audit verdict: **IMPLEMENTED CORE — FINAL SUBMISSION CHECKS PENDING**
 
-The implementation successfully balances **strict compliance with assignment requirements** against the objective to build a reliable prototype without introducing Docker, paid external services, or overengineered enterprise overhead.
+This document is reconciled against the repository at `main` commit `0b9a8333f84eacaf9cf90705d91f699dd98259e6`. The original assignment PDF was not available during this reconciliation, so the historical 12-dimension mapping below is retained as an implementation trace, not presented as a newly completed line-by-line PDF audit.
+
+- Core patient, doctor and clinic-admin application workflows: implemented in source.
+- Clinic-admin analytics and patient appointment-history management: added after the original 8 November audit.
+- Role-based transactional email notifications: implemented in source; live inbox delivery is not yet verified.
+- GitHub repository and CI: latest verified run #353 passed all four jobs.
+- Hosted database schema and current demo-account state: not re-verified in this documentation pass.
+- Latest frontend/backend deployment: pending verification.
+- Recorded demo video: not yet produced; only the script exists.
+
+**Do not use the old 11/12 score or the former submission-ready verdict as the current acceptance result.** Final acceptance remains conditional on checking the original assignment PDF, verifying deployment and hosted data, completing a synthetic email inbox test, and adding the recorded video.
 
 ---
 
@@ -186,29 +192,24 @@ The implementation successfully balances **strict compliance with assignment req
 
 ---
 
-### Requirement 11: Actual Email Notification Delivery
-- **Assignment Specification:** Module 5 notes: *"Explicitly optional; defer provider integration until custom SMTP is available."* User instruction: *"Do not use fake email notifications. Actual email notification delivery, if feasible within existing infrastructure."*
-- **Audit Findings:**
-  - Supabase Auth provides native transactional emails for signup confirmation and password recovery when SMTP credentials are configured in the Supabase Dashboard.
-  - However, application-level booking confirmation emails require external SMTP credentials (e.g. Twilio SendGrid, Resend, AWS SES) which are not included in the existing free/local infrastructure.
-  - Per assignment instructions, **fake email drivers or mock consoles were intentionally avoided** to preserve production integrity.
-  - Instead, the application provides **immediate persistent in-app feedback**: unique booking reference numbers (`MED-XXXXXXXX`), status updates in "My Appointments", and cancellation confirmations.
-- **Status:** **PARTIAL / DEFERRED BY SPECIFICATION**
-- **Evidence & Tests:**
-  - Traceability document `10-assignment-requirements-traceability.md` classifies email as optional.
-  - Supabase Auth password reset endpoints (`POST /auth/v1/recover`) are wired in `App.jsx`.
-- **Missing Work:** External SMTP provider integration (deferred to Phase 3 in `docs/24-WEEK1-PROTOTYPE-IMPLEMENTATION-PLAN.md`).
-- **Priority:** Low / Optional (Accurately documented).
+### Requirement 11: Transactional Email Notifications
+
+- **Assignment context:** The earlier traceability document classifies application email as optional. The user subsequently requested real email delivery if feasible.
+- **Current implementation:** Nodemailer SMTP transport, branded HTML/text templates, recipient resolution for patients, assigned doctors and active clinic administrators, and notifications for booking, rescheduling, cancellation, approval and rejection are implemented.
+- **UI communication:** Patient, doctor and clinic-admin interfaces identify email as a registered notification channel and do not promise successful delivery.
+- **Status:** **IMPLEMENTED — LIVE DELIVERY TEST PENDING**
+- **Evidence:** `server/src/services/emailService.js`, `emailTemplates.js`, `appointmentNotificationHelper.js`, appointment route integration, and role-specific notification UI.
+- **Remaining verification:** Perform a synthetic appointment workflow after deployment; inspect SMTP provider activity and the destination inbox. SMTP acceptance alone does not prove inbox delivery.
 
 ---
 
-### Requirement 12: Responsive UI, Error Handling & Deployment Readiness
+### Requirement 12: Responsive UI, Error Handling & Deployment
 - **Assignment Specification:** Responsive client layouts (mobile, tablet, desktop); empty/loading states; user-friendly error messages; clean production build.
 - **Relevant Implementation Files:**
   - `client/src/App.jsx`, `App.css`, `index.css`
   - `client/src/lib/api.js` (Centralized error normalization)
   - `server/src/middleware/errors.js` (Express global error handler)
-- **Status:** **PASS**
+- **Status:** **IMPLEMENTED — DEPLOYMENT VERIFICATION PENDING**
 - **Evidence & Tests:**
   - `client/ npm run lint`: 0 errors.
   - `client/ npm run build`: Vite production compilation completed in 7.25s (4,605 modules transformed).
@@ -233,11 +234,11 @@ The implementation successfully balances **strict compliance with assignment req
 
 ---
 
-## 4. Final Demonstration Checklist (The Evaluator Script)
+## 4. Historical Demonstration Workflow Checklist (Not a current live-readiness assertion)
 
 | Step | Persona | Action | Expected Outcome | Status |
 |:---:|---|---|---|:---:|
-| **1** | Anonymous | Open home page | View hero banner, Metro Health & Sunrise Specialty clinics | **READY** |
+| **1** | Anonymous | Open home page | View hero banner, Metro Health & Sunrise Specialty clinics | **IMPLEMENTED; LIVE CHECK PENDING** |
 | **2** | Anonymous | Filter by "Cardiology" | Shows Dr. Anita Sharma at Metro and Sunrise | **READY** |
 | **3** | Patient | Click "Sign In" | Authenticate as `patient.alpha@example.medislot.test` | **READY** |
 | **4** | Patient | Select Metro Health Clinic | View services: General Consultation (30m, ₹500) | **READY** |
@@ -254,19 +255,19 @@ The implementation successfully balances **strict compliance with assignment req
 
 ## 5. Deployment Readiness and Blockers
 
-### Readiness Status: **READY FOR STAGING-FIRST HOSTED DEPLOYMENT**
+### Readiness Status: **NOT YET VERIFIED FOR HOSTED DEMONSTRATION**
 - **Automated Verification:** All 21 DB integration tests, 3 concurrency race tests, 29 Express server unit tests, and Vite production compilation pass without errors.
 - **CLI Migration Command:** As verified in CLI v3.0.0, apply migrations to the linked remote Supabase project using:
   ```bash
   supabase migration up --remote
   ```
-- **Blockers:** **NONE.** All required components are operational locally and in CI.
+- **Outstanding checks:** Confirm remote migration state and demo-account availability; verify the current Render/Vercel deployment commit and service health; run a synthetic end-to-end browser workflow; verify email inbox delivery; record the demo video. CI success alone does not establish hosted readiness.
 
 ---
 
-## 6. Single Most Important Implementation Task to Complete Next
+## 6. Historical next-task note (superseded)
 
-### **Task: Add a 1-Click Demo Persona Quick-Switcher in the Client Header**
+The original proposed next task was a one-click demo persona switcher. Treat this as historical planning only; do not implement it unless the current evaluator workflow demonstrates a real need.
 - **Target File:** `client/src/App.jsx`
 - **Objective:** Add a small demo switcher bar in the top navigation offering one-click login for the three pre-seeded demonstration accounts:
   1. `Patient Alpha` (`patient.alpha@example.medislot.test`)
@@ -274,3 +275,22 @@ The implementation successfully balances **strict compliance with assignment req
   3. `Admin Metro` (`admin.metro@example.medislot.test`)
 - **Reason:** In live evaluator demonstrations, manually typing email addresses and passwords across multiple role transitions introduces presentation delays and potential typo friction. A 1-click demo switcher enables the presenter to glide through the entire 10-step multi-role workflow seamlessly in under 4 minutes.
 
+
+
+## 7. Reconciled delivery checklist — 29 November 2026
+
+| Deliverable / check | Current status | Evidence or remaining action |
+|---|---|---|
+| Core multi-role application | Implemented | Source routes, UI and database migrations |
+| Clinic-admin analytics | Implemented | Analytics route, UI and migration |
+| Clinic-admin patient history | Implemented | Scoped patient-history API and UI dialog |
+| Transactional email | Implemented; inbox test pending | SMTP transport and event handlers; test with synthetic accounts |
+| Automated CI | Passed | [Run #353](https://github.com/akashprabhu683/medislot/actions/runs/46262748734), four jobs successful |
+| Database schema documentation / ERDs | Present | ERD and database design documents |
+| Screenshots and wireframes | Present | `docs/screenshots/`, `docs/wireframes/` |
+| README / API / contribution docs | Reconciled in this branch | Review and merge after checks |
+| Hosted migration and demo-account state | Pending read-only verification | Historical 8 November report is not current evidence |
+| Latest Vercel / Render deployment | Pending | Verify deployment commit and health after approval |
+| Recorded demonstration video | Missing | Record after deployment and add artifact |
+
+The demo video and deployment are intentionally left for the next phase. No hosted database mutation, deployment, email send, or production configuration change was performed by this documentation update.

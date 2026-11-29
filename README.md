@@ -1,262 +1,222 @@
-# MEDISLOT — Multi-Clinic Healthcare Discovery & Appointment Management System
+# MEDISLOT — Multi-Clinic Appointment Management
 
-MEDISLOT is an enterprise-grade multi-tenant healthcare appointment planning and scheduling platform designed to streamline the patient journey while providing doctors and clinic managers with authoritative operational control. The system connects patients with healthcare providers across affiliated clinics, managing real-time schedule availability, atomic appointment bookings, doctor onboarding and approvals, schedule intervals, breaks, unavailable dates, and administrative reassignments.
+MEDISLOT is a Week 1 healthcare appointment-management prototype for patients, doctors and clinic administrators. It supports clinic discovery, doctor/service availability, appointment booking and lifecycle management, doctor schedules, clinic administration, analytics and role-based transactional email notifications.
 
-The application is built on a modern decoupled architecture: a React/Vite Single Page Application (SPA), a hardened Express REST API backend, and Supabase (PostgreSQL 17, Supabase Auth, and Row-Level Security).
+> **Delivery status (29 November 2026):** Core application work is implemented and the latest repository CI run passed. This documentation reconciliation is being prepared separately. The next planned activities are hosted database/deployment verification and the recorded demonstration video. Do not interpret existing deployment URLs or historical reports as proof that the latest source revision is deployed.
 
----
+## Contents
+- [Features](#features)
+- [Architecture and technology](#architecture-and-technology)
+- [Local setup](#local-setup)
+- [Environment configuration](#environment-configuration)
+- [Database and migrations](#database-and-migrations)
+- [Development and verification](#development-and-verification)
+- [Security and privacy](#security-and-privacy)
+- [Email notifications](#email-notifications)
+- [Project documentation](#project-documentation)
+- [Known limitations and remaining delivery work](#known-limitations-and-remaining-delivery-work)
 
-## Table of Contents
-1. [Project Overview & Objectives](#project-overview--objectives)
-2. [Role-Based Features](#role-based-features)
-   - [Patient Experience](#patient-experience)
-   - [Doctor Workspace](#doctor-workspace)
-   - [Clinic Administration](#clinic-administration)
-3. [Technology Stack & System Architecture](#technology-stack--system-architecture)
-4. [Prerequisites & Local Setup](#prerequisites--local-setup)
-5. [Environment Variables](#environment-variables)
-6. [Database Architecture & Migrations](#database-architecture--migrations)
-7. [Development & Testing Commands](#development--testing-commands)
-8. [Authentication & Role-Based Access Control](#authentication--role-based-access-control)
-9. [Current Implementation & Verification Status](#current-implementation--verification-status)
-10. [Known Limitations](#known-limitations)
+## Features
 
----
+### Patient
+- Browse clinics, doctors and services; filter discovery by city and specialization.
+- View appointment availability calculated from clinic hours, doctor schedules, breaks, unavailability and existing bookings.
+- Book appointments with idempotency protection.
+- View appointment history and booking references; cancel or reschedule within clinic policy.
 
-## Project Overview & Objectives
+### Doctor
+- Submit an onboarding and clinic-affiliation request.
+- View assigned appointments and clinic affiliations.
+- Manage weekly schedules, breaks and date-specific unavailability.
+- Approve or reject appointments where clinic policy requires approval; mark visits completed or no-show when eligible.
 
-Healthcare scheduling platforms often suffer from synchronization failures, double-booking race conditions, lack of multi-clinic support, and rigid administrative controls. MEDISLOT solves these operational challenges through:
+### Clinic administrator
+- Review doctor affiliation requests and manage clinic doctor rosters.
+- Activate/deactivate clinic affiliations and configure service fees, durations and slot intervals.
+- Manage clinic operating hours, booking confirmation mode and cancellation cutoff.
+- View clinic-scoped appointments, reassign eligible appointments with an audit reason, and review operational analytics.
+- View patient appointment history within clinics they administer.
 
-- **Strict Multi-Tenant Separation**: Distinct data scoping for independent clinics, multi-clinic affiliated doctors, and patients.
-- **Authoritative Database-Level Scheduling**: Concurrency-safe availability calculations and atomic booking claims enforced via PostgreSQL transactional RPCs rather than vulnerable application-level locks.
-- **Lifecycle Guarantees**: Immutable appointment histories, idempotency key deduplication, timezone-aware localized scheduling, and audit logging.
-- **Clinic Governance**: Multi-tier administrative oversight, doctor credential and affiliation verification, operating hour definitions, configurable cancellation cutoffs, and administrative appointment reassignment.
+## Architecture and technology
 
----
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite, CSS, Phosphor Icons |
+| Backend | Node.js 22+, Express 5, Zod |
+| Identity and database | Supabase Auth, PostgreSQL 17, Row-Level Security |
+| Database logic | PostgreSQL functions/RPCs and transactional constraints |
+| Email | Nodemailer with configurable SMTP transport |
+| Tests | Node.js native test runner and Supertest |
 
-## Role-Based Features
-
-### Patient Experience
-- **Public Clinic & Service Discovery**: Search and browse healthcare facilities by city, medical specialization (e.g., General Medicine, Cardiology, Pediatrics, Dermatology), and available doctor services.
-- **Dynamic Real-Time Slot Picker**: View calendar dates and localized available appointment slots generated by the database engine based on doctor weekly sessions, active breaks, unavailable dates, buffer times, and pre-existing booking claims.
-- **Idempotent Appointment Booking**: Submit booking requests protected by client-generated UUID idempotency keys to eliminate duplicate charges or claims during network retries.
-- **Appointment Lifecycle Self-Service**:
-  - View personal appointment history with booking references and lifecycle states (`pending`, `confirmed`, `completed`, `cancelled`, `no_show`).
-  - Cancel appointments before the clinic-configured cancellation cutoff threshold.
-  - Reschedule existing bookings to new available slots (linking original and replacement appointments with atomic claim transition).
-
-### Doctor Workspace
-- **Doctor Onboarding & Credential Application**: Submit professional profile details (license, title, biography, initial clinic affiliation, and primary consultation service).
-- **Affiliation Management**: Track status across multiple clinics (`pending`, `approved`, `rejected`, `inactive`).
-- **Weekly Schedule & Session Configuration**: Configure working shifts per weekday with clinic-local start/end times.
-- **Break Interval Management**: Define recurring break periods (e.g., lunch breaks) within daily working hours, automatically excluded from bookable slots.
-- **Date-Specific Unavailability**: Mark individual dates as unavailable with operational reasons (e.g., leave, conference).
-- **Appointment Queue & Action Handling**:
-  - Review incoming `pending` appointments when the clinic operates under `doctor_approval` mode.
-  - Approve or reject appointments with reason tracking.
-  - Mark appointments as `completed` following consultation.
-  - Record patient `no_show` (enforced by a 15-minute post-start grace window).
-
-### Clinic Administration
-- **Doctor Credential & Affiliation Governance**:
-  - Review pending doctor affiliation applications with approval or rejection reasons.
-  - Access comprehensive clinic doctor roster showing verification status, active status, contact info, and configured services.
-  - Activate or deactivate doctor affiliations at the clinic without altering global Auth accounts.
-- **Clinic-Specific Service Management**:
-  - Modify consultation fees, appointment durations, slot intervals, and active status for affiliated doctor services.
-- **Operating Hours & Policies**:
-  - Configure clinic-wide operating sessions with conflict detection against existing bookings.
-  - Set booking confirmation policies: `instant` auto-confirmation or `doctor_approval` workflow.
-  - Set patient cancellation cutoff thresholds (in minutes).
-- **Appointment Management & Reassignment**:
-  - View all appointments booked across the clinic facility.
-  - Reassign pending or confirmed appointments to another eligible doctor affiliated with the clinic who offers the matching specialization, with audit trail logging.
-- **Operational Analytics**: Aggregate appointment volume and status breakdown across custom date ranges (up to 93 days).
-
----
-
-## Technology Stack & System Architecture
-
-| Tier | Technology | Description |
-| :--- | :--- | :--- |
-| **Frontend** | React 19, Vite, Vanilla CSS3, Phosphor Icons | Reactive client with persona-based dashboards, responsive layout, and client-side routing |
-| **Backend API** | Node.js (>=22.0.0), Express 5.3, Zod | Hardened RESTful API with rate limiting, Helmet headers, CORS enforcement, and request payload validation |
-| **Database & Identity** | Supabase (PostgreSQL 17, GoTrue Auth) | Relational database, Supabase Auth JWTs, Row-Level Security (RLS) policies, and transactional PL/pgSQL RPCs |
-| **Testing** | Node.js Native Test Runner (`node --test`), Supertest | Unit, route integration, schema verification, and concurrency test suites |
-
-```mermaid
+~~~mermaid
 flowchart TD
-    Client["React / Vite Frontend Client (Port 5173)"]
-    Express["Express 5 REST API Server (Port 5000)"]
-    SupabaseAuth["Supabase Auth (GoTrue JWT)"]
-    SupabaseDB["Supabase PostgreSQL 17 Database"]
+    Browser[React / Vite browser client]
+    API[Express REST API]
+    Auth[Supabase Auth]
+    DB[(Supabase PostgreSQL)]
+    SMTP[Configured SMTP provider]
+    Browser --> API
+    Browser --> Auth
+    API --> Auth
+    API --> DB
+    API --> SMTP
+~~~
 
-    Client -->|Browser API Requests| Express
-    Client -->|Direct Token & Public Views| SupabaseAuth
-    Client -->|Public Discovery Views| SupabaseDB
+The browser uses the Supabase publishable key. Privileged database operations remain server/database-side; never expose a Supabase service-role key in browser code.
 
-    Express -->|Verify Bearer JWT| SupabaseAuth
-    Express -->|Security Definer RPCs & Scoped RLS| SupabaseDB
-```
-
----
-
-## Prerequisites & Local Setup
+## Local setup
 
 ### Prerequisites
-- **Node.js**: Version 22.0.0 or later
-- **npm**: Version 10 or later
-- **Supabase Account / Project**: For hosted PostgreSQL and Auth integration (or local Docker-based Supabase CLI)
+- Node.js 22 or later
+- npm 10 or later
+- A Supabase project with the required schema migrations applied
 
-### Repository Setup
-Clone the repository and install dependencies for both client and server:
+### Install dependencies
 
-```bash
+~~~bash
 git clone https://github.com/akashprabhu683/medislot.git
 cd medislot
-
-# Install root dependencies
 npm install
-
-# Install backend dependencies
 cd server
 npm install
-
-# Install frontend dependencies
 cd ../client
 npm install
-cd ..
-```
+~~~
 
----
+### Configure the environment
 
-## Environment Variables
+Create server/.env from server/env.example and client/.env from client/.env.example. Keep credentials in ignored local environment files.
 
-All sensitive credentials and database connection secrets must remain in local, Git-ignored `.env` files. **Never commit `.env` files or service-role keys to source control.**
+### Start the application
 
-### Server Environment (`server/.env`)
-Create `server/.env` based on `server/env.example`:
+Terminal 1:
 
-| Variable | Required | Description |
-| :--- | :---: | :--- |
-| `NODE_ENV` | Yes | Application environment (`development`, `production`, `test`) |
-| `PORT` | Yes | HTTP port for the Express backend (default: `5000`) |
-| `CLIENT_URL` | Yes | Frontend application URL for CORS allowlisting (e.g., `http://localhost:5173` or `https://medislot-lake.vercel.app`; trailing slashes normalized) |
-| `CORS_ORIGINS` | No | Comma-separated list of additional trusted browser origins (merged and normalized) |
-| `SUPABASE_URL` | Yes | Hosted Supabase project URL (`https://<project-ref>.supabase.co`) |
-| `SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase publishable/anon API key used for client authentication |
-| `SUPABASE_SERVICE_ROLE_KEY` | Optional / Admin | Server-only service-role key for administrative migrations or background cron jobs |
-| `RATE_LIMIT_WINDOW_MS` | No | Express rate-limiting window in milliseconds (default: `900000` = 15 min) |
-| `RATE_LIMIT_MAX` | No | Maximum requests per IP per rate limit window (default: `100`) |
-
-### Client Environment (`client/.env`)
-Create `client/.env` based on `client/.env.example`:
-
-| Variable | Required | Description |
-| :--- | :---: | :--- |
-| `VITE_SUPABASE_URL` | Yes | Hosted Supabase project URL (`https://<project-ref>.supabase.co`) |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Yes | Browser-safe Supabase publishable/anon key |
-| `VITE_API_BASE_URL` | No | Optional API base URL (leave empty to use Vite proxy forwarding `/api/*` to `http://localhost:5000`) |
-
----
-
-## Database Architecture & Migrations
-
-MEDISLOT enforces security through PostgreSQL **Row Level Security (RLS)** and **Security Definer Functions (RPCs)**. Direct client inserts into critical tables like `appointments`, `doctor_clinics`, and `doctor_schedules` are prohibited.
-
-### Database Migrations Directory (`supabase/migrations/`)
-Database schemas and functions are version-controlled in ordered SQL migrations:
-
-1. `20261101000000_core_schema.sql`: Core schema (29 tables, enums, triggers, and foreign keys).
-2. `20261102000000_rls_and_discovery_views.sql`: Row-Level Security policies and public discovery views (`public_clinics`, `public_doctor_clinics`, `public_doctor_services`).
-3. `20261103000000_patient_bootstrap.sql`: Patient profile creation upon registration.
-4. `20261104000000_doctor_onboarding.sql`: Multi-step doctor onboarding and pending affiliation application.
-5. `20261105000000_clinic_admin_affiliation_review.sql`: Clinic admin review RPC (`review_doctor_affiliation`).
-6. `20261106000000_availability_and_booking.sql`: Availability generation (`get_service_availability`) and atomic booking (`create_appointment`).
-7. `20261107000000_appointment_lifecycle.sql`: Actions for approve, reject, cancel, reschedule, complete, and no-show.
-8. `20261108000000_operating_hours_and_policies.sql`: Clinic operating sessions and booking policy configuration.
-9. `20261108090000_doctor_breaks_and_unavailability.sql`: Doctor break intervals and unavailable date management.
-10. `20261108100000_clinic_admin_doctor_management.sql`: Clinic doctor roster listing, affiliation activation/deactivation, and service fee/duration updates.
-11. `20261108110000_clinic_admin_appointment_assignment.sql`: Administrative appointment reassignment (`reassign_appointment`).
-
----
-
-## Development & Testing Commands
-
-### Running Locally
-Run backend and frontend concurrently in two separate terminals:
-
-```powershell
-# Terminal 1: Backend Server (Port 5000)
+~~~bash
 cd server
 npm run dev
+~~~
 
-# Terminal 2: Frontend Client (Port 5173)
+Terminal 2:
+
+~~~bash
 cd client
 npm run dev
-```
+~~~
 
-### Running Automated Test Suites
-The project uses the Node.js native test runner and Supertest for fast, dependency-light automated verification:
+Local URLs:
+- Frontend: http://localhost:5173
+- API: http://localhost:5000
+- Health check: http://localhost:5000/api/v1/health
 
-```powershell
-# Run all backend integration tests
+The frontend Vite development proxy forwards /api/* requests to the local API.
+
+## Environment configuration
+
+### Server — server/.env
+
+| Variable | Required | Purpose |
+|---|---:|---|
+| NODE_ENV | No | development, test or production |
+| PORT | No | API port; defaults to 5000 |
+| CLIENT_URL | Yes for browser use | Primary trusted frontend origin |
+| CORS_ORIGINS | No | Additional comma-separated trusted origins |
+| SUPABASE_URL | Yes for database/Auth integration | Supabase project URL |
+| SUPABASE_PUBLISHABLE_KEY | Yes for database/Auth integration | Browser-safe/publishable Supabase key used by server client |
+| SUPABASE_SERVICE_ROLE_KEY | Only for approved server maintenance tasks | Server-only privileged key; never place in frontend variables |
+| RATE_LIMIT_WINDOW_MS | No | Rate-limit window; default 900000 ms |
+| RATE_LIMIT_MAX | No | Request limit per window; default 100 |
+| SMTP_HOST | Optional | SMTP relay hostname |
+| SMTP_PORT | No | SMTP port; defaults to 587 |
+| SMTP_USER | Required when SMTP enabled | SMTP login |
+| SMTP_PASS | Required when SMTP enabled | SMTP credential |
+| SMTP_FROM | No | Verified sender email address |
+| SMTP_FROM_NAME | No | Sender display name; defaults to Medislot |
+
+SMTP is optional at runtime. If it is not configured, email dispatch is safely skipped. If SMTP variables are supplied, configure SMTP_HOST, SMTP_USER and SMTP_PASS together. Never commit SMTP credentials or include them in issue reports.
+
+### Client — client/.env
+
+| Variable | Required | Purpose |
+|---|---:|---|
+| VITE_SUPABASE_URL | Yes | Supabase project URL |
+| VITE_SUPABASE_PUBLISHABLE_KEY | Yes | Browser-safe publishable/anon key |
+| VITE_API_BASE_URL | No | Optional API URL; leave empty for the Vite local proxy |
+
+Only public/publishable values belong in VITE_* variables.
+
+## Database and migrations
+
+SQL migrations are version-controlled in supabase/migrations/. Apply them only after reviewing the migration plan and confirming the target project. Do not assume the hosted Supabase project is synchronized with the repository: hosted migration state and demo-account state are part of the remaining deployment verification.
+
+The schema uses RLS and scoped database functions for tenant separation. Booking operations re-check availability and enforce conflict/idempotency rules transactionally; frontend checks alone are not trusted as the final booking guard.
+
+Useful local commands (from the repository root):
+
+~~~bash
+npx supabase migration list
+npx supabase db diff
+~~~
+
+These commands inspect local/linked migration state depending on Supabase CLI configuration. Before any remote mutation, explicitly inspect the linked project, review the proposed changes and obtain approval. Do not run db push, migration up --remote, seed operations or other hosted writes as part of ordinary local setup.
+
+## Development and verification
+
+Backend tests:
+
+~~~bash
 cd server
 npm test
+~~~
 
-# Run specific focused test suites:
-npm run test:api               # Foundation HTTP and route tests
-npm run test:patient           # Patient discovery and booking lifecycle tests
-npm run test:schedule          # Schedule management, breaks, and policy tests
-npm run test:clinic-admin      # Doctor roster and service management tests
-npm run test:reassignment      # Clinic-admin appointment reassignment tests
+Client lint/build (from client/):
 
-# Client production build verification
-cd client
+~~~bash
+npm run lint
 npm run build
-```
+~~~
 
----
+The current CI workflow is the authoritative automated check for the committed revision. At commit 0b9a8333f84eacaf9cf90705d91f699dd98259e6, GitHub Actions run #353 completed successfully with all four jobs passing: database migration/fail-closed checks, server tests, Phase 2 hosted-provisioning fixture validation, and client production build.
 
-## Authentication & Role-Based Access Control
+Historical test-count documents in this repository may refer to older snapshots. Do not quote their old totals as the current suite count; use the latest CI run and current test output.
 
-MEDISLOT integrates with Supabase Auth (GoTrue). Users sign in using email and password, receiving a JSON Web Token (JWT). The Express API verifies the bearer token on protected routes and forwards the authenticated caller identity to database RPCs using `auth.uid()`.
+## Security and privacy
 
-### Application Roles
-The system distinguishes three primary roles via the `public.roles` and `public.user_roles` tables:
+- Keep service-role and SMTP credentials server-side and out of source control.
+- Enforce role and clinic scope in API/database authorization, not only in frontend route visibility.
+- Patients can access only their own private appointment records.
+- Doctors and clinic administrators are restricted by their authorized affiliations/clinic scope.
+- Use synthetic demo identities and records only. Do not use real patient health information in screenshots, seed data or demonstrations.
+- Do not treat MEDISLOT as a certified clinical system or production medical-record platform.
 
-| Role | Access Scope | Enforcing Mechanism |
-| :--- | :--- | :--- |
-| `patient` | Search clinics, view own appointments, book slots, cancel/reschedule own bookings | RLS on `appointments`, `current_patient_id()` RPC |
-| `doctor` | View assigned appointments, manage schedule/breaks/unavailability, approve/reject/complete appointments | RLS on `doctor_clinics`, `current_doctor_id()`, `current_user_has_role('doctor')` |
-| `clinic_admin` | View clinic doctor roster, review affiliations, configure operating hours and policies, reassign appointments | RLS on `clinic_admins`, `is_clinic_admin_for(clinic_id)` |
+## Email notifications
 
----
+The backend uses Nodemailer and an optional SMTP transport. Notifications are dispatched asynchronously after relevant appointment operations; mail failures are isolated from the appointment transaction and must not undo a successful booking or lifecycle change.
 
-## Current Implementation & Verification Status
+Implemented event coverage includes booking, rescheduling, cancellation, approval and rejection notifications. Recipients are resolved from trusted patient, assigned-doctor and active clinic-administrator records, with clinic scoping and duplicate-recipient suppression. The patient, doctor and clinic-admin interfaces explain that email is a registered notification channel; the UI does not guarantee delivery.
 
-To ensure complete academic and engineering integrity for SEAD internship evaluation, the table below distinguishes between features verified in automated tests versus those verified live in a web browser:
+SMTP configuration in the hosted backend has been reported as completed, but a real end-to-end inbox delivery test has not yet been recorded. SMTP acceptance is not proof of inbox delivery. Verify provider activity and the destination inbox using synthetic demo accounts before claiming live delivery is confirmed.
 
-| Feature / Workflow | Automated Tests | Live Browser Verified | Operational Notes |
-| :--- | :---: | :---: | :--- |
-| **API Health & Non-Secret Status** | **PASSED** | **VERIFIED** | `GET /api/v1/health` returns 200 OK |
-| **Vite Development Reverse Proxy** | N/A | **VERIFIED** | `/api/*` proxies seamlessly from port 5173 to 5000 |
-| **Public Clinic & Service Discovery** | **PASSED** | **VERIFIED** | Reads live Supabase discovery views; filters by city/specialty |
-| **Supabase Auth Lifecycle** | **PASSED** | **VERIFIED** | Sign-up, sign-in, session restoration, and role routing |
-| **Doctor Onboarding Application** | **PASSED** | **VERIFIED** | Doctor profile registration with pending clinic affiliation |
-| **Doctor Roster & Affiliation Review** | **PASSED** | **VERIFIED** | Clinic admins approve/reject pending affiliations and view roster |
-| **Affiliation Status & Service Editor**| **PASSED** | **VERIFIED** | Admins deactivate/reactivate affiliations and update fees/durations |
-| **Schedule Breaks & Unavailability** | **PASSED** | **VERIFIED** | Doctor break intervals and unavailable date exclusion |
-| **Atomic Patient Slot Booking** | **PASSED** | **VERIFIED** | Idempotency key protection and double-booking prevention verified |
-| **Appointment Reassignment (RPC/API)**| **PASSED** | Pending Data | RPC and Express route verified with 100% test coverage |
+## Project documentation
 
----
+| Document | Purpose |
+|---|---|
+| [API documentation](docs/API-DOCUMENTATION.md) | REST endpoints, request/response contracts and notification behavior |
+| [Assignment compliance report](docs/25-WEEK1-ASSIGNMENT-COMPLIANCE-REPORT.md) | Current implementation-to-requirement status and evidence |
+| [Hosted deployment readiness](docs/26-HOSTED-DEPLOYMENT-READINESS-REPORT.md) | Deployment verification checklist and outstanding checks |
+| [Integrated workflow report](docs/33-WEEK1-INTEGRATED-WORKFLOW-VERIFICATION.md) | Workflow and CI verification evidence |
+| [Demo guide](docs/34-WEEK1-DEMO-GUIDE.md) | Operator setup and presentation walkthrough |
+| [Demo video script](docs/DEMO-VIDEO-SCRIPT.md) | Recording outline; it is not the recorded video |
+| [Test cases and results](docs/TEST-CASES-AND-RESULTS.md) | Test catalogue and latest evidence notes |
+| [Individual contribution](docs/INDIVIDUAL-CONTRIBUTION.md) | Summary of engineering contributions |
+| [UI evidence](docs/UI-EVIDENCE.md) | Screenshots and wireframe inventory |
+| [ERD diagrams](docs/erd/) | Database relationship diagrams |
 
-## Known Limitations
+## Known limitations and remaining delivery work
 
-1. **Live Appointment Reassignment Demonstration**: The `reassign_appointment` feature is fully implemented and passes all automated integration tests. However, live end-to-end browser execution against the hosted Supabase environment requires:
-   - A seeded appointment belonging to the synthetic demo patient (`patient.demo@example.medislot.test`).
-   - Two doctors affiliated with the same clinic who offer overlapping specializations (the current demonstration seed provisions Dr. Sharma in General Medicine/Cardiology and Dr. Patel in Pediatrics, which strictly prevents reassignment under medical safety validation rules).
-2. **Email Delivery**: Patient and doctor confirmation emails are currently logged and stubbed; live SMTP/transactional email provider delivery (e.g., SendGrid, Resend) is not configured in the demonstration environment.
-3. **Third-Party Telehealth & Payments**: Consultation fees can be configured and tracked by clinic admins, but payment gateway integration (e.g., Stripe, Razorpay) is mock-only.
-4. **Production Cloud Hosting**: The system is calibrated for local development execution (`localhost:5173` and `localhost:5000`) integrated with hosted Supabase; production multi-region deployment is not yet verified.
+1. **Deployment:** The latest source revision has not yet been confirmed deployed to the hosted frontend/backend. Verify hosted migration state, required environment variables, service health and browser workflows before presenting the current revision as live.
+2. **Email delivery:** SMTP code and configuration are present, but end-to-end inbox delivery remains unverified.
+3. **Demo video:** The recording script exists; the actual video file still needs to be recorded and added to the submission package.
+4. **Live reassignment demonstration:** The reassignment API/RPC is covered by automated tests. The current demo doctor data may not satisfy the same-specialization precondition for a live reassignment scenario; do not bypass that validation just to make the demo work.
+5. **Payments and telehealth:** Payment gateway and telehealth integrations are outside the implemented Week 1 prototype. Consultation fees are informational/configurable; no payment processing is performed.
+
+The project should be marked submission-ready only after the assignment PDF is checked against the final implementation, deployment is verified, email delivery claims are appropriately qualified, and the recorded demonstration artifact is produced.

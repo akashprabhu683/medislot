@@ -1,3 +1,9 @@
+> **Historical verification report — 9 November 2026.** The run counts, branch/commit identifiers, hosted-data observations and local runtime details below describe that earlier snapshot only. This report predates the clinic-admin analytics/patient-history/email additions and must not be used as the current acceptance report. In particular, its reference to port 3000 is obsolete; the current Express API defaults to port 5000 and Vite to 5173.
+>
+> Current repository verification is recorded by GitHub Actions run [#353](https://github.com/akashprabhu683/medislot/actions/runs/46262748734), which passed all four jobs at commit `0b9a8333f84eacaf9cf90705d91f699dd98259e6`. Hosted deployment and hosted schema state remain separate pending checks.
+
+---
+
 # MEDISLOT — Week 1 Integrated Workflow Verification & Stabilization Report
 
 **Repository:** `akashprabhu683/medislot`  
@@ -217,7 +223,7 @@ Follow these steps to demonstrate the integrated MEDISLOT Week 1 application:
 # Terminal 1 - Backend API Server
 cd MEDISLOT/server
 npm start
-# Server listens on http://localhost:3000
+# Server listens on http://localhost:5000
 
 # Terminal 2 - Frontend Development Server
 cd MEDISLOT/client
