@@ -875,3 +875,41 @@ Reassigns an existing pending or confirmed appointment to another eligible docto
   - `404 APPOINTMENT_NOT_FOUND`: Appointment ID not found.
   - `409 INVALID_APPOINTMENT_STATE`: Appointment status is not `pending` or `confirmed`.
   - `409 SLOT_UNAVAILABLE`: Target doctor is unavailable at the scheduled appointment time.
+
+
+---
+
+## 3.10 Clinic-admin patient appointment history
+
+### `GET /api/v1/clinic-admin/patients/:patientId/appointments`
+
+Returns a patient summary, clinic-scoped appointment history and summary counts for a patient who has appointment history within a clinic administered by the authenticated clinic administrator.
+
+- **Authentication:** Required (`Bearer <supabase_jwt_access_token>`)
+- **Required role:** `clinic_admin`
+- **Path parameter:** `patientId` — patient UUID.
+- **Authorization:** The request is restricted to clinics administered by the caller. A patient identifier does not grant access to records outside the caller's clinic scope.
+- **Response handling:** The endpoint returns a sanitized patient summary, appointments visible within the authorized clinic scope and summary counts. It does not provide global patient-account editing, suspension or deletion.
+- **Error handling:** Invalid UUIDs are rejected; unauthenticated or unauthorized callers are denied; records outside the administrator's clinic scope are not disclosed.
+
+Example request:
+
+~~~http
+GET /api/v1/clinic-admin/patients/00000000-0000-4000-8000-000000000001/appointments
+Authorization: Bearer <supabase_jwt_access_token>
+~~~
+
+The patient history view is intended for clinic operations and must not be treated as a global patient record search.
+
+## 3.11 Transactional email notification behavior
+
+Appointment routes dispatch notifications asynchronously after successful booking, rescheduling, cancellation, approval and rejection operations. Recipient resolution uses the patient identity, assigned doctor and active clinic-administrator membership for the appointment's clinic. Duplicate recipient addresses are suppressed, and actor self-notifications are suppressed for relevant staff actions.
+
+Email transport is optional and configured through server-only SMTP environment variables. If SMTP is not configured, dispatch is skipped. If sending fails, the appointment transaction is not rolled back. The API response does not guarantee email delivery; the operator must verify provider logs and the recipient inbox during the synthetic end-to-end test.
+
+Notification recipients:
+- Patient: appointment lifecycle updates.
+- Assigned doctor: appointment assigned/updated and relevant lifecycle decisions.
+- Active clinic administrator(s): appointment events requiring clinic oversight, scoped to the appointment clinic.
+
+No email credential belongs in API request payloads, browser code or this documentation.
