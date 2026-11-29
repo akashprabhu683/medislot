@@ -1,3 +1,7 @@
+> **Recording script — not the video artifact.** Reviewed 29 November 2026. The actual video has not yet been recorded. Update any on-screen test totals from the live terminal output on recording day; do not use the historical 67-test count as a current claim. Record only after the latest source deployment and synthetic demo accounts have been verified. Do not show secrets, real patient information or actual SMTP credentials.
+
+---
+
 # MEDISLOT — Video Demonstration Script & Walkthrough Plan
 
 **Project:** MEDISLOT — Multi-Clinic Healthcare Discovery & Appointment Management System  
@@ -107,15 +111,15 @@
 
 ### Segment 7: Security, Test Suite Verification & Conclusion (5:30 – 6:30)
 - **Visual Display:**
-  - Terminal showing execution of `npm test --prefix server` (67/67 passed)
+  - Terminal showing the current execution of `npm test` from `server/` (read the actual result; do not pre-state a test total)
   - [`docs/TEST-CASES-AND-RESULTS.md`](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/docs/TEST-CASES-AND-RESULTS.md)
 - **Spoken Narration:**
   > "Security and reliability are verified continuously:
   > - All database tables enforce Row-Level Security with zero direct client writes.
   > - Security Definer RPCs enforce `search_path = ''` to prevent search path injection.
-  > - All 67 automated backend tests pass cleanly, covering authentication, CORS, double-booking race conditions, break boundaries, roster management, and reassignment rejection cases.
+  > - The automated backend test suite passes in the current CI run; the terminal shows the exact run result, covering authentication, CORS, double-booking race conditions, break boundaries, roster management, and reassignment rejection cases.
   > 
-  > In conclusion, MEDISLOT delivers a hardened, production-grade scheduling foundation with robust database guarantees, intuitive multi-role interfaces, and complete auditability. Thank you for your review."
+  > In conclusion, MEDISLOT delivers a hardened, Week 1 scheduling prototype with robust database guarantees, intuitive multi-role interfaces, and complete auditability. Thank you for your review."
 
 ---
 
