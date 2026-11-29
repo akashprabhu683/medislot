@@ -7,6 +7,16 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 });
 
+const analyticsQuerySchema = z.object({
+  from: dateSchema,
+  to: dateSchema,
+  clinicId: z.string().uuid().optional(),
+  doctorSearch: z.string().max(100).optional(),
+  sortBy: z.enum(["name_asc", "name_desc", "appointments_asc", "appointments_desc"]).default("appointments_desc"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+});
+
 const patientsQuerySchema = z.object({
   clinicId: z.string().uuid().optional(),
   search: z.string().max(100).optional(),
@@ -32,15 +42,23 @@ export function createClinicAnalyticsRouter({ verifyAccessToken, createRpcClient
   const authenticate = createAuthenticate({ verifyAccessToken });
 
   router.get("/analytics", authenticate, async (req, res, next) => {
-    const parsed = z.object({
-      from: dateSchema,
-      to: dateSchema,
-    }).safeParse(req.query);
+    const dateCheck = z.object({ from: dateSchema, to: dateSchema }).safeParse({
+      from: req.query.from,
+      to: req.query.to,
+    });
 
-    if (!parsed.success || parsed.data.to < parsed.data.from) {
+    if (!dateCheck.success || dateCheck.data.to < dateCheck.data.from) {
       return res.status(400).json({
         success: false,
         error: { code: "INVALID_DATE_RANGE", message: "Provide valid from/to dates with the end date on or after the start date." },
+      });
+    }
+
+    const parsed = analyticsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_QUERY_PARAMS", message: "Invalid query parameters for clinic analytics." },
       });
     }
 
@@ -53,10 +71,15 @@ export function createClinicAnalyticsRouter({ verifyAccessToken, createRpcClient
     }
 
     try {
-      const { data, error } = await client.rpc("get_clinic_admin_analytics", {
+      const rpcArgs = {
         p_from_local_date: parsed.data.from,
         p_to_local_date: parsed.data.to,
-      });
+      };
+      if (parsed.data.clinicId) {
+        rpcArgs.p_clinic_id = parsed.data.clinicId;
+      }
+
+      const { data, error } = await client.rpc("get_clinic_admin_analytics", rpcArgs);
       if (error?.code === "42501") {
         return res.status(403).json({
           success: false,
@@ -70,7 +93,72 @@ export function createClinicAnalyticsRouter({ verifyAccessToken, createRpcClient
         });
       }
       if (error) return next(error);
-      return res.status(200).json({ success: true, data: { clinics: data ?? [] } });
+
+      const rawClinics = Array.isArray(data) ? data : (data?.clinics ?? []);
+      const overview = (!Array.isArray(data) && data?.overview) ? data.overview : {
+        patients_with_appointment_history: 0,
+        total_active_doctors: 0,
+        today_appointments: 0,
+        upcoming_appointments: 0,
+        cancelled_appointments: rawClinics.reduce((sum, c) => sum + (c.cancelled || 0), 0),
+        completed_appointments: rawClinics.reduce((sum, c) => sum + (c.completed || 0), 0),
+        total_appointments: rawClinics.reduce((sum, c) => sum + (c.total_appointments || 0), 0),
+        confirmed_appointments: rawClinics.reduce((sum, c) => sum + (c.confirmed || 0), 0),
+        pending_appointments: rawClinics.reduce((sum, c) => sum + (c.pending_approvals || 0), 0),
+      };
+      const daily = (!Array.isArray(data) && Array.isArray(data?.daily)) ? data.daily : [];
+      const weekly = (!Array.isArray(data) && Array.isArray(data?.weekly)) ? data.weekly : [];
+      const rawDoctors = (!Array.isArray(data) && Array.isArray(data?.doctors)) ? data.doctors : [];
+
+      let filteredDoctors = [...rawDoctors];
+      if (parsed.data.clinicId) {
+        filteredDoctors = filteredDoctors.filter((doc) => doc.clinic_id === parsed.data.clinicId);
+      }
+      if (parsed.data.doctorSearch && parsed.data.doctorSearch.trim()) {
+        const query = parsed.data.doctorSearch.trim().toLowerCase();
+        filteredDoctors = filteredDoctors.filter((doc) =>
+          (doc.doctor_name && doc.doctor_name.toLowerCase().includes(query)) ||
+          (doc.professional_title && doc.professional_title.toLowerCase().includes(query)) ||
+          (doc.specialization_name && doc.specialization_name.toLowerCase().includes(query))
+        );
+      }
+
+      filteredDoctors.sort((a, b) => {
+        switch (parsed.data.sortBy) {
+          case "name_asc":
+            return (a.doctor_name || "").localeCompare(b.doctor_name || "");
+          case "name_desc":
+            return (b.doctor_name || "").localeCompare(a.doctor_name || "");
+          case "appointments_asc":
+            return (a.total_appointments || 0) - (b.total_appointments || 0) || (a.doctor_name || "").localeCompare(b.doctor_name || "");
+          case "appointments_desc":
+          default:
+            return (b.total_appointments || 0) - (a.total_appointments || 0) || (a.doctor_name || "").localeCompare(b.doctor_name || "");
+        }
+      });
+
+      const totalDoctorCount = filteredDoctors.length;
+      const totalPages = Math.max(1, Math.ceil(totalDoctorCount / parsed.data.limit));
+      const page = Math.min(parsed.data.page, totalPages);
+      const offset = (page - 1) * parsed.data.limit;
+      const paginatedDoctors = filteredDoctors.slice(offset, offset + parsed.data.limit);
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          clinics: rawClinics,
+          overview,
+          daily,
+          weekly,
+          doctors: paginatedDoctors,
+          doctor_pagination: {
+            total: totalDoctorCount,
+            page,
+            limit: parsed.data.limit,
+            totalPages,
+          },
+        },
+      });
     } catch (error) {
       return next(error);
     }
@@ -305,6 +393,175 @@ export function createClinicAnalyticsRouter({ verifyAccessToken, createRpcClient
           page,
           limit,
           totalPages,
+        },
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get("/patients/:patientId/appointments", authenticate, async (req, res, next) => {
+    const parsedId = z.string().uuid().safeParse(req.params.patientId);
+    if (!parsedId.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_PATIENT_ID", message: "A valid patient UUID is required." },
+      });
+    }
+    const patientId = parsedId.data;
+
+    const client = createRpcClient?.(req.auth.accessToken);
+    if (!client) {
+      return res.status(503).json({
+        success: false,
+        error: { code: "DATABASE_NOT_CONFIGURED", message: "Database access is not configured." },
+      });
+    }
+
+    try {
+      const { data: isClinicAdmin, error: roleError } = await client.rpc(
+        "current_user_has_role",
+        { p_role: "clinic_admin" },
+      );
+      if (roleError) return next(roleError);
+      if (!isClinicAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: { code: "CLINIC_ADMIN_REQUIRED", message: "An active clinic administrator account is required." },
+        });
+      }
+
+      if (typeof client.from !== "function") {
+        return res.status(404).json({
+          success: false,
+          error: { code: "PATIENT_NOT_FOUND", message: "Patient not found or has no appointment relationship to your administered clinics." },
+        });
+      }
+
+      // 1. Resolve active administered clinics
+      let adminQuery = client.from("clinic_admins").select("clinic_id");
+      if (typeof adminQuery.eq === "function") {
+        adminQuery = adminQuery.eq("is_active", true);
+      }
+      const { data: adminRows, error: adminError } = await adminQuery;
+      if (adminError) return next(adminError);
+
+      const administeredClinicIds = (adminRows ?? []).map((r) => r.clinic_id);
+      if (administeredClinicIds.length === 0) {
+        return res.status(404).json({
+          success: false,
+          error: { code: "PATIENT_NOT_FOUND", message: "Patient not found or has no appointment relationship to your administered clinics." },
+        });
+      }
+
+      // 2. Fetch doctor clinics for administered clinics
+      let dcQuery = client.from("doctor_clinics").select("id, clinic_id, clinic:clinics(name), doctor:doctors(profile:profiles(full_name))");
+      if (typeof dcQuery.in === "function") {
+        dcQuery = dcQuery.in("clinic_id", administeredClinicIds);
+      }
+      const { data: doctorClinics, error: dcError } = await dcQuery;
+      if (dcError) return next(dcError);
+
+      const doctorClinicIds = (doctorClinics ?? []).map((dc) => dc.id);
+      if (doctorClinicIds.length === 0) {
+        return res.status(404).json({
+          success: false,
+          error: { code: "PATIENT_NOT_FOUND", message: "Patient not found or has no appointment relationship to your administered clinics." },
+        });
+      }
+
+      // 3. Fetch doctor clinic services for these affiliations
+      let dcsQuery = client.from("doctor_clinic_services").select("id, doctor_clinic_id, display_name, specialization:specializations(name)");
+      if (typeof dcsQuery.in === "function") {
+        dcsQuery = dcsQuery.in("doctor_clinic_id", doctorClinicIds);
+      }
+      const { data: services, error: servicesError } = await dcsQuery;
+      if (servicesError) return next(servicesError);
+
+      const serviceIds = (services ?? []).map((s) => s.id);
+      if (serviceIds.length === 0) {
+        return res.status(404).json({
+          success: false,
+          error: { code: "PATIENT_NOT_FOUND", message: "Patient not found or has no appointment relationship to your administered clinics." },
+        });
+      }
+
+      // 4. Query appointments for this patient
+      let apptsQuery = client
+        .from("appointments")
+        .select("id, booking_reference, scheduled_start_at, scheduled_end_at, status, doctor_clinic_service_id, patient_id, patient:patients(id, full_name, email, phone_e164, created_at)");
+      if (typeof apptsQuery.in === "function") {
+        apptsQuery = apptsQuery.in("doctor_clinic_service_id", serviceIds);
+      }
+      if (typeof apptsQuery.order === "function") {
+        apptsQuery = apptsQuery.order("scheduled_start_at", { ascending: false });
+      }
+      const { data: appointments, error: apptsError } = await apptsQuery;
+      if (apptsError) return next(apptsError);
+
+      // Filter appointments belonging strictly to the requested patient and to the administered services
+      const matchingAppts = (appointments ?? []).filter(
+        (a) => a.patient_id === patientId && serviceIds.includes(a.doctor_clinic_service_id)
+      );
+
+      if (matchingAppts.length === 0) {
+        return res.status(404).json({
+          success: false,
+          error: { code: "PATIENT_NOT_FOUND", message: "Patient not found or has no appointment relationship to your administered clinics." },
+        });
+      }
+
+      // Build lookup maps for clinic name, doctor name, specialization name
+      const dcMap = new Map((doctorClinics ?? []).map((dc) => [dc.id, dc]));
+      const serviceMap = new Map((services ?? []).map((s) => {
+        const dc = dcMap.get(s.doctor_clinic_id);
+        const clinicName = dc?.clinic?.name || dc?.clinic_name || "Administered Clinic";
+        const doctorName = dc?.doctor?.profile?.full_name || dc?.doctor_full_name || "Attending Doctor";
+        const specializationName = s?.specialization?.name || s?.display_name || "General Consultation";
+        return [s.id, { clinicName, doctorName, specializationName }];
+      }));
+
+      // Extract patient summary
+      const patientData = matchingAppts[0]?.patient;
+      const patientSummary = {
+        id: patientData?.id ?? patientId,
+        fullName: patientData?.full_name ?? "Patient",
+        email: patientData?.email ?? "",
+        phone: patientData?.phone_e164 ?? "",
+        createdAt: patientData?.created_at ?? matchingAppts[matchingAppts.length - 1]?.scheduled_start_at ?? new Date().toISOString(),
+      };
+
+      // Format appointment history
+      const formattedAppointments = matchingAppts.map((a) => {
+        const details = serviceMap.get(a.doctor_clinic_service_id);
+        return {
+          id: a.id,
+          bookingReference: a.booking_reference ?? `MED-${a.id.slice(0, 8).toUpperCase()}`,
+          scheduledStartAt: a.scheduled_start_at,
+          scheduledEndAt: a.scheduled_end_at ?? a.scheduled_start_at,
+          status: a.status ?? "confirmed",
+          clinicName: a.clinic_name || details?.clinicName || "Administered Clinic",
+          doctorName: a.doctor_name || details?.doctorName || "Attending Doctor",
+          specializationName: a.specialization_name || details?.specializationName || "General Consultation",
+        };
+      });
+
+      // Calculate summary metrics
+      const summary = {
+        total: formattedAppointments.length,
+        confirmed: formattedAppointments.filter((a) => a.status === "confirmed").length,
+        pending: formattedAppointments.filter((a) => a.status === "pending").length,
+        completed: formattedAppointments.filter((a) => a.status === "completed").length,
+        cancelled: formattedAppointments.filter((a) => a.status === "cancelled").length,
+        no_show: formattedAppointments.filter((a) => a.status === "no_show").length,
+      };
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          patient: patientSummary,
+          appointments: formattedAppointments,
+          summary,
         },
       });
     } catch (error) {

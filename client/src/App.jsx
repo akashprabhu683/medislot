@@ -1292,6 +1292,7 @@ function App() {
               ) : appointmentActor.isDoctor ? (
                 <DoctorDashboardPanel
                   doctorProfile={doctorProfile}
+                  userEmail={user?.email}
                   affiliations={doctorAffiliations}
                   appointments={myAppointments}
                   onStaffAction={handleStaffAppointmentAction}
@@ -1303,6 +1304,26 @@ function App() {
                 />
               ) : (
                 <>
+                  <div className="email-notification-notice patient-email-notice">
+                    <div className="notice-icon-box">
+                      <EnvelopeSimple size={20} weight="bold" />
+                    </div>
+                    <div className="notice-content">
+                      <div className="notice-title-row">
+                        <strong>Transactional Email Notifications</strong>
+                        <span className="notice-badge">Registered Channel</span>
+                      </div>
+                      <p className="notice-description">
+                        Appointment communications are sent to your registered account email:{' '}
+                        <strong className="notice-email-target">{user?.email || 'your registered account email'}</strong>.
+                        You can expect email notifications for booking confirmations, clinic approvals, status changes, cancellations, and rescheduling.
+                      </p>
+                      <p className="notice-note">
+                        <em>These automated transactional messages keep you informed of schedule and appointment status updates.</em>
+                      </p>
+                    </div>
+                  </div>
+
                   {!appointmentsLoading && !appointmentsError && myAppointments.length === 0 && (
                     <p className="appointment-state">No appointments are linked to this account yet.</p>
                   )}

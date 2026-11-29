@@ -23,6 +23,16 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: optionalKey,
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  // Brevo SMTP configuration for transactional email delivery
+  SMTP_HOST: optionalKey,
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: optionalKey,
+  SMTP_PASS: optionalKey,
+  SMTP_FROM: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().email().optional(),
+  ),
+  SMTP_FROM_NAME: optionalKey,
 }).superRefine((values, context) => {
   if (Boolean(values.SUPABASE_URL) !== Boolean(values.SUPABASE_PUBLISHABLE_KEY)) {
     context.addIssue({
@@ -36,6 +46,14 @@ const envSchema = z.object({
       code: "custom",
       path: ["SUPABASE_SERVICE_ROLE_KEY"],
       message: "SUPABASE_URL is required when configuring the server-only service role key.",
+    });
+  }
+  const hasSmtpCreds = Boolean(values.SMTP_HOST || values.SMTP_USER || values.SMTP_PASS);
+  if (hasSmtpCreds && (!values.SMTP_HOST || !values.SMTP_USER || !values.SMTP_PASS)) {
+    context.addIssue({
+      code: "custom",
+      path: ["SMTP_HOST"],
+      message: "SMTP_HOST, SMTP_USER, and SMTP_PASS must all be configured together when SMTP is enabled.",
     });
   }
 });
@@ -84,4 +102,7 @@ export const env = Object.freeze({
   ...values,
   corsOrigins: Object.freeze(resolvedCorsOrigins),
   supabaseConfigured: Boolean(values.SUPABASE_URL && values.SUPABASE_PUBLISHABLE_KEY),
+  smtpConfigured: Boolean(values.SMTP_HOST && values.SMTP_USER && values.SMTP_PASS),
+  smtpFrom: values.SMTP_FROM || "akashprabhu0302@gmail.com",
+  smtpFromName: values.SMTP_FROM_NAME || "Medislot",
 });

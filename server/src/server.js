@@ -1,6 +1,7 @@
 import { env } from "./config/env.js";
 import { createApp } from "./app.js";
 import { createSupabaseAuthVerifier, createSupabaseServiceClient } from "./lib/supabase.js";
+import { createEmailService } from "./services/emailService.js";
 
 const verifyAccessToken = createSupabaseAuthVerifier({
   url: env.SUPABASE_URL,
@@ -14,6 +15,8 @@ const createServiceClient = env.SUPABASE_SERVICE_ROLE_KEY
     })
   : null;
 
+const emailService = createEmailService({ env });
+
 const app = createApp({
   corsOrigins: env.corsOrigins,
   rateLimitWindowMs: env.RATE_LIMIT_WINDOW_MS,
@@ -23,6 +26,7 @@ const app = createApp({
   supabasePublishableKey: env.SUPABASE_PUBLISHABLE_KEY,
   verifyAccessToken,
   createServiceClient,
+  emailService,
 });
 
 const server = app.listen(env.PORT, () => {

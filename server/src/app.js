@@ -24,6 +24,7 @@ export function createApp({
   verifyAccessToken = null,
   createRpcClient = null,
   createServiceClient = null,
+  emailService = null,
   trustProxy = 1,
 } = {}) {
   const app = express();
@@ -106,6 +107,8 @@ export function createApp({
   app.use("/api/v1/appointments", createAppointmentsRouter({
     verifyAccessToken,
     createRpcClient: rpcClientFactory,
+    createServiceClient,
+    emailService,
   }));
   app.use(notFoundHandler);
   app.use(errorHandler);

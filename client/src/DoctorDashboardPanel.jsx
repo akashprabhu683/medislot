@@ -36,6 +36,7 @@ function isTodayInTimezone(dateIso, timezone) {
 
 export default function DoctorDashboardPanel({
   doctorProfile,
+  userEmail = "",
   affiliations = [],
   appointments = [],
   onStaffAction,
@@ -178,6 +179,27 @@ export default function DoctorDashboardPanel({
               )}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Email Notification Notice */}
+      <section className="email-notification-notice doctor-notice">
+        <div className="notice-icon-box">
+          <EnvelopeSimple size={20} weight="bold" />
+        </div>
+        <div className="notice-content">
+          <div className="notice-title-row">
+            <strong>Provider Email Notifications</strong>
+            <span className="notice-badge">Registered Channel</span>
+          </div>
+          <p className="notice-description">
+            Clinical appointment notices are sent to your registered provider email:{' '}
+            <strong className="notice-email-target">{doctorProfile?.email || userEmail || "your registered email"}</strong>.
+            You can expect email notifications for new patient bookings, confirmed approvals, schedule updates, and patient cancellations.
+          </p>
+          <p className="notice-note">
+            <em>These transactional notifications keep your clinical practice informed of roster and appointment changes.</em>
+          </p>
         </div>
       </section>
 

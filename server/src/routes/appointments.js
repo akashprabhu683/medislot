@@ -1,6 +1,15 @@
 import { Router } from "express";
 import { z } from "zod";
 import { createAuthenticate } from "../middleware/authenticate.js";
+import { createEmailService } from "../services/emailService.js";
+import {
+  dispatchBookingNotifications,
+  dispatchRescheduleNotifications,
+  dispatchCancellationNotifications,
+  dispatchApprovalNotifications,
+  dispatchRejectionNotifications,
+} from "../services/appointmentNotificationHelper.js";
+import { env } from "../config/env.js";
 
 const bookingSchema = z.object({
   serviceId: z.string().uuid(),
@@ -95,9 +104,15 @@ function sendRpcError(error, res, next) {
   return next(error);
 }
 
-export function createAppointmentsRouter({ verifyAccessToken, createRpcClient }) {
+export function createAppointmentsRouter({
+  verifyAccessToken,
+  createRpcClient,
+  createServiceClient,
+  emailService,
+}) {
   const router = Router();
   const authenticate = createAuthenticate({ verifyAccessToken });
+  const mailer = emailService ?? createEmailService({ env });
 
   router.get("/mine", authenticate, async (req, res, next) => {
     res.set("Cache-Control", "private, no-store");
@@ -205,7 +220,31 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
                   p_idempotency_key: parsed.data.idempotencyKey,
                 });
                 if (!retried.error) {
-                  return res.status(201).json({ success: true, data: retried.data?.[0] ?? null });
+                  const apptData = retried.data?.[0] ?? null;
+                  res.status(201).json({ success: true, data: apptData });
+                  if (apptData?.appointment_id) {
+                    void (async () => {
+                      try {
+                        await dispatchBookingNotifications({
+                          client,
+                          serviceClient: createServiceClient?.(),
+                          appointmentId: apptData.appointment_id,
+                          mailer,
+                          fallback: {
+                            recipientEmail: req.auth.email,
+                            patientName: req.auth.user?.user_metadata?.full_name,
+                            bookingReference: apptData.booking_reference,
+                            scheduledStartAt: apptData.scheduled_start_at || parsed.data.startAt,
+                            scheduledEndAt: apptData.scheduled_end_at,
+                            status: apptData.appointment_status || "confirmed",
+                          },
+                        });
+                      } catch (err) {
+                        console.error("[EmailService] Booking confirmation dispatch error:", err?.message || err);
+                      }
+                    })();
+                  }
+                  return;
                 }
                 return sendRpcError(retried.error, res, next);
               }
@@ -214,7 +253,31 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
         }
         return sendRpcError(error, res, next);
       }
-      return res.status(201).json({ success: true, data: data?.[0] ?? null });
+      const apptData = data?.[0] ?? null;
+      res.status(201).json({ success: true, data: apptData });
+      if (apptData?.appointment_id) {
+        void (async () => {
+          try {
+            await dispatchBookingNotifications({
+              client,
+              serviceClient: createServiceClient?.(),
+              appointmentId: apptData.appointment_id,
+              mailer,
+              fallback: {
+                recipientEmail: req.auth.email,
+                patientName: req.auth.user?.user_metadata?.full_name,
+                bookingReference: apptData.booking_reference,
+                scheduledStartAt: apptData.scheduled_start_at || parsed.data.startAt,
+                scheduledEndAt: apptData.scheduled_end_at,
+                status: apptData.appointment_status || "confirmed",
+              },
+            });
+          } catch (err) {
+            console.error("[EmailService] Booking confirmation dispatch error:", err?.message || err);
+          }
+        })();
+      }
+      return;
     } catch (error) {
       return next(error);
     }
@@ -242,7 +305,25 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
         p_appointment_id: id.data,
       });
       if (error) return sendRpcError(error, res, next);
-      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+      const apptData = data?.[0] ?? null;
+      res.status(200).json({ success: true, data: apptData });
+      void (async () => {
+        try {
+          await dispatchApprovalNotifications({
+            client,
+            serviceClient: createServiceClient?.(),
+            appointmentId: id.data,
+            actorEmail: req.auth.email,
+            mailer,
+            fallback: {
+              status: "confirmed",
+            },
+          });
+        } catch (err) {
+          console.error("[EmailService] Approval notice dispatch error:", err?.message || err);
+        }
+      })();
+      return;
     } catch (error) {
       return next(error);
     }
@@ -274,7 +355,31 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
         p_reason: parsed.data.reason ?? null,
       });
       if (error) return sendRpcError(error, res, next);
-      return res.status(201).json({ success: true, data: data?.[0] ?? null });
+      const apptData = data?.[0] ?? null;
+      res.status(201).json({ success: true, data: apptData });
+      void (async () => {
+        try {
+          const newApptId = apptData?.appointment_id || id.data;
+          await dispatchRescheduleNotifications({
+            client,
+            serviceClient: createServiceClient?.(),
+            appointmentId: newApptId,
+            newScheduledStartAt: parsed.data.startAt,
+            reason: parsed.data.reason,
+            actorEmail: req.auth.email,
+            mailer,
+            fallback: {
+              recipientEmail: req.auth.email,
+              bookingReference: apptData?.booking_reference,
+              newScheduledStartAt: parsed.data.startAt,
+              status: apptData?.appointment_status || "rescheduled",
+            },
+          });
+        } catch (err) {
+          console.error("[EmailService] Reschedule notice dispatch error:", err?.message || err);
+        }
+      })();
+      return;
     } catch (error) {
       return next(error);
     }
@@ -361,7 +466,28 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
         p_reason: parsed.data.reason ?? null,
       });
       if (error) return sendRpcError(error, res, next);
-      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+      const apptData = data?.[0] ?? null;
+      res.status(200).json({ success: true, data: apptData });
+      void (async () => {
+        try {
+          await dispatchCancellationNotifications({
+            client,
+            serviceClient: createServiceClient?.(),
+            appointmentId: id.data,
+            reason: parsed.data.reason,
+            actorEmail: req.auth.email,
+            mailer,
+            fallback: {
+              recipientEmail: req.auth.email,
+              bookingReference: apptData?.booking_reference,
+              status: "cancelled",
+            },
+          });
+        } catch (err) {
+          console.error("[EmailService] Cancellation notice dispatch error:", err?.message || err);
+        }
+      })();
+      return;
     } catch (error) {
       return next(error);
     }
@@ -391,7 +517,25 @@ export function createAppointmentsRouter({ verifyAccessToken, createRpcClient })
         p_reason: parsed.data.reason ?? null,
       });
       if (error) return sendRpcError(error, res, next);
-      return res.status(200).json({ success: true, data: data?.[0] ?? null });
+      const apptData = data?.[0] ?? null;
+      res.status(200).json({ success: true, data: apptData });
+      void (async () => {
+        try {
+          await dispatchRejectionNotifications({
+            client,
+            serviceClient: createServiceClient?.(),
+            appointmentId: id.data,
+            reason: parsed.data.reason,
+            mailer,
+            fallback: {
+              status: "rejected",
+            },
+          });
+        } catch (err) {
+          console.error("[EmailService] Rejection notice dispatch error:", err?.message || err);
+        }
+      })();
+      return;
     } catch (error) {
       return next(error);
     }

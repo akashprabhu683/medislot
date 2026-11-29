@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "./lib/api.js";
+import ClinicAdminAnalyticsPanel from "./ClinicAdminAnalyticsPanel.jsx";
 import {
   ArrowsClockwise,
   Buildings,
@@ -18,6 +19,7 @@ import {
   User,
   UserCheck,
   Users,
+  X,
   XCircle,
 } from "@phosphor-icons/react";
 
@@ -132,8 +134,6 @@ export default function ClinicAdminDashboardPanel({
   const [analyticsFrom, setAnalyticsFrom] = useState(initialRange.from);
   const [analyticsTo, setAnalyticsTo] = useState(initialRange.to);
   const [analyticsClinics, setAnalyticsClinics] = useState([]);
-  const [analyticsLoading, setAnalyticsLoading] = useState(true);
-  const [analyticsError, setAnalyticsError] = useState("");
 
   // Rejection prompt state for affiliations
   const [rejectPromptAffiliationId, setRejectPromptAffiliationId] = useState(null);
@@ -181,6 +181,45 @@ export default function ClinicAdminDashboardPanel({
   useEffect(() => {
     patientsSearchInputRef.current = patientsSearchInput;
   }, [patientsSearchInput]);
+
+  // Selected Patient History Modal state
+  const [selectedPatientId, setSelectedPatientId] = useState(null);
+  const [patientHistoryData, setPatientHistoryData] = useState(null);
+  const [patientHistoryLoading, setPatientHistoryLoading] = useState(false);
+  const [patientHistoryError, setPatientHistoryError] = useState("");
+
+  const loadPatientHistory = useCallback(async (patientId) => {
+    if (!patientId) return;
+    setSelectedPatientId(patientId);
+    setPatientHistoryLoading(true);
+    setPatientHistoryError("");
+    setPatientHistoryData(null);
+    try {
+      const res = await apiRequest(`/api/v1/clinic-admin/patients/${patientId}/appointments`);
+      setPatientHistoryData(res);
+    } catch (err) {
+      setPatientHistoryError(err.message || "Failed to load patient appointment history.");
+    } finally {
+      setPatientHistoryLoading(false);
+    }
+  }, []);
+
+  const closePatientHistory = useCallback(() => {
+    setSelectedPatientId(null);
+    setPatientHistoryData(null);
+    setPatientHistoryError("");
+    setPatientHistoryLoading(false);
+  }, []);
+
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.key === "Escape" && selectedPatientId) {
+        closePatientHistory();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedPatientId, closePatientHistory]);
 
   // Specializations tab state
   const [clinicSpecializations, setClinicSpecializations] = useState([]);
@@ -232,17 +271,13 @@ export default function ClinicAdminDashboardPanel({
 
   // 3. Fetch analytics
   const loadAnalytics = useCallback(async () => {
-    setAnalyticsLoading(true);
-    setAnalyticsError("");
     try {
       const res = await apiRequest(
         `/api/v1/clinic-admin/analytics?from=${encodeURIComponent(analyticsFrom)}&to=${encodeURIComponent(analyticsTo)}`,
       );
       setAnalyticsClinics(res.clinics ?? []);
-    } catch (err) {
-      setAnalyticsError(err.message || "Clinic analytics could not be loaded.");
-    } finally {
-      setAnalyticsLoading(false);
+    } catch {
+      // Handled silently for top summary strip
     }
   }, [analyticsFrom, analyticsTo]);
 
@@ -704,6 +739,27 @@ export default function ClinicAdminDashboardPanel({
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Administrator Email Notification Notice */}
+      <section className="email-notification-notice admin-notice">
+        <div className="notice-icon-box">
+          <EnvelopeSimple size={20} weight="bold" />
+        </div>
+        <div className="notice-content">
+          <div className="notice-title-row">
+            <strong>Administrator Email Notifications</strong>
+            <span className="notice-badge">Registered Channel</span>
+          </div>
+          <p className="notice-description">
+            Clinic operational notices are sent to your registered administrator email:{' '}
+            <strong className="notice-email-target">{adminProfile?.email || "your registered email"}</strong>.
+            You can expect email notifications for new pending requests requiring clinic review, booking cancellations, and doctor schedule changes across your authorized clinics.
+          </p>
+          <p className="notice-note">
+            <em>These transactional notices keep authorized clinic administrators informed of operational and booking activity.</em>
+          </p>
         </div>
       </section>
 
@@ -2308,6 +2364,7 @@ export default function ClinicAdminDashboardPanel({
                       <th style={{ padding: "12px 14px" }}>Phone Number</th>
                       <th style={{ padding: "12px 14px", textAlign: "center" }}>Clinic Appointments</th>
                       <th style={{ padding: "12px 14px" }}>Most Recent Visit</th>
+                      <th style={{ padding: "12px 14px", textAlign: "right" }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2381,6 +2438,16 @@ export default function ClinicAdminDashboardPanel({
                             "—"
                           )}
                         </td>
+                        <td style={{ padding: "14px", textAlign: "right" }}>
+                          <button
+                            type="button"
+                            className="button button-small button-outline"
+                            onClick={() => void loadPatientHistory(p.id)}
+                            title={`View appointment history for ${p.fullName || "patient"}`}
+                          >
+                            View History
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -2435,107 +2502,196 @@ export default function ClinicAdminDashboardPanel({
               )}
             </>
           )}
+
+          {/* Patient Appointment History Modal */}
+          {selectedPatientId && (
+            <div
+              className="patient-history-modal-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="patient-history-title"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closePatientHistory();
+              }}
+            >
+              <div className="patient-history-modal">
+                <div className="patient-history-header">
+                  <div>
+                    <span className="section-kicker">PATIENT RECORD & APPOINTMENT HISTORY</span>
+                    <h3 id="patient-history-title" style={{ margin: 0 }}>
+                      {patientHistoryData?.patient?.fullName || (patientHistoryLoading ? "Loading Patient Record…" : "Patient History")}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    className="button button-outline button-small patient-history-close-btn"
+                    onClick={closePatientHistory}
+                    aria-label="Close dialog"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="patient-history-body">
+                  {patientHistoryLoading && (
+                    <div className="patient-history-loading">
+                      <ArrowsClockwise size={28} className="spin-icon" />
+                      <p>Loading patient appointment history…</p>
+                    </div>
+                  )}
+
+                  {patientHistoryError && (
+                    <div className="booking-feedback error" role="alert" style={{ margin: "16px 0" }}>
+                      <p>{patientHistoryError}</p>
+                      <button
+                        type="button"
+                        className="button button-small button-outline"
+                        onClick={() => void loadPatientHistory(selectedPatientId)}
+                        style={{ marginTop: "8px" }}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
+                  {!patientHistoryLoading && !patientHistoryError && patientHistoryData && (
+                    <>
+                      {/* Patient Overview Card */}
+                      <div className="patient-overview-card">
+                        <div className="patient-overview-item">
+                          <span className="patient-overview-label">Full Name</span>
+                          <span className="patient-overview-val">{patientHistoryData.patient.fullName || "—"}</span>
+                        </div>
+                        <div className="patient-overview-item">
+                          <span className="patient-overview-label">Email Address</span>
+                          <span className="patient-overview-val">{patientHistoryData.patient.email || "—"}</span>
+                        </div>
+                        <div className="patient-overview-item">
+                          <span className="patient-overview-label">Phone Number</span>
+                          <span className="patient-overview-val">{patientHistoryData.patient.phone || "—"}</span>
+                        </div>
+                        <div className="patient-overview-item">
+                          <span className="patient-overview-label">Registered Since</span>
+                          <span className="patient-overview-val">
+                            {patientHistoryData.patient.createdAt
+                              ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(patientHistoryData.patient.createdAt))
+                              : "—"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Summary Metrics */}
+                      <div className="patient-summary-metrics">
+                        <div className="patient-metric-pill total">
+                          <span className="metric-number">{patientHistoryData.summary.total}</span>
+                          <span className="metric-label">Total Visits</span>
+                        </div>
+                        <div className="patient-metric-pill confirmed">
+                          <span className="metric-number">{patientHistoryData.summary.confirmed}</span>
+                          <span className="metric-label">Confirmed</span>
+                        </div>
+                        <div className="patient-metric-pill pending">
+                          <span className="metric-number">{patientHistoryData.summary.pending}</span>
+                          <span className="metric-label">Pending</span>
+                        </div>
+                        <div className="patient-metric-pill completed">
+                          <span className="metric-number">{patientHistoryData.summary.completed}</span>
+                          <span className="metric-label">Completed</span>
+                        </div>
+                        <div className="patient-metric-pill cancelled">
+                          <span className="metric-number">{patientHistoryData.summary.cancelled}</span>
+                          <span className="metric-label">Cancelled</span>
+                        </div>
+                        <div className="patient-metric-pill no_show">
+                          <span className="metric-number">{patientHistoryData.summary.no_show}</span>
+                          <span className="metric-label">No-Show</span>
+                        </div>
+                      </div>
+
+                      {/* Chronological Appointment Timeline */}
+                      <div className="patient-history-timeline-section">
+                        <h4 style={{ margin: "20px 0 12px", fontSize: "15px", color: "var(--color-primary)" }}>
+                          Administered Clinic Appointments ({patientHistoryData.appointments.length})
+                        </h4>
+
+                        {patientHistoryData.appointments.length === 0 ? (
+                          <p className="no-data" style={{ padding: "24px 0", textAlign: "center", color: "var(--text-muted)" }}>
+                            No appointments found for this patient at your administered clinics.
+                          </p>
+                        ) : (
+                          <div className="patient-timeline-list">
+                            {patientHistoryData.appointments.map((appt) => (
+                              <div key={appt.id} className={`patient-timeline-card status-border-${appt.status}`}>
+                                <div className="patient-timeline-header">
+                                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                    <span className={`status-badge status-${appt.status}`}>
+                                      {appt.status.replace("_", " ").toUpperCase()}
+                                    </span>
+                                    <span className="appt-reference" style={{ fontWeight: 600, fontSize: "13px" }}>
+                                      #{appt.bookingReference}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-outline"
+                                    onClick={() => {
+                                      closePatientHistory();
+                                      setActiveTab("appointments");
+                                    }}
+                                    title="Inspect appointment in supervision tab"
+                                  >
+                                    View in Supervision
+                                  </button>
+                                </div>
+
+                                <div className="patient-timeline-grid">
+                                  <div>
+                                    <span className="detail-label">Clinic:</span> {appt.clinicName || "—"}
+                                  </div>
+                                  <div>
+                                    <span className="detail-label">Doctor:</span> {appt.doctorName || "—"}{" "}
+                                    {appt.specializationName ? `(${appt.specializationName})` : ""}
+                                  </div>
+                                  <div style={{ gridColumn: "1 / -1" }}>
+                                    <span className="detail-label">Schedule:</span>{" "}
+                                    {appt.scheduledStartAt
+                                      ? `${new Intl.DateTimeFormat("en-IN", {
+                                          dateStyle: "medium",
+                                          timeStyle: "short",
+                                        }).format(new Date(appt.scheduledStartAt))} – ${new Intl.DateTimeFormat("en-IN", {
+                                          timeStyle: "short",
+                                        }).format(new Date(appt.scheduledEndAt))}`
+                                      : "—"}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="patient-history-footer">
+                  <button
+                    type="button"
+                    className="button button-outline button-small"
+                    onClick={closePatientHistory}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
       {/* TAB 6: ANALYTICS BREAKDOWN */}
       {activeTab === "analytics" && (
         <section className="admin-tab-content">
-          <div className="affiliation-review-heading">
-            <div>
-              <span className="section-kicker">HISTORICAL METRICS</span>
-              <h3>Detailed Clinic Analytics</h3>
-            </div>
-            <span>{analyticsClinics.length} clinics reported</span>
-          </div>
-
-          <form
-            className="analytics-filter"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void loadAnalytics();
-            }}
-          >
-            <label>
-              From
-              <input
-                type="date"
-                required
-                value={analyticsFrom}
-                max={analyticsTo}
-                onChange={(e) => setAnalyticsFrom(e.target.value)}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                required
-                value={analyticsTo}
-                min={analyticsFrom}
-                onChange={(e) => setAnalyticsTo(e.target.value)}
-              />
-            </label>
-            <button className="button button-primary button-small" type="submit" disabled={analyticsLoading}>
-              {analyticsLoading ? "Loading…" : "Update Range"}
-            </button>
-          </form>
-
-          {analyticsError && <p className="booking-feedback error" role="alert">{analyticsError}</p>}
-          {analyticsLoading && <p className="appointment-state">Refreshing analytics…</p>}
-
-          {!analyticsLoading && analyticsClinics.map((clinic) => (
-            <article className="analytics-clinic-card" key={clinic.clinic_id}>
-              <div className="analytics-clinic-heading">
-                <div>
-                  <strong>{clinic.clinic_name}</strong>
-                  <small>{clinic.timezone} · {analyticsFrom} to {analyticsTo}</small>
-                </div>
-                <div className="analytics-total">
-                  <strong>{numberFormat.format(clinic.total_appointments)}</strong>
-                  <small>Total Appointments</small>
-                </div>
-              </div>
-
-              <div className="analytics-stat-grid">
-                <div>
-                  <strong>{numberFormat.format(clinic.pending_approvals)}</strong>
-                  <span>Pending Approval</span>
-                </div>
-                <div>
-                  <strong>{numberFormat.format(clinic.confirmed)}</strong>
-                  <span>Confirmed</span>
-                </div>
-                <div>
-                  <strong>{numberFormat.format(clinic.completed)}</strong>
-                  <span>Completed</span>
-                </div>
-                <div>
-                  <strong>{numberFormat.format(clinic.no_show)}</strong>
-                  <span>No-Show</span>
-                </div>
-                <div>
-                  <strong>{numberFormat.format(clinic.cancelled)}</strong>
-                  <span>Cancelled</span>
-                </div>
-                <div>
-                  <strong>{numberFormat.format(clinic.rejected)}</strong>
-                  <span>Rejected</span>
-                </div>
-                <div>
-                  <strong>{numberFormat.format(clinic.expired)}</strong>
-                  <span>Expired Holds</span>
-                </div>
-                <div>
-                  <strong>{numberFormat.format(clinic.rescheduled)}</strong>
-                  <span>Rescheduled</span>
-                </div>
-              </div>
-            </article>
-          ))}
-          <p className="analytics-note">
-            Calculated on each clinic's calendar day in its local timezone. Pending counts exclude expired holds.
-          </p>
+          <ClinicAdminAnalyticsPanel adminClinics={adminClinics} />
         </section>
       )}
     </div>
