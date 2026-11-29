@@ -1,3 +1,14 @@
+> **Historical snapshot — 8 November 2026.** This report is not a statement of the hosted Supabase project's current state. Its migration count, Auth-account count, catalog contents and deployment recommendations were recorded against commit `89e02b1`, before later repository changes. Do not execute the commands below based only on this document. As of the 29 November documentation reconciliation, hosted migration/account state still requires a fresh read-only check; remote migration, seeding, account creation and deployment are separate actions requiring explicit authorization.
+
+## Current disposition
+
+- Treat every environment observation below as historical evidence from 8 November 2026 only.
+- The latest repository CI run (#353) passed all four jobs, but CI used isolated verification and does not prove the hosted project is migrated.
+- The existence of the hosted Supabase project and application URLs does not prove the latest source is deployed.
+- Next step: read-only inspect remote migration history, expected schema/RPCs and synthetic demo-account presence; then compare the Vercel/Render deployment commit. Do not mutate the hosted project during this documentation phase.
+
+---
+
 # MEDISLOT — Hosted Database Deployment Readiness Report
 
 **Document Reference:** `docs/26-HOSTED-DEPLOYMENT-READINESS-REPORT.md`  
