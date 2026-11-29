@@ -2,9 +2,9 @@
 
 **Candidate / Engineer:** Akash Prabhu (`akashprabhu0302@gmail.com`)  
 **Repository:** `akashprabhu683/medislot`  
-**Branch:** `test/database-integration-and-service-defaults`  
+**Repository baseline:** `main` at `0b9a8333f84eacaf9cf90705d91f699dd98259e6`  
 **Assignment Track:** SEAD Internship Week 01 Project  
-**Submission Date:** 2026-11-28
+**Last reconciled:** 2026-11-29
 
 ---
 
@@ -80,14 +80,14 @@ No external commercial codebases or third-party proprietary frameworks were util
 - **Administrative Appointment Reassignment**: Authored the reassignment RPC and backend API route, validating clinic ownership, target doctor active status, same-specialization constraints, and slot availability, while appending an audit record with mandatory reason tracking.
 
 ### 2.7 Testing, Verification & Quality Assurance
-- **Automated Test Suite Authoring (`server/test/`)**: Developed 67 native Node.js tests (`node --test`) covering:
+- **Automated Test Suite Authoring (`server/test/`)**: Developed native Node.js tests (`node --test`) covering:
   - HTTP foundation, CORS origins, and security headers (`api.test.js`).
   - Patient discovery, slot booking, and idempotency (`patient-workflow-integration.test.js`).
   - Schedule sessions, break bounds, and unavailable dates (`schedule-management.test.js`).
   - Clinic admin affiliation reviews and doctor roster management (`clinic-admin-doctor-management.test.js`, `clinic-admin-workflow.test.js`).
   - Appointment lifecycle states and linked rescheduling (`integrated-lifecycle.test.js`).
   - Appointment reassignment engine edge cases (`clinic-admin-appointment-reassignment.test.js`).
-- **Test Result**: All 67 automated test cases achieve 100% pass rate with zero flaky tests.
+- **Test Result**: The latest recorded CI run (#353) passed the server test job. Consult the run and current `npm test` output for the current test count; the historical 67-case count is not asserted as current.
 - **Frontend Production Verification**: Verified production bundling via `vite build` (`client/dist`).
 
 ### 2.8 Hosted Database Integration & Recovery Operations
@@ -107,6 +107,18 @@ No external commercial codebases or third-party proprietary frameworks were util
 ## 3. Acknowledgements & Non-Implemented Features
 
 To maintain absolute academic and professional integrity:
-- **Transactional Email**: Email delivery was mocked; live SMTP/SendGrid transmission was not integrated.
+- **Transactional Email**: Implemented Nodemailer SMTP delivery with branded HTML/text templates and role-based appointment event recipients (patient, assigned doctor and active clinic administrators). End-to-end inbox delivery remains to be verified after deployment.
 - **Payment Gateways**: Consultation fees can be configured and tracked by clinic admins, but payment gateway integration (Stripe/Razorpay) was simulated.
 - **Live Browser Reassignment**: The reassignment backend RPC and API route are 100% verified via automated integration tests; live browser execution against the hosted database remains blocked by the seed catalog's lack of overlapping doctor specializations.
+
+
+## 4. Additional work completed after the original contribution snapshot
+
+- Clinic-admin operational analytics, including clinic-scoped date-range reporting.
+- Clinic-admin patient appointment-history endpoint and dashboard dialog.
+- Multi-role transactional email dispatch for booking, reschedule, cancellation, approval and rejection events, with recipient resolution and failure isolation.
+- Role-specific UI notices explaining email as a registered notification channel without promising delivery.
+- CI database verification correction for the current analytics RPC signature and clinic-scope assertion.
+- Documentation reconciliation across the README, API, test, demo and deployment notes.
+
+The contribution statement describes the candidate's work based on the repository history; it does not claim that hosted deployment, live email delivery or the recorded demo video has been completed.
