@@ -223,7 +223,7 @@ Follow these steps to demonstrate the integrated MEDISLOT Week 1 application:
 # Terminal 1 - Backend API Server
 cd MEDISLOT/server
 npm start
-# Server listens on http://localhost:3000
+# Server listens on http://localhost:5000
 
 # Terminal 2 - Frontend Development Server
 cd MEDISLOT/client
