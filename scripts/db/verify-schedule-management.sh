@@ -17,8 +17,8 @@ begin
      or not has_function_privilege('authenticated', 'public.replace_doctor_schedules(uuid,jsonb)', 'EXECUTE')
      or has_function_privilege('anon', 'public.update_clinic_booking_policy(uuid,text,integer)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.update_clinic_booking_policy(uuid,text,integer)', 'EXECUTE')
-     or has_function_privilege('anon', 'public.get_clinic_admin_analytics(date,date)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.get_clinic_admin_analytics(date,date)', 'EXECUTE') then
+     or has_function_privilege('anon', 'public.get_clinic_admin_analytics(date,date,uuid)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.get_clinic_admin_analytics(date,date,uuid)', 'EXECUTE') then
     raise exception 'Schedule context and mutation RPCs must be authenticated-only';
   end if;
 end
@@ -185,12 +185,25 @@ begin
   end if;
 
   v_analytics := public.get_clinic_admin_analytics(v_date, v_date);
-  if jsonb_array_length(v_analytics) <> 1
-     or (v_analytics->0->>'total_appointments')::integer <> 1
-     or (v_analytics->0->>'confirmed')::integer <> 1
-     or v_analytics->0->>'clinic_id' <> '42000000-0000-4000-8000-000000000001' then
+  if jsonb_array_length(v_analytics->'clinics') <> 1
+     or (v_analytics->'clinics'->0->>'total_appointments')::integer <> 1
+     or (v_analytics->'clinics'->0->>'confirmed')::integer <> 1
+     or v_analytics->'clinics'->0->>'clinic_id' <> '42000000-0000-4000-8000-000000000001'
+     or (v_analytics->'overview'->>'total_appointments')::integer <> 1
+     or (v_analytics->'overview'->>'confirmed_appointments')::integer <> 1 then
     raise exception 'Clinic analytics must return counts only for the administrator managed clinic';
   end if;
+
+  begin
+    perform public.get_clinic_admin_analytics(
+      v_date,
+      v_date,
+      '42000000-0000-4000-8000-000000000099'::uuid
+    );
+    raise exception 'An administrator must not read analytics for an unadministered clinic';
+  exception when insufficient_privilege then
+    null;
+  end;
 
   -- The doctor can manage their own approved clinic affiliation without admin membership.
   perform pg_catalog.set_config(
