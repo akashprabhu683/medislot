@@ -1,8 +1,12 @@
+> **Operator guide — reviewed 29 November 2026.** This guide contains historical environment and demo-data observations from earlier runs. Do not assume the old Phase 1/Phase 2 database state, account availability, browser-verification claims or demo readiness are still current. Verify hosted migrations, synthetic demo accounts and deployed commit before recording. Current local ports are frontend 5173 and backend 5000. The actual recorded video is not yet available; this document and `DEMO-VIDEO-SCRIPT.md` are preparation materials only.
+
+---
+
 # MEDISLOT — Week 1 Demonstration Guide & Walkthrough
 
 **Repository:** `akashprabhu683/medislot`  
-**Branch:** `test/database-integration-and-service-defaults`  
-**Commit:** `83fe3fe`  
+**Source baseline:** `main` at `0b9a8333f84eacaf9cf90705d91f699dd98259e6`  
+**CI verification:** [GitHub Actions run #353](https://github.com/akashprabhu683/medislot/actions/runs/46262748734) — all four jobs passed  
 **Audience:** Internship Evaluators, Engineering Mentors, and Product Reviewers  
 **Status:** `READY FOR DEMO WITH SETUP REQUIREMENTS`
 
