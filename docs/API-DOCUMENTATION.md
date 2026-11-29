@@ -441,60 +441,47 @@ Returns the doctor profile and clinic affiliations for the authenticated doctor.
 
 ---
 
-### 3.7 Clinic Analytics & Facilities
+### 3.7 Clinic Administration, Patient Directory & Analytics
+
+All endpoints in this section require a valid Supabase bearer token and the `clinic_admin` role. Data is limited to clinics administered by the authenticated administrator.
 
 #### `GET /api/v1/clinic-admin/clinics`
-Returns the list of clinics administered by the authenticated clinic admin.
+Returns the administrator's clinic records.
 
-- **Authentication**: Required (`Bearer <token>`)
-- **Required Role**: `clinic_admin`
-- **Success Response (200 OK)**:
-```json
-{
-  "success": true,
-  "data": {
-    "clinics": [
-      {
-        "id": "c1111111-0000-4000-8000-000000000001",
-        "name": "Metro Health Center",
-        "city": "Bengaluru",
-        "timezone": "Asia/Kolkata",
-        "is_active": true
-      }
-    ]
-  }
-}
-```
+#### `GET /api/v1/clinic-admin/patients`
+Returns a paginated patient directory for the administrator's active clinic memberships. Patients are included through appointment relationships to services offered by those clinics.
+
+- **Query parameters:**
+  - `clinicId` (optional UUID): restrict to one clinic administered by the caller.
+  - `search` (optional, max 100 characters): matches patient name, email or phone.
+  - `page` (optional integer, default 1).
+  - `limit` (optional integer, default 20; maximum 100).
+- **Response data:** `patients`, `total`, `page`, `limit`, `totalPages`.
+- A clinic ID outside the caller's active clinic memberships is rejected.
+
+#### `GET /api/v1/clinic-admin/patients/:patientId/appointments`
+Returns a patient summary, appointment history and summary counts, limited to appointments associated with the administrator's clinics.
+
+- **Path parameter:** `patientId` (UUID).
+- **Response data:**
+  - `patient`: patient ID, name, email, phone and account-created timestamp.
+  - `appointments`: appointment ID, booking reference, start/end timestamps, status, clinic, doctor and specialization labels.
+  - `summary`: total, confirmed, pending, completed, cancelled and no-show counts.
+- **Privacy boundary:** A patient is returned only when appointment history exists within the administrator's authorized clinic scope. An out-of-scope or unknown patient is not disclosed as a global patient record.
 
 #### `GET /api/v1/clinic-admin/analytics`
-Retrieves aggregated operational appointment analytics across a date range (maximum 93 days).
+Retrieves clinic-scoped operational analytics for a date range of up to 93 days.
 
-- **Authentication**: Required (`Bearer <token>`)
-- **Required Role**: `clinic_admin`
-- **Query Parameters**:
-  - `from` *(required, `YYYY-MM-DD`)*: Start date.
-  - `to` *(required, `YYYY-MM-DD`)*: End date.
-- **Success Response (200 OK)**:
-```json
-{
-  "success": true,
-  "data": {
-    "clinics": [
-      {
-        "clinic_id": "c1111111-0000-4000-8000-000000000001",
-        "clinic_name": "Metro Health Center",
-        "total_appointments": 42,
-        "confirmed_count": 25,
-        "completed_count": 12,
-        "cancelled_count": 3,
-        "no_show_count": 2
-      }
-    ]
-  }
-}
-```
-
----
+- **Query parameters:**
+  - `from` (required, `YYYY-MM-DD`).
+  - `to` (required, `YYYY-MM-DD`; must be on or after `from`).
+  - `clinicId` (optional UUID): one of the caller's administered clinics.
+  - `doctorSearch` (optional, max 100 characters).
+  - `sortBy` (optional): `name_asc`, `name_desc`, `appointments_asc`, or `appointments_desc`; defaults to `appointments_desc`.
+  - `page` (optional integer, default 1).
+  - `limit` (optional integer, default 10; maximum 100).
+- **Response data:** `clinics`, `overview`, `daily`, `weekly`, paginated `doctors`, and `doctor_pagination`.
+- **Errors:** `400 INVALID_DATE_RANGE` for malformed/reversed/over-93-day ranges; `400 INVALID_QUERY_PARAMS` for other invalid query parameters; `403 CLINIC_ADMIN_REQUIRED` for callers without an active clinic-admin role.
 
 ### 3.8 Schedule & Policy Management
 
