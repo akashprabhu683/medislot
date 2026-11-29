@@ -203,13 +203,13 @@ This document is reconciled against the repository at `main` commit `0b9a8333f84
 
 ---
 
-### Requirement 12: Responsive UI, Error Handling & Deployment Readiness
+### Requirement 12: Responsive UI, Error Handling & Deployment
 - **Assignment Specification:** Responsive client layouts (mobile, tablet, desktop); empty/loading states; user-friendly error messages; clean production build.
 - **Relevant Implementation Files:**
   - `client/src/App.jsx`, `App.css`, `index.css`
   - `client/src/lib/api.js` (Centralized error normalization)
   - `server/src/middleware/errors.js` (Express global error handler)
-- **Status:** **PASS**
+- **Status:** **IMPLEMENTED — DEPLOYMENT VERIFICATION PENDING**
 - **Evidence & Tests:**
   - `client/ npm run lint`: 0 errors.
   - `client/ npm run build`: Vite production compilation completed in 7.25s (4,605 modules transformed).
@@ -234,11 +234,11 @@ This document is reconciled against the repository at `main` commit `0b9a8333f84
 
 ---
 
-## 4. Final Demonstration Checklist (The Evaluator Script)
+## 4. Historical Demonstration Workflow Checklist (Not a current live-readiness assertion)
 
 | Step | Persona | Action | Expected Outcome | Status |
 |:---:|---|---|---|:---:|
-| **1** | Anonymous | Open home page | View hero banner, Metro Health & Sunrise Specialty clinics | **READY** |
+| **1** | Anonymous | Open home page | View hero banner, Metro Health & Sunrise Specialty clinics | **IMPLEMENTED; LIVE CHECK PENDING** |
 | **2** | Anonymous | Filter by "Cardiology" | Shows Dr. Anita Sharma at Metro and Sunrise | **READY** |
 | **3** | Patient | Click "Sign In" | Authenticate as `patient.alpha@example.medislot.test` | **READY** |
 | **4** | Patient | Select Metro Health Clinic | View services: General Consultation (30m, ₹500) | **READY** |
@@ -255,19 +255,19 @@ This document is reconciled against the repository at `main` commit `0b9a8333f84
 
 ## 5. Deployment Readiness and Blockers
 
-### Readiness Status: **READY FOR STAGING-FIRST HOSTED DEPLOYMENT**
+### Readiness Status: **NOT YET VERIFIED FOR HOSTED DEMONSTRATION**
 - **Automated Verification:** All 21 DB integration tests, 3 concurrency race tests, 29 Express server unit tests, and Vite production compilation pass without errors.
 - **CLI Migration Command:** As verified in CLI v3.0.0, apply migrations to the linked remote Supabase project using:
   ```bash
   supabase migration up --remote
   ```
-- **Blockers:** **NONE.** All required components are operational locally and in CI.
+- **Outstanding checks:** Confirm remote migration state and demo-account availability; verify the current Render/Vercel deployment commit and service health; run a synthetic end-to-end browser workflow; verify email inbox delivery; record the demo video. CI success alone does not establish hosted readiness.
 
 ---
 
-## 6. Single Most Important Implementation Task to Complete Next
+## 6. Historical next-task note (superseded)
 
-### **Task: Add a 1-Click Demo Persona Quick-Switcher in the Client Header**
+The original proposed next task was a one-click demo persona switcher. Treat this as historical planning only; do not implement it unless the current evaluator workflow demonstrates a real need.
 - **Target File:** `client/src/App.jsx`
 - **Objective:** Add a small demo switcher bar in the top navigation offering one-click login for the three pre-seeded demonstration accounts:
   1. `Patient Alpha` (`patient.alpha@example.medislot.test`)
