@@ -1,3 +1,7 @@
+> **Historical design-stage traceability document.** This file records an earlier requirements/schema planning phase and contains statements such as “profile bootstrap outstanding”, “RLS must be finalized” and “physical schema decisions still require review” that are no longer a reliable description of the current implementation. Do not use those old status labels as current project status. Current implementation evidence is summarized in `docs/25-WEEK1-ASSIGNMENT-COMPLIANCE-REPORT.md`; database schema/migration execution state for the hosted project must be verified separately before deployment. The business-policy and authorization design sections remain useful as design history, not as a live checklist.
+
+---
+
 # MEDISLOT — Assignment Requirements Traceability and Scope Audit
 
 Status: **Source requirements mapped; physical schema decisions still require review**
