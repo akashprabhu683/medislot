@@ -23,6 +23,8 @@ export function createPatientProfileRouter({ verifyAccessToken, createRpcClient 
    * Retrieve the authenticated patient's profile and patient account details.
    */
   router.get("/", authenticate, async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    res.set("Pragma", "no-cache");
     try {
       const client = createRpcClient?.(req.auth.accessToken);
       if (!client) {

@@ -5,7 +5,8 @@ import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
 import ClinicAdminDashboardPanel from './ClinicAdminDashboardPanel.jsx'
 import DoctorOnboardingPage from './DoctorOnboardingPage.jsx'
 import AuthenticatedDashboardHeader from './AuthenticatedDashboardHeader.jsx'
-import PatientProfilePanel from './PatientProfilePanel.jsx'
+import RoleProfilePage from './RoleProfilePage.jsx'
+import { getProfileHashForRole, parseProfileRoute, resolveUserRole } from './lib/profileHelpers.js'
 import NotificationsDropdown from './NotificationsDropdown.jsx'
 import {
   ArrowCounterClockwise,
@@ -98,9 +99,43 @@ function App() {
   const [authLoading, setAuthLoading] = useState(false)
   const [user, setUser] = useState(null)
   const authTriggerRef = useRef(null)
-  const [showPatientProfile, setShowPatientProfile] = useState(false)
+  const [routeHash, setRouteHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''))
   const [doctorProfile, setDoctorProfile] = useState(null)
   const [doctorAffiliations, setDoctorAffiliations] = useState([])
+
+  useEffect(() => {
+    const handleHashChange = () => setRouteHash(window.location.hash)
+    window.addEventListener('hashchange', handleHashChange)
+    window.addEventListener('popstate', handleHashChange)
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange)
+      window.removeEventListener('popstate', handleHashChange)
+    }
+  }, [])
+
+  const currentRole = resolveUserRole(appointmentActor)
+  const profileRoute = useMemo(
+    () => parseProfileRoute(routeHash, appointmentActor, Boolean(user)),
+    [routeHash, appointmentActor, user],
+  )
+
+  function openProfilePage(targetRole = null) {
+    const hash = getProfileHashForRole(targetRole ?? currentRole)
+    window.history.pushState(null, '', hash)
+    setRouteHash(hash)
+    setMobileNavOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function navigateToDashboardSection(sectionHash = '#my-appointments') {
+    window.history.pushState(null, '', sectionHash)
+    setRouteHash(sectionHash)
+    setMobileNavOpen(false)
+    window.setTimeout(() => {
+      const id = sectionHash.replace(/^#/, '')
+      if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+    }, 0)
+  }
 
   const displayedClinics = useMemo(() => {
     if (!doctorNameQuery.trim()) return searchResults
@@ -792,13 +827,23 @@ function App() {
           <span>medi<span>slot</span></span>
         </a>
         <nav className="main-nav" aria-label="Main navigation">
-          <a href="#clinics">Clinics</a>
-          <a href="#specialties">Specialities</a>
-          <a href="#my-appointments">
+          <a href="#clinics" onClick={(e) => { if (profileRoute.isProfilePage) { e.preventDefault(); navigateToDashboardSection('#clinics') } }}>Clinics</a>
+          <a href="#specialties" onClick={(e) => { if (profileRoute.isProfilePage) { e.preventDefault(); navigateToDashboardSection('#specialties') } }}>Specialities</a>
+          <a href="#my-appointments" onClick={(e) => { if (profileRoute.isProfilePage) { e.preventDefault(); navigateToDashboardSection('#my-appointments') } }}>
             {appointmentActor.isClinicAdmin ? 'Clinic Admin Portal' : appointmentActor.isDoctor ? 'Doctor Workspace' : 'My Appointments'}
           </a>
-          <a href="#join-doctor">Join as Doctor</a>
-          <a href="#about">About</a>
+          {user && (
+            <a
+              href={getProfileHashForRole(currentRole)}
+              className={profileRoute.isProfilePage ? 'nav-link-active' : ''}
+              aria-current={profileRoute.isProfilePage ? 'page' : undefined}
+              onClick={(e) => { e.preventDefault(); openProfilePage(currentRole) }}
+            >
+              Profile
+            </a>
+          )}
+          <a href="#join-doctor" onClick={(e) => { if (profileRoute.isProfilePage) { e.preventDefault(); navigateToDashboardSection('#join-doctor') } }}>Join as Doctor</a>
+          <a href="#about" onClick={(e) => { if (profileRoute.isProfilePage) { e.preventDefault(); navigateToDashboardSection('#about') } }}>About</a>
         </nav>
         <div className="header-actions">
           {user ? (
@@ -869,7 +914,14 @@ function App() {
               </a>
               <a
                 href="#my-appointments"
-                onClick={() => setMobileNavOpen(false)}
+                onClick={(e) => {
+                  if (profileRoute.isProfilePage) {
+                    e.preventDefault()
+                    navigateToDashboardSection('#my-appointments')
+                  } else {
+                    setMobileNavOpen(false)
+                  }
+                }}
               >
                 {appointmentActor.isClinicAdmin
                   ? 'Clinic Admin Portal'
@@ -877,6 +929,17 @@ function App() {
                     ? 'Doctor Workspace'
                     : 'My Appointments'}
               </a>
+              {user && (
+                <a
+                  href={getProfileHashForRole(currentRole)}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    openProfilePage(currentRole)
+                  }}
+                >
+                  Profile
+                </a>
+              )}
               <a
                 href="#join-doctor"
                 onClick={() => setMobileNavOpen(false)}
@@ -982,6 +1045,63 @@ function App() {
         </div>
       )}
       <main id="main-content" tabIndex="-1">
+        {user && profileRoute.isProfilePage ? (
+          appointmentsLoading && !appointmentActor.isPatient && !appointmentActor.isDoctor && !appointmentActor.isClinicAdmin ? (
+            <section className="profile-page-shell" aria-busy="true">
+              <div className="profile-section-card">
+                <p className="appointment-state">Loading profile…</p>
+              </div>
+            </section>
+          ) : !profileRoute.authorized ? (
+            <section className="profile-page-shell" aria-labelledby="profile-unauthorized-heading">
+              <div className="profile-section-card">
+                <h1 id="profile-unauthorized-heading">Profile Access Restricted</h1>
+                <p className="booking-feedback error" role="alert">
+                  You are not authorized to view another role&apos;s profile page.
+                </p>
+                <div className="profile-form-actions">
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    onClick={() => openProfilePage(currentRole)}
+                  >
+                    Open My Profile
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={() => navigateToDashboardSection('#my-appointments')}
+                  >
+                    Back to Dashboard
+                  </button>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <RoleProfilePage
+              role={profileRoute.resolvedRole}
+              user={user}
+              appointments={myAppointments}
+              appointmentsLoading={appointmentsLoading}
+              appointmentsError={appointmentsError}
+              pendingAffiliations={pendingAffiliations}
+              onProfileUpdated={(updated) => {
+                setUser((prev) => (prev ? {
+                  ...prev,
+                  user_metadata: {
+                    ...prev.user_metadata,
+                    full_name: updated.fullName,
+                    phone_e164: updated.phoneE164,
+                    phone: updated.phoneE164,
+                  },
+                } : prev))
+              }}
+              onNavigateDashboard={() => navigateToDashboardSection('#clinics')}
+              onNavigateAppointments={() => navigateToDashboardSection('#my-appointments')}
+            />
+          )
+        ) : (
+        <>
         {!user ? (
           /* Split-Screen Action Hero (Public Landing Page) */
           <section className="hero-section">
@@ -1078,10 +1198,7 @@ function App() {
             doctorProfile={doctorProfile}
             doctorAffiliations={doctorAffiliations}
             pendingAffiliations={pendingAffiliations}
-            onOpenProfile={() => {
-              setShowPatientProfile(true)
-              document.getElementById('patient-profile-section')?.scrollIntoView({ behavior: 'smooth' })
-            }}
+            onOpenProfile={() => openProfilePage(currentRole)}
           />
         )}
 
@@ -1332,17 +1449,6 @@ function App() {
                     : 'Your appointments'}
               </h2>
             </div>
-            {!appointmentActor.isClinicAdmin && !appointmentActor.isDoctor && user && (
-              <div className="section-heading-action">
-                <button
-                  type="button"
-                  className={`button button-small ${showPatientProfile ? 'button-primary' : 'button-outline'}`}
-                  onClick={() => setShowPatientProfile((prev) => !prev)}
-                >
-                  <User size={15} /> {showPatientProfile ? 'Hide Profile' : 'Manage Profile'}
-                </button>
-              </div>
-            )}
             <p>
               {appointmentActor.isClinicAdmin
                 ? 'Manage clinic operating hours, booking confirmation policies, doctor affiliations, and operations.'
@@ -1398,25 +1504,6 @@ function App() {
                 />
               ) : (
                 <>
-                  <div id="patient-profile-section">
-                    {showPatientProfile && (
-                      <PatientProfilePanel
-                        user={user}
-                        onClose={() => setShowPatientProfile(false)}
-                        onProfileUpdated={(updated) => {
-                          setUser((prev) => (prev ? {
-                            ...prev,
-                            user_metadata: {
-                              ...prev.user_metadata,
-                              full_name: updated.fullName,
-                              phone: updated.phoneE164,
-                            },
-                          } : prev))
-                        }}
-                      />
-                    )}
-                  </div>
-
                   <div className="email-notification-notice patient-email-notice">
                     <div className="notice-icon-box">
                       <EnvelopeSimple size={20} weight="bold" />
@@ -1642,6 +1729,8 @@ function App() {
           </div>
           <a className="button button-light" href="#clinics">Explore clinic directory <ArrowRight size={18} /></a>
         </section>
+        </>
+        )}
       </main>
       </>
 

@@ -52,6 +52,15 @@ export default function AuthenticatedDashboardHeader({
               <a href="#my-appointments" className="button button-primary button-small">
                 Open Admin Portal <ArrowRight size={15} />
               </a>
+              {onOpenProfile && (
+                <button
+                  type="button"
+                  className="button button-outline button-small"
+                  onClick={onOpenProfile}
+                >
+                  <User size={15} /> Profile
+                </button>
+              )}
               <a href="#clinics" className="button button-outline button-small">
                 <Buildings size={15} /> Directory Listing
               </a>
@@ -127,6 +136,15 @@ export default function AuthenticatedDashboardHeader({
               <a href="#my-appointments" className="button button-primary button-small">
                 Doctor Workspace <ArrowRight size={15} />
               </a>
+              {onOpenProfile && (
+                <button
+                  type="button"
+                  className="button button-outline button-small"
+                  onClick={onOpenProfile}
+                >
+                  <User size={15} /> Profile
+                </button>
+              )}
               <a href="#join-doctor" className="button button-outline button-small">
                 <Buildings size={15} /> Affiliation Status
               </a>

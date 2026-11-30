@@ -221,3 +221,65 @@ test("6. Patient Profile - returns 503 when database access is unconfigured", as
     assert.equal(bodyPut.error.code, "DATABASE_NOT_CONFIGURED");
   });
 });
+
+test("7. Patient Profile - GET sets private no-store cache headers and PUT accepts unchanged profile details", async () => {
+  const existingProfile = {
+    id: "pat-uuid-001",
+    full_name: "Akash Prabhu",
+    email: "patient@example.com",
+    phone_e164: "+919876543210",
+    is_active: true,
+    updated_at: "2026-11-30T10:00:00Z",
+  };
+  let rpcCalls = 0;
+
+  const app = createApp({
+    verifyAccessToken: async () => ({
+      user: { id: "pat-uuid-001", email: "patient@example.com" },
+      error: null,
+    }),
+    createRpcClient: () => ({
+      from: (table) => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: table === "patients"
+                ? { ...existingProfile, id: "patient-rec-001", profile_id: "pat-uuid-001" }
+                : existingProfile,
+              error: null,
+            }),
+          }),
+        }),
+      }),
+      rpc: async (name, params) => {
+        if (name === "bootstrap_patient_profile") {
+          rpcCalls += 1;
+          assert.equal(params.p_full_name, "Akash Prabhu");
+          assert.equal(params.p_phone_e164, "+919876543210");
+          return { data: "patient-rec-001", error: null };
+        }
+        return { data: null, error: null };
+      },
+    }),
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const resGet = await fetch(`${baseUrl}/api/v1/patient/profile`, {
+      headers: { Authorization: "Bearer token" },
+    });
+    assert.equal(resGet.status, 200);
+    assert.equal(resGet.headers.get("cache-control"), "private, no-store");
+
+    const resPut = await fetch(`${baseUrl}/api/v1/patient/profile`, {
+      method: "PUT",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ fullName: "Akash Prabhu", phoneE164: "+919876543210" }),
+    });
+    assert.equal(resPut.status, 200);
+    const bodyPut = await resPut.json();
+    assert.equal(bodyPut.success, true);
+    assert.equal(bodyPut.data.fullName, "Akash Prabhu");
+    assert.equal(bodyPut.data.phoneE164, "+919876543210");
+    assert.equal(rpcCalls, 1);
+  });
+});

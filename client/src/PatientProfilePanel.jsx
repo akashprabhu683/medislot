@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiRequest } from "./lib/api.js";
+import { fetchPatientProfile, savePatientProfile } from "./lib/patientProfileApi.js";
 import {
   CheckCircle,
   EnvelopeSimple,
@@ -11,8 +11,10 @@ import {
 
 export default function PatientProfilePanel({ user, onProfileUpdated, onClose }) {
   const [profile, setProfile] = useState(null);
-  const [fullName, setFullName] = useState("");
-  const [phoneE164, setPhoneE164] = useState("");
+  const [fullName, setFullName] = useState(() => user?.user_metadata?.full_name || "");
+  const [phoneE164, setPhoneE164] = useState(
+    () => user?.user_metadata?.phone_e164 || user?.user_metadata?.phone || "",
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -24,12 +26,12 @@ export default function PatientProfilePanel({ user, onProfileUpdated, onClose })
       setLoading(true);
       setError("");
       try {
-        const res = await apiRequest("/api/v1/patient/profile");
+        const profileData = await fetchPatientProfile();
         if (cancelled) return;
-        if (res.success && res.data) {
-          setProfile(res.data);
-          setFullName(res.data.fullName || user?.user_metadata?.full_name || "");
-          setPhoneE164(res.data.phoneE164 || user?.user_metadata?.phone_e164 || "");
+        if (profileData) {
+          setProfile(profileData);
+          if (profileData.fullName) setFullName(profileData.fullName);
+          if (profileData.phoneE164) setPhoneE164(profileData.phoneE164);
         }
       } catch (err) {
         if (!cancelled) {
@@ -43,7 +45,7 @@ export default function PatientProfilePanel({ user, onProfileUpdated, onClose })
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user?.id]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -64,26 +66,22 @@ export default function PatientProfilePanel({ user, onProfileUpdated, onClose })
 
     setSaving(true);
     try {
-      const res = await apiRequest("/api/v1/patient/profile", {
-        method: "PUT",
-        body: JSON.stringify({
-          fullName: trimmedName,
-          phoneE164: trimmedPhone,
-        }),
+      const updated = await savePatientProfile({
+        fullName: trimmedName,
+        phoneE164: trimmedPhone,
       });
 
-      if (res.success) {
-        setMessage("Profile updated successfully!");
-        setProfile((prev) => ({
-          ...prev,
-          fullName: trimmedName,
-          phoneE164: trimmedPhone,
-        }));
-        if (typeof onProfileUpdated === "function") {
-          onProfileUpdated({ fullName: trimmedName, phoneE164: trimmedPhone });
-        }
-      } else {
-        setError(res.error?.message || "Failed to update profile.");
+      const resolvedName = updated?.fullName ?? trimmedName;
+      const resolvedPhone = updated?.phoneE164 ?? trimmedPhone;
+      setMessage("Profile updated successfully!");
+      setProfile((prev) => ({
+        ...prev,
+        ...(updated && typeof updated === "object" ? updated : {}),
+        fullName: resolvedName,
+        phoneE164: resolvedPhone,
+      }));
+      if (typeof onProfileUpdated === "function") {
+        onProfileUpdated({ fullName: resolvedName, phoneE164: resolvedPhone });
       }
     } catch (err) {
       setError(err?.message || "Failed to update profile. Please try again.");

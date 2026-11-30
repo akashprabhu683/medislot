@@ -12,6 +12,8 @@ import { createDoctorOnboardingRouter } from "./routes/doctorOnboarding.js";
 import { createScheduleManagementRouter } from "./routes/scheduleManagement.js";
 import { createClinicAnalyticsRouter } from "./routes/clinicAnalytics.js";
 import { createPatientProfileRouter } from "./routes/patientProfile.js";
+import { createDoctorProfileRouter } from "./routes/doctorProfile.js";
+import { createClinicAdminProfileRouter } from "./routes/clinicAdminProfile.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
 import { createAuthenticate } from "./middleware/authenticate.js";
 import { createSupabaseRpcClient } from "./lib/supabase.js";
@@ -110,6 +112,14 @@ export function createApp({
   const authenticate = createAuthenticate({ verifyAccessToken });
 
   app.use("/api/v1/patient/profile", createPatientProfileRouter({
+    verifyAccessToken,
+    createRpcClient: rpcClientFactory,
+  }));
+  app.use("/api/v1/doctor/profile", createDoctorProfileRouter({
+    verifyAccessToken,
+    createRpcClient: rpcClientFactory,
+  }));
+  app.use("/api/v1/clinic-admin/profile", createClinicAdminProfileRouter({
     verifyAccessToken,
     createRpcClient: rpcClientFactory,
   }));
