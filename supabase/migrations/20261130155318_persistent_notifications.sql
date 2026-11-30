@@ -61,3 +61,6 @@ $$;
 
 revoke all on function public.mark_all_notifications_read() from public;
 grant execute on function public.mark_all_notifications_read() to authenticated;
+
+-- Remove the inherited anonymous EXECUTE grant on this RPC.
+revoke execute on function public.mark_all_notifications_read() from anon;
