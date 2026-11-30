@@ -81,11 +81,13 @@ No external commercial codebases or third-party proprietary frameworks were util
   15. `20261108060000_clinic_booking_policy_management.sql`: Clinic booking policy and cancellation threshold configuration.
   16. `20261108070000_clinic_admin_analytics.sql`: Baseline clinic appointment analytics.
   17. `20261108080000_doctor_clinic_scheduling_defaults.sql`: Affiliation defaults and duration inheritance.
-  18. `20261108090000_doctor_breaks_and_unavailability.sql`: Doctor break intervals and date unavailability RPCs.
-  19. `20261108100000_clinic_admin_doctor_management.sql`: Doctor roster listing, active toggle, and service management.
-  20. `20261108110000_clinic_admin_appointment_assignment.sql`: Administrative appointment reassignment (`reassign_appointment`).
-  21. `20261108120000_clinic_admin_comprehensive_analytics.sql`: Comprehensive analytics RPC (`get_clinic_admin_comprehensive_analytics`).
-  22. `20261108130000_persistent_notifications.sql`: Persistent `notifications` table, RLS policies, and column-level update security.
+  18. `20261115144718_harden_anonymous_rpc_execution.sql`: Revoke anonymous/public access to admin RPCs; retain slot lookup access.
+  19. `20261115144749_secure_public_discovery_view_barriers.sql`: Enable `security_barrier` on all public discovery views.
+  20. `20261127075001_doctor_breaks_and_unavailability.sql`: Doctor break intervals and date unavailability RPCs.
+  21. `20261127103541_clinic_admin_doctor_management.sql`: Doctor roster listing, active toggle, and service management.
+  22. `20261128073959_clinic_admin_appointment_assignment.sql`: Administrative appointment reassignment (`reassign_appointment`).
+  23. `20261130160000_clinic_admin_comprehensive_analytics.sql`: Comprehensive analytics RPC (`get_clinic_admin_analytics`) with 3-param signature including optional clinic filter. *(Pending)*
+  24. `20261130170000_persistent_notifications.sql`: Persistent `notifications` table, RLS policies, and column-level update security. *(Pending)*
 
 ### 2.6 Testing, Verification & Quality Assurance
 - **Automated Backend Test Suites (`server/test/`)**: Developed 18 native Node.js test suites containing **161 test cases** with a 100% pass rate:
@@ -112,5 +114,5 @@ To maintain absolute academic and professional integrity:
 - **Persistent In-App Notifications**: The UI implements initial mount loading and manual refresh on bell click; it does not currently use continuous WebSocket subscriptions (Supabase Realtime).
 - **Transactional Email Deliverability**: Brevo SMTP integration is fully implemented and tested. However, delivery to external user inboxes is subject to recipient mail server spam filters and provider domain verification; inbox delivery is not guaranteed for arbitrary email addresses.
 - **Accessibility Standards**: Accessible modal dialog patterns, focus trapping, Escape dismissal, and return focus restoration have been implemented for key dialogs, but full WCAG 2.1 AA compliance certification has not been audited.
-- **Hosted Database Migration**: Migration `20261108130000_persistent_notifications.sql` is fully verified against local PostgreSQL 17 clusters, but has not yet been applied to the hosted Supabase instance.
+- **Hosted Database Migration**: Migrations `20261130160000_clinic_admin_comprehensive_analytics.sql` and `20261130170000_persistent_notifications.sql` are fully verified against local PostgreSQL 17 clusters, but have not yet been applied to the hosted Supabase instance.
 - **Branch Status**: Branch `feat/patient-experience-and-operations` contains verified local changes that have not yet been committed, pushed, or deployed to production hosting.

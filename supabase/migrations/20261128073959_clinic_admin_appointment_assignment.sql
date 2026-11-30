@@ -294,4 +294,4 @@ grant execute on function public.reassign_appointment(uuid, uuid, text, uuid) to
 comment on function public.reassign_appointment(uuid, uuid, text, uuid)
   is 'Allows clinic administrators to assign or reassign an appointment to an eligible doctor at the clinic.';
 
-commit;
+commit;;

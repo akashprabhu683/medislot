@@ -18,6 +18,14 @@ create or replace function auth.uid() returns uuid
 language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+-- Test-only compatibility stub for Supabase's managed event-trigger function
+-- referenced by 20261115144718_harden_anonymous_rpc_execution.sql.
+create or replace function public.rls_auto_enable() returns event_trigger
+language plpgsql as $$
+begin
+  null;
+end;
+$$;
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then

@@ -17,6 +17,14 @@ create or replace function auth.uid() returns uuid
 language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+-- Test-only compatibility stub for Supabase's managed event-trigger function
+-- referenced by 20261115144718_harden_anonymous_rpc_execution.sql.
+create or replace function public.rls_auto_enable() returns event_trigger
+language plpgsql as $$
+begin
+  null;
+end;
+$$;
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then
@@ -42,14 +50,15 @@ do $$
 declare
   actual_count integer;
   rls_count integer;
-  expected_count constant integer := 29;
+  -- 29 core schema tables + public.notifications = 30 public base tables
+  expected_count constant integer := 30;
 begin
   select count(*) into actual_count
   from information_schema.tables
   where table_schema = 'public' and table_type = 'BASE TABLE';
 
   if actual_count <> expected_count then
-    raise exception 'Expected % core tables, found %', expected_count, actual_count;
+    raise exception 'Expected % public base tables, found %', expected_count, actual_count;
   end if;
 
   select count(*) into rls_count
@@ -61,6 +70,7 @@ begin
     raise exception 'Expected RLS on % tables, found %', expected_count, rls_count;
   end if;
 
+  -- Remaining deferred tables (notifications was implemented in 20261130170000_persistent_notifications.sql)
   if exists (
     select 1 from information_schema.tables
     where table_schema = 'public'
@@ -68,7 +78,7 @@ begin
         'organizations', 'organization_admins', 'clinic_contacts',
         'clinic_facilities', 'doctor_documents',
         'doctor_verification_requests', 'doctor_clinic_service_schedules',
-        'notifications', 'notification_logs', 'clinic_reminder_settings',
+        'notification_logs', 'clinic_reminder_settings',
         'clinic_reminder_intervals', 'appointment_waitlist',
         'waitlist_offers', 'doctor_reviews', 'clinic_reviews'
       )

@@ -206,32 +206,34 @@ The complete physical schema (30 relational tables + Supabase Auth) is documente
 - **Complete Schema Specification**: [`docs/DATABASE-SCHEMA.md`](docs/DATABASE-SCHEMA.md)
 
 ### Version-Controlled Migrations (`supabase/migrations/`)
-The database schema consists of 22 linear migrations:
+The database schema consists of 24 migrations (22 applied to hosted Supabase, 2 pending):
 
-| # | Migration File | Core Functionality |
-|---|---|---|
-| 1 | `20261107170000_week01_core_schema.sql` | 29 core tables, relationships, enums, triggers, and foreign keys |
-| 2 | `20261107173000_week01_rls_and_public_discovery.sql` | RLS baseline and discovery views (`public_clinics`, `public_doctor_clinics`, `public_doctor_services`) |
-| 3 | `20261107180000_patient_bootstrap.sql` | Patient profile creation RPC (`bootstrap_patient_profile`) |
-| 4 | `20261107190000_doctor_and_admin_onboarding.sql` | Doctor application and clinic admin onboarding |
-| 5 | `20261107200000_service_availability.sql` | Availability generation RPC (`get_service_availability`) |
-| 6 | `20261107210000_create_appointment_command.sql` | Atomic booking RPC (`create_appointment`) with row locks |
-| 7 | `20261107220000_appointment_approval_and_rejection.sql` | Doctor appointment approval and rejection RPCs |
-| 8 | `20261107230000_appointment_cancellation.sql` | Patient and admin cancellation RPC (`cancel_appointment`) |
-| 9 | `20261108000000_appointment_completion_and_no_show.sql` | Completion and 15-minute gated no-show RPCs |
-| 10 | `20261108010000_appointment_rescheduling.sql` | Atomic linked appointment rescheduling (`reschedule_appointment`) |
-| 11 | `20261108020000_pending_appointment_expiry_worker.sql` | Expiry worker RPC for stale pending appointment requests |
-| 12 | `20261108030000_doctor_affiliation_review.sql` | Clinic admin doctor affiliation review (`review_doctor_affiliation`) |
-| 13 | `20261108040000_schedule_management_commands.sql` | Clinic operating hours and doctor weekly schedule commands |
-| 14 | `20261108050000_schedule_management_context.sql` | Authorized schedule target context resolution |
-| 15 | `20261108060000_clinic_booking_policy_management.sql` | Booking policy and cancellation cutoff configuration |
-| 16 | `20261108070000_clinic_admin_analytics.sql` | Baseline clinic appointment analytics |
-| 17 | `20261108080000_doctor_clinic_scheduling_defaults.sql` | Scheduling default intervals and duration inheritance |
-| 18 | `20261108090000_doctor_breaks_and_unavailability.sql` | Doctor break intervals and date unavailability RPCs |
-| 19 | `20261108100000_clinic_admin_doctor_management.sql` | Doctor roster listing, active status toggle, and service fee/duration updates |
-| 20 | `20261108110000_clinic_admin_appointment_assignment.sql` | Administrative appointment reassignment (`reassign_appointment`) |
-| 21 | `20261108120000_clinic_admin_comprehensive_analytics.sql` | Comprehensive analytics RPC (`get_clinic_admin_comprehensive_analytics`) |
-| 22 | `20261108130000_persistent_notifications.sql` | Persistent `notifications` table, RLS, and column-level update grant |
+| # | Migration File | Status | Core Functionality |
+|---|---|---|---|
+| 1 | `20261107170000_week01_core_schema.sql` | Applied | 29 core tables, relationships, enums, triggers, and foreign keys |
+| 2 | `20261107173000_week01_rls_and_public_discovery.sql` | Applied | RLS baseline and discovery views (`public_clinics`, `public_doctor_clinics`, `public_doctor_services`) |
+| 3 | `20261107180000_patient_bootstrap.sql` | Applied | Patient profile creation RPC (`bootstrap_patient_profile`) |
+| 4 | `20261107190000_doctor_and_admin_onboarding.sql` | Applied | Doctor application and clinic admin onboarding |
+| 5 | `20261107200000_service_availability.sql` | Applied | Availability generation RPC (`get_service_availability`) |
+| 6 | `20261107210000_create_appointment_command.sql` | Applied | Atomic booking RPC (`create_appointment`) with row locks |
+| 7 | `20261107220000_appointment_approval_and_rejection.sql` | Applied | Doctor appointment approval and rejection RPCs |
+| 8 | `20261107230000_appointment_cancellation.sql` | Applied | Patient and admin cancellation RPC (`cancel_appointment`) |
+| 9 | `20261108000000_appointment_completion_and_no_show.sql` | Applied | Completion and 15-minute gated no-show RPCs |
+| 10 | `20261108010000_appointment_rescheduling.sql` | Applied | Atomic linked appointment rescheduling (`reschedule_appointment`) |
+| 11 | `20261108020000_pending_appointment_expiry_worker.sql` | Applied | Expiry worker RPC for stale pending appointment requests |
+| 12 | `20261108030000_doctor_affiliation_review.sql` | Applied | Clinic admin doctor affiliation review (`review_doctor_affiliation`) |
+| 13 | `20261108040000_schedule_management_commands.sql` | Applied | Clinic operating hours and doctor weekly schedule commands |
+| 14 | `20261108050000_schedule_management_context.sql` | Applied | Authorized schedule target context resolution |
+| 15 | `20261108060000_clinic_booking_policy_management.sql` | Applied | Booking policy and cancellation cutoff configuration |
+| 16 | `20261108070000_clinic_admin_analytics.sql` | Applied | Baseline clinic appointment analytics |
+| 17 | `20261108080000_doctor_clinic_scheduling_defaults.sql` | Applied | Scheduling default intervals and duration inheritance |
+| 18 | `20261115144718_harden_anonymous_rpc_execution.sql` | Applied | Revoke anonymous/public access to admin RPCs; retain slot lookup access |
+| 19 | `20261115144749_secure_public_discovery_view_barriers.sql` | Applied | Enable `security_barrier` on all public discovery views |
+| 20 | `20261127075001_doctor_breaks_and_unavailability.sql` | Applied | Doctor break intervals and date unavailability RPCs |
+| 21 | `20261127103541_clinic_admin_doctor_management.sql` | Applied | Doctor roster listing, active status toggle, and service fee/duration updates |
+| 22 | `20261128073959_clinic_admin_appointment_assignment.sql` | Applied | Administrative appointment reassignment (`reassign_appointment`) |
+| 23 | `20261130160000_clinic_admin_comprehensive_analytics.sql` | **Pending** | Comprehensive analytics RPC (`get_clinic_admin_analytics`) with 3-param signature |
+| 24 | `20261130170000_persistent_notifications.sql` | **Pending** | Persistent `notifications` table, RLS, and column-level update grant |
 
 ---
 
@@ -383,7 +385,7 @@ To maintain academic and professional engineering integrity, the following limit
 1. **Persistent Notifications UI Transport**: In-app notifications refresh upon initial header load and upon clicking the notification bell icon. They do not use Supabase Realtime WebSocket subscriptions or unprompted background interval polling.
 2. **Transactional Email Deliverability**: SMTP delivery is configured via Brevo SMTP and tested in code. However, delivery to real external inboxes depends on sender domain verification (SPF/DKIM/DMARC) and recipient provider reputation; inbox placement is not guaranteed for arbitrary external addresses.
 3. **Accessibility (a11y) Scope**: Accessible modal dialog patterns, focus trapping, Escape key dismissal, scroll locking, and return-focus restoration have been implemented for key dialogs. However, full WCAG 2.1 AA certification has not been audited.
-4. **Pending Migration Deployment**: Migration `20261108130000_persistent_notifications.sql` has been validated against local PostgreSQL 17 test clusters, but has **not yet been applied to the hosted Supabase database**.
+4. **Pending Migration Deployment**: Migrations `20261130160000_clinic_admin_comprehensive_analytics.sql` and `20261130170000_persistent_notifications.sql` have been validated against local PostgreSQL 17 test clusters, but have **not yet been applied to the hosted Supabase database**.
 5. **Branch Deployment Status**: Branch `feat/patient-experience-and-operations` is an active development branch; changes are not yet merged to `main` or deployed to Render/Vercel.
 6. **Synthetic Demo Data**: The system is provisioned with synthetic demonstration records (`Metro Health Center`, `Sunrise Specialty Clinic`, `Dr. Anita Sharma`, `Dr. Rajesh Patel`). No real patient health information (PHI) is contained in the repository.
 

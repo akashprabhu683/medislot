@@ -1,4 +1,4 @@
--- Persistent In-App Notifications for Patients, Doctors, and Clinic Admins
+﻿-- Persistent In-App Notifications for Patients, Doctors, and Clinic Admins
 -- Migration: 20261108130000_persistent_notifications.sql
 
 create table public.notifications (

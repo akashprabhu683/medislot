@@ -268,4 +268,4 @@ grant execute on function public.manage_doctor_clinic_service(uuid,numeric,integ
 comment on function public.manage_doctor_clinic_service(uuid,numeric,integer,integer,boolean)
   is 'Allows clinic administrators to update fee, duration, slot interval, and active status for doctor services in their clinics.';
 
-commit;
+commit;;
