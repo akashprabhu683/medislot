@@ -1,4 +1,4 @@
-﻿-- Persistent In-App Notifications for Patients, Doctors, and Clinic Admins
+-- Persistent In-App Notifications for Patients, Doctors, and Clinic Admins
 -- Migration: 20261108130000_persistent_notifications.sql
 
 create table public.notifications (
@@ -45,7 +45,7 @@ create or replace function public.mark_all_notifications_read()
 returns integer
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   v_count integer;
