@@ -15,9 +15,21 @@ Status: **Authentication, availability, appointment lifecycle, schedule-manageme
 
 ## Available endpoints
 
-### `GET /api/v1/clinic-admin/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD`
+### `GET /api/v1/clinic-admin/analytics`
 
-Clinic-admin-only appointment status aggregates for clinics assigned to the authenticated administrator. Each clinic's range is interpreted using its own IANA timezone. The inclusive range may not exceed 93 calendar days. Returns total appointments and pending, confirmed, completed, cancelled, rejected, expired, rescheduled and no-show counts; it does not expose patient-level records.
+Comprehensive appointment analytics for clinics administered by the authenticated caller. Supports date filtering (max 93 days), clinic scoping, and doctor-level metrics with search, pagination, and sorting.
+
+### `GET /api/v1/clinic-admin/patients`
+
+Clinic-scoped patient directory for administered clinics with appointment counts and last appointment dates.
+
+### `GET /api/v1/patient/profile` and `PUT /api/v1/patient/profile`
+
+Patient self-service profile management. The GET endpoint returns profile attributes for the authenticated patient. The PUT endpoint atomically synchronizes `public.profiles` and `public.patients` with validated full name and E.164 phone number via `bootstrap_patient_profile`. Email is immutable and selected directly from `auth.users`.
+
+### `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id`, `POST /api/v1/notifications/read-all`
+
+Persistent in-app notifications. Read access is constrained to the authenticated caller's profile via RLS (`profile_id = auth.uid()`). Updates are restricted by column-level grants (`is_read`, `read_at`), preventing tampering with notification content. Supports unread filtering, pagination, single-item read marking, and bulk mark-all-read.
 
 ### `GET /api/v1/health`
 
@@ -74,7 +86,7 @@ Requires `Authorization: Bearer <supabase_access_token>`. The API verifies the t
 
 ## Environment
 
-Copy `server/env.example` to `server/.env` and configure the Supabase URL and publishable key. Ordinary API requests use the publishable key plus the verified user's bearer token. `SUPABASE_SERVICE_ROLE_KEY` is optional and must be configured only on the server if you run the trusted expiry job; it must never be exposed through `VITE_*` or sent to browsers.
+Copy `server/env.example` to `server/.env` and configure the Supabase URL, publishable key, and optional Brevo SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME`). Ordinary API requests use the publishable key plus the verified user's bearer token. `SUPABASE_SERVICE_ROLE_KEY` is optional and must be configured only on the server if you run the trusted expiry job; it must never be exposed through `VITE_*` or sent to browsers.
 
 Copy `client/.env.example` to `client/.env` when configuring browser-side Supabase features. Browser variables must never contain a Supabase service-role key.
 
@@ -104,14 +116,14 @@ The Vite development server proxies `/api` to `http://localhost:5000`.
 
 ## Automated tests and CI
 
-The server test suite uses Node's built-in test runner and real ephemeral HTTP servers (51/51 automated integration tests passing). It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response, approved and rejected CORS origins (including preflight `PUT` methods), availability RPC, booking, cancellation, rescheduling, completion, no-show, doctor onboarding, affiliation reviews, schedule management, and lifecycle scenario behaviors.
+The server test suite uses Node's built-in test runner across 18 test suites (**161 / 161 automated backend tests passing, 100% pass rate**). It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response, approved and rejected CORS origins (including preflight `PUT` methods), availability RPC, booking, cancellation, rescheduling, completion, no-show, doctor onboarding, affiliation reviews, schedule management, patient profile management, in-app notifications, Brevo SMTP transactional email delivery, comprehensive analytics, and lifecycle scenario behaviors.
 
 GitHub Actions runs server tests, frontend ESLint and a client production build for pushes and pull requests targeting `main`.
 
 ## Database and lifecycle security
 
-The database command layer now implements authenticated patient booking, idempotency, doctor-wide advisory locking, 30-minute approval holds, approval/rejection, patient/admin cancellation, linked rescheduling, doctor completion, doctor/admin no-show, and a service-role-only pending expiry worker. Browser roles cannot directly mutate appointment lifecycle tables.
+The database command layer implements authenticated patient booking, idempotency, doctor-wide advisory locking, 30-minute approval holds, approval/rejection, patient/admin cancellation, linked rescheduling, doctor completion, 15-minute gated doctor/admin no-show, comprehensive clinic analytics, persistent in-app notifications, and a service-role-only pending expiry worker across 22 version-controlled linear migrations. Browser roles cannot directly mutate appointment lifecycle tables.
 
 The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
 
-The patient-facing client now supports live clinic discovery, service availability, booking, appointment history, cancellation and linked rescheduling. Users can submit doctor onboarding applications. Doctor and clinic-admin users see role-scoped appointment actions; clinic admins can review pending doctor affiliations. The weekly schedule editor is available to clinic administrators and approved doctors. Clinic administrators can also configure booking confirmation and cancellation cutoff policy and view clinic-scoped appointment analytics. Policy changes increment a version and affect new bookings only; existing appointment snapshots remain unchanged. Exception-date editing and recurring break editing remain deferred. Remaining work includes doctor/clinic-admin dashboards, full local Supabase/Docker validation, concurrency stress tests, and deployment configuration. DST ambiguous slots are returned as distinct instants so the client must preserve the chosen offset; nonexistent local wall-clock slots are excluded.
+The patient-facing client supports live clinic discovery, service availability, booking, appointment history, cancellation, linked rescheduling, self-service profile management, and persistent notifications. Doctors manage appointments, weekly working shifts with recurring break intervals, and unavailable dates. Clinic administrators manage doctor rosters, review affiliation applications, configure booking confirmation and cancellation policies, oversee appointments, perform administrative doctor reassignments, and analyze clinic operational metrics. Migration `20261108130000_persistent_notifications.sql` is locally validated on PostgreSQL 17 and ready for deployment on the hosted Supabase instance.

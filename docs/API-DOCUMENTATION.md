@@ -467,13 +467,18 @@ Returns the list of clinics administered by the authenticated clinic admin.
 ```
 
 #### `GET /api/v1/clinic-admin/analytics`
-Retrieves aggregated operational appointment analytics across a date range (maximum 93 days).
+Retrieves comprehensive operational appointment analytics across a date range (maximum 93 days), including facility overview, daily/weekly volume trends, and doctor performance metrics with pagination and sorting.
 
 - **Authentication**: Required (`Bearer <token>`)
 - **Required Role**: `clinic_admin`
 - **Query Parameters**:
   - `from` *(required, `YYYY-MM-DD`)*: Start date.
-  - `to` *(required, `YYYY-MM-DD`)*: End date.
+  - `to` *(required, `YYYY-MM-DD`)*: End date (must be on or after `from`, max 93 days).
+  - `clinicId` *(optional, UUID)*: Scope analytics to a single administered clinic.
+  - `doctorSearch` *(optional, string, max 100)*: Filter doctor-level metrics by doctor name.
+  - `sortBy` *(optional, enum: `appointments_desc`, `appointments_asc`, `name_asc`, `name_desc`, default: `appointments_desc`)*.
+  - `page` *(optional, integer >= 1, default: 1)*: Page number for doctor metrics.
+  - `limit` *(optional, integer 1–100, default: 10)*: Page size for doctor metrics.
 - **Success Response (200 OK)**:
 ```json
 {
@@ -483,13 +488,163 @@ Retrieves aggregated operational appointment analytics across a date range (maxi
       {
         "clinic_id": "c1111111-0000-4000-8000-000000000001",
         "clinic_name": "Metro Health Center",
+        "timezone": "Asia/Kolkata",
         "total_appointments": 42,
         "confirmed_count": 25,
         "completed_count": 12,
         "cancelled_count": 3,
         "no_show_count": 2
       }
+    ],
+    "overview": {
+      "total_appointments": 42,
+      "confirmed_appointments": 25,
+      "completed_appointments": 12,
+      "cancelled_appointments": 3,
+      "no_show_appointments": 2,
+      "pending_appointments": 0,
+      "completion_rate_pct": 75.0,
+      "total_active_doctors": 2,
+      "patients_with_appointment_history": 15
+    },
+    "doctors": [
+      {
+        "doctor_id": "3cfebd20-006e-4772-88dd-16e021a1ebf4",
+        "doctor_name": "Dr. Anita Sharma",
+        "clinic_id": "c1111111-0000-4000-8000-000000000001",
+        "clinic_name": "Metro Health Center",
+        "total_appointments": 28,
+        "completed_count": 8,
+        "cancelled_count": 2,
+        "no_show_count": 1
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 10,
+      "total_doctors": 2,
+      "total_pages": 1
+    }
+  }
+}
+```
+
+#### `GET /api/v1/clinic-admin/patients`
+Retrieves a paginated directory of patients who have booked appointments at clinics administered by the caller.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: `clinic_admin`
+- **Query Parameters**:
+  - `clinicId` *(optional, UUID)*: Filter by specific clinic.
+  - `search` *(optional, string, max 100)*: Search by patient full name or phone.
+  - `page` *(optional, integer >= 1, default: 1)*: Page number.
+  - `limit` *(optional, integer 1–100, default: 20)*: Page size.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "patients": [
+      {
+        "patient_id": "b1111111-0000-4000-8000-000000000001",
+        "full_name": "Rahul Verma",
+        "phone_number": "+919876543210",
+        "total_appointments": 3,
+        "last_appointment_date": "2026-11-20T10:00:00+05:30"
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 20,
+      "total": 1
+    }
+  }
+}
+```
+
+#### `GET /api/v1/clinic-admin/patients/:patientId/appointments`
+Retrieves appointment history for a given patient strictly scoped to clinics administered by the caller.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: `clinic_admin`
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "appointments": [
+      {
+        "id": "31000000-0000-4000-8000-000000000001",
+        "booking_reference": "MED-83F19A",
+        "scheduled_start_at": "2026-11-20T10:00:00+05:30",
+        "status": "completed",
+        "doctor_name": "Dr. Anita Sharma",
+        "service_name": "General Physician Consultation"
+      }
     ]
+  }
+}
+```
+
+#### `GET /api/v1/clinic-admin/specializations`
+Lists medical specializations associated with clinics administered by the caller.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: `clinic_admin`
+- **Query Parameters**:
+  - `clinicId` *(optional, UUID)*: Filter by clinic.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "specializations": [
+      {
+        "id": "e1111111-0000-4000-8000-000000000001",
+        "name": "General Medicine",
+        "clinic_id": "c1111111-0000-4000-8000-000000000001"
+      }
+    ]
+  }
+}
+```
+
+#### `POST /api/v1/clinic-admin/specializations`
+Associates a medical specialization with an administered clinic.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: `clinic_admin`
+- **Request Body**:
+```json
+{
+  "clinicId": "c1111111-0000-4000-8000-000000000001",
+  "specializationId": "e1111111-0000-4000-8000-000000000002"
+}
+```
+- **Success Response (201 Created)**:
+```json
+{
+  "success": true,
+  "data": {
+    "clinic_id": "c1111111-0000-4000-8000-000000000001",
+    "specialization_id": "e1111111-0000-4000-8000-000000000002"
+  }
+}
+```
+
+#### `DELETE /api/v1/clinic-admin/specializations/:specializationId`
+Dissociates a specialization from a clinic. Fails if active doctor services exist for that specialization at the clinic.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: `clinic_admin`
+- **Query Parameters**:
+  - `clinicId` *(required, UUID)*: The clinic ID.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "removed": true
   }
 }
 ```
@@ -875,3 +1030,144 @@ Reassigns an existing pending or confirmed appointment to another eligible docto
   - `404 APPOINTMENT_NOT_FOUND`: Appointment ID not found.
   - `409 INVALID_APPOINTMENT_STATE`: Appointment status is not `pending` or `confirmed`.
   - `409 SLOT_UNAVAILABLE`: Target doctor is unavailable at the scheduled appointment time.
+
+---
+
+### 3.10 Patient Profile Management
+
+#### `GET /api/v1/patient/profile`
+Retrieves the profile and patient account attributes for the authenticated caller.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: `patient`
+- **Query Parameters**: None
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "profile_id": "b1111111-0000-4000-8000-000000000001",
+    "full_name": "Rahul Verma",
+    "email": "patient.demo@example.medislot.test",
+    "phone_number": "+919876543210",
+    "date_of_birth": null,
+    "gender": null,
+    "emergency_contact": null
+  }
+}
+```
+- **Error Responses**:
+  - `401 AUTH_REQUIRED`: Missing or invalid token.
+  - `403 FORBIDDEN`: Caller does not possess the `patient` role.
+  - `404 PATIENT_PROFILE_NOT_FOUND`: Patient record not yet bootstrapped.
+
+#### `PUT /api/v1/patient/profile`
+Updates patient profile attributes (full name, phone number) with atomic consistency across `public.profiles` and `public.patients` via the `bootstrap_patient_profile` database RPC. The email address is immutable and drawn directly from `auth.users`.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: `patient`
+- **Request Body**:
+```json
+{
+  "fullName": "Rahul Verma",
+  "phoneNumber": "+919876543210"
+}
+```
+- **Field Constraints**:
+  - `fullName`: String, 2 to 100 characters.
+  - `phoneNumber`: String, E.164 international format (e.g. `+919876543210`).
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "profile_id": "b1111111-0000-4000-8000-000000000001",
+    "full_name": "Rahul Verma",
+    "email": "patient.demo@example.medislot.test",
+    "phone_number": "+919876543210"
+  }
+}
+```
+- **Error Responses**:
+  - `400 INVALID_PROFILE_PAYLOAD`: Validation error on full name or phone number format.
+  - `401 AUTH_REQUIRED`: Missing or invalid token.
+  - `403 FORBIDDEN`: Caller is not a patient.
+
+---
+
+### 3.11 Persistent In-App Notifications
+
+#### `GET /api/v1/notifications`
+Retrieves persistent in-app notifications for the authenticated user, filtered by their `auth.uid()` via Row-Level Security.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Required Role**: Any authenticated user (`patient`, `doctor`, `clinic_admin`)
+- **Query Parameters**:
+  - `limit` *(optional, integer 1–100, default: 20)*: Maximum notifications to return.
+  - `unreadOnly` *(optional, boolean, default: false)*: Filter to unread notifications only.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "notifications": [
+      {
+        "id": "90000000-0000-4000-8000-000000000001",
+        "profile_id": "b1111111-0000-4000-8000-000000000001",
+        "role": "patient",
+        "type": "appointment_confirmed",
+        "title": "Appointment Confirmed",
+        "message": "Your appointment #MED-83F19A with Dr. Anita Sharma is confirmed for 2026-11-30 10:00 AM.",
+        "appointment_id": "31000000-0000-4000-8000-000000000001",
+        "booking_reference": "MED-83F19A",
+        "is_read": false,
+        "created_at": "2026-11-28T09:30:00.000Z",
+        "read_at": null
+      }
+    ],
+    "unread_count": 1
+  }
+}
+```
+
+#### `PATCH /api/v1/notifications/:id`
+Updates the read state of an individual notification. Protected by column-level database permissions (`GRANT UPDATE (is_read, read_at)`).
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Path Parameters**:
+  - `id` *(UUID)*: Notification ID.
+- **Request Body**:
+```json
+{
+  "isRead": true
+}
+```
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "90000000-0000-4000-8000-000000000001",
+    "is_read": true,
+    "read_at": "2026-11-28T09:35:00.000Z"
+  }
+}
+```
+- **Error Responses**:
+  - `400 INVALID_REQUEST`: Missing `isRead` boolean.
+  - `404 NOT_FOUND`: Notification not found or belongs to another user.
+
+#### `POST /api/v1/notifications/read-all`
+Marks all unread notifications for the authenticated caller as read in a single operation.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Request Body**: Empty or `{}`
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "marked_read": true
+  }
+}
+```

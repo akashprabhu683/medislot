@@ -16,6 +16,7 @@ export default function AuthenticatedDashboardHeader({
   doctorProfile = null,
   doctorAffiliations = [],
   pendingAffiliations = [],
+  onOpenProfile = null,
 }) {
   const isClinicAdmin = Boolean(appointmentActor?.isClinicAdmin);
   const isDoctor = Boolean(appointmentActor?.isDoctor);
@@ -223,6 +224,15 @@ export default function AuthenticatedDashboardHeader({
             </p>
           </div>
           <div className="auth-header-actions">
+            {onOpenProfile && (
+              <button
+                type="button"
+                className="button button-outline button-small"
+                onClick={onOpenProfile}
+              >
+                <User size={15} /> My Profile
+              </button>
+            )}
             <a href="#my-appointments" className="button button-primary button-small">
               View Appointments <ArrowRight size={15} />
             </a>

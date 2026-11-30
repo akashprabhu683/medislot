@@ -5,6 +5,8 @@ import DoctorDashboardPanel from './DoctorDashboardPanel.jsx'
 import ClinicAdminDashboardPanel from './ClinicAdminDashboardPanel.jsx'
 import DoctorOnboardingPage from './DoctorOnboardingPage.jsx'
 import AuthenticatedDashboardHeader from './AuthenticatedDashboardHeader.jsx'
+import PatientProfilePanel from './PatientProfilePanel.jsx'
+import NotificationsDropdown from './NotificationsDropdown.jsx'
 import {
   ArrowCounterClockwise,
   ArrowRight,
@@ -36,6 +38,22 @@ function getSpecializationIcon(name = '') {
 function getLocalDateValue() {
   const now = new Date()
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
+function formatApptTime(dateStr, tz, options) {
+  if (!dateStr) return ''
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: tz || 'Asia/Kolkata',
+      ...options,
+    }).format(new Date(dateStr))
+  } catch {
+    try {
+      return new Date(dateStr).toLocaleString('en-IN')
+    } catch {
+      return dateStr
+    }
+  }
 }
 
 function App() {
@@ -79,6 +97,8 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [user, setUser] = useState(null)
+  const authTriggerRef = useRef(null)
+  const [showPatientProfile, setShowPatientProfile] = useState(false)
   const [doctorProfile, setDoctorProfile] = useState(null)
   const [doctorAffiliations, setDoctorAffiliations] = useState([])
 
@@ -172,6 +192,63 @@ function App() {
       document.body.style.overflow = prevOverflow
     }
   }, [mobileNavOpen])
+
+  useEffect(() => {
+    if (!authMode) return
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape' && !authLoading) {
+        event.preventDefault()
+        setAuthMode('')
+        authTriggerRef.current?.focus?.()
+        return
+      }
+
+      if (event.key === 'Tab') {
+        const dialog = document.querySelector('.auth-dialog')
+        if (!dialog) return
+        const focusable = Array.from(
+          dialog.querySelectorAll(
+            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        )
+        if (focusable.length === 0) {
+          event.preventDefault()
+          return
+        }
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (event.shiftKey) {
+          if (document.activeElement === first || !dialog.contains(document.activeElement)) {
+            event.preventDefault()
+            last.focus()
+          }
+        } else {
+          if (document.activeElement === last || !dialog.contains(document.activeElement)) {
+            event.preventDefault()
+            first.focus()
+          }
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const timer = setTimeout(() => {
+      const dialog = document.querySelector('.auth-dialog')
+      const firstInput = dialog?.querySelector('input, button:not(.auth-close)')
+      firstInput?.focus()
+    }, 50)
+
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = prevOverflow
+      authTriggerRef.current?.focus?.()
+    }
+  }, [authMode, authLoading])
 
   useEffect(() => {
     let active = true
@@ -290,6 +367,7 @@ function App() {
   }, [user, appointmentActor.isDoctor])
 
   function openAuth(mode) {
+    authTriggerRef.current = document.activeElement
     setAuthMode(mode)
     setAuthMessage('')
     setAuthError('')
@@ -725,6 +803,7 @@ function App() {
         <div className="header-actions">
           {user ? (
             <>
+              <NotificationsDropdown user={user} />
               <span className="account-label" title={user.email}>{user.user_metadata?.full_name || user.email}</span>
               <button className="login-link account-button" type="button" onClick={handleSignOut}>Log out</button>
             </>
@@ -999,6 +1078,10 @@ function App() {
             doctorProfile={doctorProfile}
             doctorAffiliations={doctorAffiliations}
             pendingAffiliations={pendingAffiliations}
+            onOpenProfile={() => {
+              setShowPatientProfile(true)
+              document.getElementById('patient-profile-section')?.scrollIntoView({ behavior: 'smooth' })
+            }}
           />
         )}
 
@@ -1249,6 +1332,17 @@ function App() {
                     : 'Your appointments'}
               </h2>
             </div>
+            {!appointmentActor.isClinicAdmin && !appointmentActor.isDoctor && user && (
+              <div className="section-heading-action">
+                <button
+                  type="button"
+                  className={`button button-small ${showPatientProfile ? 'button-primary' : 'button-outline'}`}
+                  onClick={() => setShowPatientProfile((prev) => !prev)}
+                >
+                  <User size={15} /> {showPatientProfile ? 'Hide Profile' : 'Manage Profile'}
+                </button>
+              </div>
+            )}
             <p>
               {appointmentActor.isClinicAdmin
                 ? 'Manage clinic operating hours, booking confirmation policies, doctor affiliations, and operations.'
@@ -1304,6 +1398,25 @@ function App() {
                 />
               ) : (
                 <>
+                  <div id="patient-profile-section">
+                    {showPatientProfile && (
+                      <PatientProfilePanel
+                        user={user}
+                        onClose={() => setShowPatientProfile(false)}
+                        onProfileUpdated={(updated) => {
+                          setUser((prev) => (prev ? {
+                            ...prev,
+                            user_metadata: {
+                              ...prev.user_metadata,
+                              full_name: updated.fullName,
+                              phone: updated.phoneE164,
+                            },
+                          } : prev))
+                        }}
+                      />
+                    )}
+                  </div>
+
                   <div className="email-notification-notice patient-email-notice">
                     <div className="notice-icon-box">
                       <EnvelopeSimple size={20} weight="bold" />
@@ -1328,63 +1441,156 @@ function App() {
                     <p className="appointment-state">No appointments are linked to this account yet.</p>
                   )}
                   <div className="appointment-list">
-                    {myAppointments.map((appointment) => (
-                      <article className="appointment-card" key={appointment.id}>
-                        <div>
-                          <span className={`appointment-status status-${appointment.status}`}>{appointment.status.replaceAll('_', ' ')}</span>
-                          <strong>{appointment.booking_reference}</strong>
-                          <small>{new Intl.DateTimeFormat('en-IN', {
-                            timeZone: appointment.clinic_timezone,
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          }).format(new Date(appointment.scheduled_start_at))}</small>
-                        </div>
-                        <div className="appointment-actions">
-                          {canCancelAppointments && appointment.status === 'confirmed' && (
-                            <>
+                    {myAppointments.map((appointment) => {
+                      const service = appointment.service
+                      const docClinic = service?.doctor_clinic
+                      const clinic = docClinic?.clinic
+                      const doctor = docClinic?.doctor
+                      const doctorProfile = doctor?.profile
+                      const doctorName = doctorProfile?.full_name ? `Dr. ${doctorProfile.full_name}` : null
+                      const doctorTitle = doctorProfile?.professional_title
+                      const clinicName = clinic?.name
+                      const clinicLocation = [clinic?.address_line1, clinic?.city].filter(Boolean).join(', ')
+                      const serviceName = service?.display_name
+
+                      const statusDescriptions = {
+                        pending: 'Awaiting doctor approval. You will receive an email notification once reviewed.',
+                        confirmed: 'Confirmed appointment. Please arrive 10 minutes prior to your scheduled time.',
+                        completed: 'Consultation completed.',
+                        cancelled: 'Appointment cancelled.',
+                        rejected: 'Request could not be accommodated.',
+                        expired: 'Pending hold expired before confirmation.',
+                        no_show: 'Marked as no-show.',
+                        rescheduled: 'Rescheduled to a new time slot.',
+                      }
+                      const statusNote = statusDescriptions[appointment.status] || ''
+
+                      return (
+                        <article className="appointment-card enhanced-patient-card" key={appointment.id}>
+                          <div className="appointment-card-body">
+                            <div className="appointment-card-top-row">
+                              <span className={`appointment-status status-${appointment.status}`}>
+                                {appointment.status.replaceAll('_', ' ')}
+                              </span>
+                              <span className="booking-ref-tag">
+                                Ref: <strong>{appointment.booking_reference}</strong>
+                              </span>
+                            </div>
+
+                            <div className="appointment-details-grid">
+                              {doctorName && (
+                                <div className="appointment-detail-item">
+                                  <Stethoscope size={16} className="detail-icon" />
+                                  <div>
+                                    <div className="detail-label">Practitioner</div>
+                                    <div className="detail-val">
+                                      <strong>{doctorName}</strong>
+                                      {doctorTitle ? ` · ${doctorTitle}` : ''}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              {clinicName && (
+                                <div className="appointment-detail-item">
+                                  <MapPin size={16} className="detail-icon" />
+                                  <div>
+                                    <div className="detail-label">Clinic & Location</div>
+                                    <div className="detail-val">
+                                      <strong>{clinicName}</strong>
+                                      {clinicLocation ? ` (${clinicLocation})` : ''}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              {serviceName && (
+                                <div className="appointment-detail-item">
+                                  <Tag size={16} className="detail-icon" />
+                                  <div>
+                                    <div className="detail-label">Service</div>
+                                    <div className="detail-val">{serviceName}</div>
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="appointment-detail-item">
+                                <CalendarCheck size={16} className="detail-icon" />
+                                <div>
+                                  <div className="detail-label">Scheduled Time</div>
+                                  <div className="detail-val">
+                                    <strong>
+                                      {formatApptTime(appointment.scheduled_start_at, appointment.clinic_timezone, {
+                                        dateStyle: 'medium',
+                                        timeStyle: 'short',
+                                      })}
+                                    </strong>
+                                    {appointment.scheduled_end_at && (
+                                      <span className="time-range-end">
+                                        {' '}– {formatApptTime(appointment.scheduled_end_at, appointment.clinic_timezone, {
+                                          timeStyle: 'short',
+                                        })}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {statusNote && (
+                              <div className={`appointment-status-note note-${appointment.status}`}>
+                                <span>{statusNote}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="appointment-actions">
+                            {canCancelAppointments && appointment.status === 'confirmed' && (
+                              <>
+                                <button
+                                  className="button button-outline"
+                                  type="button"
+                                  onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
+                                  disabled={availabilityLoading === appointment.doctor_clinic_service_id}
+                                >
+                                  {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
+                                </button>
+                                {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
+                                  <div className="slot-list appointment-slot-list">
+                                    {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
+                                      <button
+                                        className="slot-button"
+                                        type="button"
+                                        key={slot.slot_start_at}
+                                        onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
+                                        disabled={appointmentActionLoading === appointment.id}
+                                      >
+                                        {new Intl.DateTimeFormat('en-IN', {
+                                          timeZone: appointment.clinic_timezone,
+                                          dateStyle: 'medium',
+                                          timeStyle: 'short',
+                                        }).format(new Date(slot.slot_start_at))}
+                                        {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </>
+                            )}
+                            {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
                               <button
                                 className="button button-outline"
                                 type="button"
-                                onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
-                                disabled={availabilityLoading === appointment.doctor_clinic_service_id}
+                                onClick={() => handleCancelAppointment(appointment.id)}
+                                disabled={appointmentActionLoading === appointment.id}
                               >
-                                {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
+                                {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
                               </button>
-                              {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
-                                <div className="slot-list appointment-slot-list">
-                                  {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
-                                    <button
-                                      className="slot-button"
-                                      type="button"
-                                      key={slot.slot_start_at}
-                                      onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
-                                      disabled={appointmentActionLoading === appointment.id}
-                                    >
-                                      {new Intl.DateTimeFormat('en-IN', {
-                                        timeZone: appointment.clinic_timezone,
-                                        dateStyle: 'medium',
-                                        timeStyle: 'short',
-                                      }).format(new Date(slot.slot_start_at))}
-                                      {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </>
-                          )}
-                          {canCancelAppointments && ['pending', 'confirmed'].includes(appointment.status) && (
-                            <button
-                              className="button button-outline"
-                              type="button"
-                              onClick={() => handleCancelAppointment(appointment.id)}
-                              disabled={appointmentActionLoading === appointment.id}
-                            >
-                              {appointmentActionLoading === appointment.id ? 'Cancelling…' : 'Cancel appointment'}
-                            </button>
-                          )}
-                        </div>
-                      </article>
-                    ))}
+                            )}
+                          </div>
+                        </article>
+                      )
+                    })}
                   </div>
                 </>
               )}

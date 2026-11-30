@@ -3,6 +3,31 @@
  * and dispatch role-specific notifications according to the MEDISLOT notification policy.
  */
 
+export async function recordInAppNotification(db, {
+  profileId,
+  role,
+  type,
+  title,
+  message,
+  appointmentId,
+  bookingReference,
+}) {
+  if (!db || !profileId) return;
+  try {
+    await db.from("notifications").insert({
+      profile_id: profileId,
+      role,
+      type,
+      title,
+      message,
+      appointment_id: appointmentId || null,
+      booking_reference: bookingReference || null,
+    });
+  } catch {
+    // Graceful non-blocking in-app notification recording
+  }
+}
+
 export async function fetchAppointmentNotificationContext({
   client,
   serviceClient,
@@ -41,13 +66,15 @@ export async function fetchAppointmentNotificationContext({
         clinic_timezone,
         status,
         confirmation_mode_snapshot,
-        patient:patients(id, full_name, email),
+        patient:patients(id, profile_id, full_name, email),
         service:doctor_clinic_services(
           id,
           display_name,
           doctor_clinic:doctor_clinics(
             clinic:clinics(id, name, city, timezone, contact_email),
             doctor:doctors(
+              id,
+              profile_id,
               profile:profiles(id, full_name, email, professional_title)
             )
           )
@@ -60,9 +87,12 @@ export async function fetchAppointmentNotificationContext({
       return {
         recipientEmail: fallback.recipientEmail || null,
         patientName: fallback.patientName || "Valued Patient",
+        patientProfileId: fallback.patientProfileId || null,
         doctorEmail: fallback.doctorEmail || null,
         doctorName: fallback.doctorName || null,
+        doctorProfileId: fallback.doctorProfileId || null,
         adminEmails: fallback.adminEmails || [],
+        adminProfiles: fallback.adminProfiles || [],
         bookingReference: fallback.bookingReference || "MED-APPT",
         clinicId: fallback.clinicId || null,
         clinicName: fallback.clinicName || "MEDISLOT Clinic",
@@ -77,22 +107,31 @@ export async function fetchAppointmentNotificationContext({
     }
 
     const doctorProfile = appt.service?.doctor_clinic?.doctor?.profile;
+    const doctorObj = appt.service?.doctor_clinic?.doctor;
     const clinic = appt.service?.doctor_clinic?.clinic;
     const patient = appt.patient;
     const clinicId = clinic?.id;
 
     let adminEmails = Array.isArray(fallback.adminEmails) ? [...fallback.adminEmails] : [];
+    const adminProfiles = Array.isArray(fallback.adminProfiles) ? [...fallback.adminProfiles] : [];
+
     if (clinicId) {
       try {
         const { data: adminRows } = await db
           .from("clinic_admins")
-          .select("profile:profiles(email)")
+          .select("profile_id, profile:profiles(id, email)")
           .eq("clinic_id", clinicId)
           .eq("is_active", true);
 
         if (adminRows && adminRows.length > 0) {
-          const resolved = adminRows.map((r) => r.profile?.email).filter(Boolean);
-          adminEmails = [...new Set([...adminEmails, ...resolved])];
+          for (const row of adminRows) {
+            const email = row.profile?.email;
+            const profileId = row.profile?.id || row.profile_id;
+            if (email && !adminEmails.includes(email)) adminEmails.push(email);
+            if (profileId && !adminProfiles.some((p) => p.profileId === profileId)) {
+              adminProfiles.push({ profileId, email: email || null });
+            }
+          }
         }
       } catch {
         // Table or query unavailable
@@ -102,9 +141,12 @@ export async function fetchAppointmentNotificationContext({
     return {
       recipientEmail: patient?.email || fallback.recipientEmail || null,
       patientName: patient?.full_name || fallback.patientName || "Valued Patient",
+      patientProfileId: patient?.profile_id || fallback.patientProfileId || null,
       doctorEmail: doctorProfile?.email || fallback.doctorEmail || null,
       doctorName: doctorProfile?.full_name || fallback.doctorName || null,
+      doctorProfileId: doctorProfile?.id || doctorObj?.profile_id || fallback.doctorProfileId || null,
       adminEmails,
+      adminProfiles,
       bookingReference: appt.booking_reference || fallback.bookingReference || "MED-APPT",
       clinicId: clinicId || fallback.clinicId || null,
       clinicName: clinic?.name || fallback.clinicName || "MEDISLOT Clinic",
@@ -120,9 +162,12 @@ export async function fetchAppointmentNotificationContext({
     return {
       recipientEmail: fallback.recipientEmail || null,
       patientName: fallback.patientName || "Valued Patient",
+      patientProfileId: fallback.patientProfileId || null,
       doctorEmail: fallback.doctorEmail || null,
       doctorName: fallback.doctorName || null,
+      doctorProfileId: fallback.doctorProfileId || null,
       adminEmails: fallback.adminEmails || [],
+      adminProfiles: fallback.adminProfiles || [],
       bookingReference: fallback.bookingReference || "MED-APPT",
       clinicId: fallback.clinicId || null,
       clinicName: fallback.clinicName || "MEDISLOT Clinic",
@@ -151,7 +196,6 @@ export async function dispatchBookingNotifications({
   mailer,
   fallback = {},
 }) {
-  if (!mailer) return;
   const ctx = await fetchAppointmentNotificationContext({
     client,
     serviceClient,
@@ -159,6 +203,57 @@ export async function dispatchBookingNotifications({
     fallback,
   });
 
+  const db = serviceClient ?? client;
+  const isApprovalRequired =
+    ctx.status === "pending" ||
+    ctx.confirmationModeSnapshot === "doctor_approval";
+
+  // 1. Persistent in-app notifications (runs decoupled from mailer)
+  const sentInAppProfiles = new Set();
+  const sendInAppOnce = async (profileId, data) => {
+    if (!profileId || sentInAppProfiles.has(profileId)) return;
+    sentInAppProfiles.add(profileId);
+    await recordInAppNotification(db, {
+      profileId,
+      appointmentId,
+      bookingReference: ctx.bookingReference,
+      ...data,
+    });
+  };
+
+  if (ctx.patientProfileId) {
+    await sendInAppOnce(ctx.patientProfileId, {
+      role: "patient",
+      type: isApprovalRequired ? "appointment_pending" : "appointment_confirmed",
+      title: isApprovalRequired ? "Appointment Request Submitted" : "Appointment Confirmed",
+      message: isApprovalRequired
+        ? `Your appointment request (${ctx.bookingReference}) with ${ctx.doctorName ? "Dr. " + ctx.doctorName : "your practitioner"} has been received and is pending confirmation.`
+        : `Your appointment (${ctx.bookingReference}) with ${ctx.doctorName ? "Dr. " + ctx.doctorName : "your practitioner"} is confirmed.`,
+    });
+  }
+
+  if (ctx.doctorProfileId) {
+    await sendInAppOnce(ctx.doctorProfileId, {
+      role: "doctor",
+      type: "appointment_scheduled",
+      title: "New Appointment Scheduled",
+      message: `A new appointment (${ctx.bookingReference}) with patient ${ctx.patientName} has been booked.`,
+    });
+  }
+
+  if (isApprovalRequired && Array.isArray(ctx.adminProfiles)) {
+    for (const admin of ctx.adminProfiles) {
+      await sendInAppOnce(admin.profileId, {
+        role: "clinic_admin",
+        type: "appointment_pending_approval",
+        title: "New Booking Pending Approval",
+        message: `Appointment ${ctx.bookingReference} at ${ctx.clinicName} requires clinic review and approval.`,
+      });
+    }
+  }
+
+  // 2. Email notifications (if mailer configured)
+  if (!mailer) return;
   const sentRecipients = new Set();
   const sendOnce = async (email, taskFn) => {
     if (!email || typeof email !== "string" || !email.includes("@")) return;
@@ -172,12 +267,10 @@ export async function dispatchBookingNotifications({
     }
   };
 
-  // 1. Patient notification
   await sendOnce(ctx.recipientEmail, () =>
     mailer.sendBookingConfirmation(ctx),
   );
 
-  // 2. Assigned doctor notification
   if (ctx.doctorEmail) {
     await sendOnce(ctx.doctorEmail, () =>
       mailer.sendDoctorNewAppointmentNotification({
@@ -186,11 +279,6 @@ export async function dispatchBookingNotifications({
       }),
     );
   }
-
-  // 3. Relevant clinic admin notification (when approval is required)
-  const isApprovalRequired =
-    ctx.status === "pending" ||
-    ctx.confirmationModeSnapshot === "doctor_approval";
 
   if (isApprovalRequired && Array.isArray(ctx.adminEmails)) {
     for (const adminEmail of ctx.adminEmails) {
@@ -221,7 +309,6 @@ export async function dispatchRescheduleNotifications({
   mailer,
   fallback = {},
 }) {
-  if (!mailer) return;
   const ctx = await fetchAppointmentNotificationContext({
     client,
     serviceClient,
@@ -235,6 +322,57 @@ export async function dispatchRescheduleNotifications({
     reason,
   };
 
+  const db = serviceClient ?? client;
+  const normalizedActor = actorEmail && typeof actorEmail === "string" ? actorEmail.trim().toLowerCase() : null;
+
+  // 1. Persistent in-app notifications
+  const sentInAppProfiles = new Set();
+  const sendInAppOnce = async (profileId, data) => {
+    if (!profileId || sentInAppProfiles.has(profileId)) return;
+    sentInAppProfiles.add(profileId);
+    await recordInAppNotification(db, {
+      profileId,
+      appointmentId,
+      bookingReference: payload.bookingReference,
+      ...data,
+    });
+  };
+
+  if (payload.patientProfileId) {
+    await sendInAppOnce(payload.patientProfileId, {
+      role: "patient",
+      type: "appointment_rescheduled",
+      title: "Appointment Rescheduled",
+      message: `Your appointment (${payload.bookingReference}) has been rescheduled to ${newScheduledStartAt || payload.scheduledStartAt}.`,
+    });
+  }
+
+  const isDoctorActor = normalizedActor && payload.doctorEmail && payload.doctorEmail.trim().toLowerCase() === normalizedActor;
+  if (payload.doctorProfileId && !isDoctorActor) {
+    await sendInAppOnce(payload.doctorProfileId, {
+      role: "doctor",
+      type: "appointment_rescheduled",
+      title: "Appointment Rescheduled",
+      message: `Appointment (${payload.bookingReference}) for ${payload.patientName} was rescheduled to ${newScheduledStartAt || payload.scheduledStartAt}.`,
+    });
+  }
+
+  if (Array.isArray(payload.adminProfiles)) {
+    for (const admin of payload.adminProfiles) {
+      const isAdminActor = normalizedActor && admin.email && admin.email.trim().toLowerCase() === normalizedActor;
+      if (!isAdminActor) {
+        await sendInAppOnce(admin.profileId, {
+          role: "clinic_admin",
+          type: "appointment_rescheduled",
+          title: "Appointment Rescheduled",
+          message: `Appointment (${payload.bookingReference}) at ${payload.clinicName} was rescheduled.`,
+        });
+      }
+    }
+  }
+
+  // 2. Email notifications
+  if (!mailer) return;
   const sentRecipients = new Set();
   const sendOnce = async (email, taskFn) => {
     if (!email || typeof email !== "string" || !email.includes("@")) return;
@@ -248,24 +386,19 @@ export async function dispatchRescheduleNotifications({
     }
   };
 
-  const normalizedActor = actorEmail && typeof actorEmail === "string" ? actorEmail.trim().toLowerCase() : null;
-
   // 1. Patient notification
   await sendOnce(payload.recipientEmail, () =>
     mailer.sendRescheduleNotification(payload),
   );
 
   // 2. Assigned doctor notification (skip if the doctor is the actor who rescheduled)
-  if (payload.doctorEmail) {
-    const isDoctorActor = normalizedActor && payload.doctorEmail.trim().toLowerCase() === normalizedActor;
-    if (!isDoctorActor) {
-      await sendOnce(payload.doctorEmail, () =>
-        mailer.sendDoctorRescheduleNotification({
-          ...payload,
-          recipientEmail: payload.doctorEmail,
-        }),
-      );
-    }
+  if (payload.doctorEmail && !isDoctorActor) {
+    await sendOnce(payload.doctorEmail, () =>
+      mailer.sendDoctorRescheduleNotification({
+        ...payload,
+        recipientEmail: payload.doctorEmail,
+      }),
+    );
   }
 
   // 3. Relevant clinic admin notification (skip for the specific administrator who rescheduled)
@@ -300,7 +433,6 @@ export async function dispatchCancellationNotifications({
   mailer,
   fallback = {},
 }) {
-  if (!mailer) return;
   const ctx = await fetchAppointmentNotificationContext({
     client,
     serviceClient,
@@ -313,6 +445,57 @@ export async function dispatchCancellationNotifications({
     reason,
   };
 
+  const db = serviceClient ?? client;
+  const normalizedActor = actorEmail && typeof actorEmail === "string" ? actorEmail.trim().toLowerCase() : null;
+
+  // 1. Persistent in-app notifications
+  const sentInAppProfiles = new Set();
+  const sendInAppOnce = async (profileId, data) => {
+    if (!profileId || sentInAppProfiles.has(profileId)) return;
+    sentInAppProfiles.add(profileId);
+    await recordInAppNotification(db, {
+      profileId,
+      appointmentId,
+      bookingReference: payload.bookingReference,
+      ...data,
+    });
+  };
+
+  if (payload.patientProfileId) {
+    await sendInAppOnce(payload.patientProfileId, {
+      role: "patient",
+      type: "appointment_cancelled",
+      title: "Appointment Cancelled",
+      message: `Your appointment (${payload.bookingReference}) has been cancelled.${reason ? " Reason: " + reason : ""}`,
+    });
+  }
+
+  const isDoctorActor = normalizedActor && payload.doctorEmail && payload.doctorEmail.trim().toLowerCase() === normalizedActor;
+  if (payload.doctorProfileId && !isDoctorActor) {
+    await sendInAppOnce(payload.doctorProfileId, {
+      role: "doctor",
+      type: "appointment_cancelled",
+      title: "Appointment Cancelled",
+      message: `Appointment (${payload.bookingReference}) for ${payload.patientName} was cancelled.${reason ? " Reason: " + reason : ""}`,
+    });
+  }
+
+  if (Array.isArray(payload.adminProfiles)) {
+    for (const admin of payload.adminProfiles) {
+      const isAdminActor = normalizedActor && admin.email && admin.email.trim().toLowerCase() === normalizedActor;
+      if (!isAdminActor) {
+        await sendInAppOnce(admin.profileId, {
+          role: "clinic_admin",
+          type: "appointment_cancelled",
+          title: "Appointment Cancelled",
+          message: `Appointment (${payload.bookingReference}) at ${payload.clinicName} was cancelled.${reason ? " Reason: " + reason : ""}`,
+        });
+      }
+    }
+  }
+
+  // 2. Email notifications
+  if (!mailer) return;
   const sentRecipients = new Set();
   const sendOnce = async (email, taskFn) => {
     if (!email || typeof email !== "string" || !email.includes("@")) return;
@@ -326,24 +509,19 @@ export async function dispatchCancellationNotifications({
     }
   };
 
-  const normalizedActor = actorEmail && typeof actorEmail === "string" ? actorEmail.trim().toLowerCase() : null;
-
   // 1. Patient notification
   await sendOnce(payload.recipientEmail, () =>
     mailer.sendCancellationNotification(payload),
   );
 
   // 2. Assigned doctor notification (skip if the doctor is the actor who cancelled)
-  if (payload.doctorEmail) {
-    const isDoctorActor = normalizedActor && payload.doctorEmail.trim().toLowerCase() === normalizedActor;
-    if (!isDoctorActor) {
-      await sendOnce(payload.doctorEmail, () =>
-        mailer.sendDoctorCancellationNotification({
-          ...payload,
-          recipientEmail: payload.doctorEmail,
-        }),
-      );
-    }
+  if (payload.doctorEmail && !isDoctorActor) {
+    await sendOnce(payload.doctorEmail, () =>
+      mailer.sendDoctorCancellationNotification({
+        ...payload,
+        recipientEmail: payload.doctorEmail,
+      }),
+    );
   }
 
   // 3. Relevant clinic admin notification (skip for the specific administrator who cancelled)
@@ -377,7 +555,6 @@ export async function dispatchApprovalNotifications({
   mailer,
   fallback = {},
 }) {
-  if (!mailer) return;
   const ctx = await fetchAppointmentNotificationContext({
     client,
     serviceClient,
@@ -385,6 +562,43 @@ export async function dispatchApprovalNotifications({
     fallback,
   });
 
+  const db = serviceClient ?? client;
+  const normalizedActor = actorEmail && typeof actorEmail === "string" ? actorEmail.trim().toLowerCase() : null;
+
+  // 1. Persistent in-app notifications
+  const sentInAppProfiles = new Set();
+  const sendInAppOnce = async (profileId, data) => {
+    if (!profileId || sentInAppProfiles.has(profileId)) return;
+    sentInAppProfiles.add(profileId);
+    await recordInAppNotification(db, {
+      profileId,
+      appointmentId,
+      bookingReference: ctx.bookingReference,
+      ...data,
+    });
+  };
+
+  if (ctx.patientProfileId) {
+    await sendInAppOnce(ctx.patientProfileId, {
+      role: "patient",
+      type: "appointment_confirmed",
+      title: "Appointment Approved",
+      message: `Your appointment request (${ctx.bookingReference}) has been confirmed.`,
+    });
+  }
+
+  const isDoctorActor = normalizedActor && ctx.doctorEmail && ctx.doctorEmail.trim().toLowerCase() === normalizedActor;
+  if (ctx.doctorProfileId && !isDoctorActor) {
+    await sendInAppOnce(ctx.doctorProfileId, {
+      role: "doctor",
+      type: "appointment_confirmed",
+      title: "Appointment Confirmed",
+      message: `Appointment (${ctx.bookingReference}) for ${ctx.patientName} has been approved and confirmed.`,
+    });
+  }
+
+  // 2. Email notifications
+  if (!mailer) return;
   const sentRecipients = new Set();
   const sendOnce = async (email, taskFn) => {
     if (!email || typeof email !== "string" || !email.includes("@")) return;
@@ -398,24 +612,19 @@ export async function dispatchApprovalNotifications({
     }
   };
 
-  const normalizedActor = actorEmail && typeof actorEmail === "string" ? actorEmail.trim().toLowerCase() : null;
-
   // 1. Patient notification
   await sendOnce(ctx.recipientEmail, () =>
     mailer.sendApprovalNotification(ctx),
   );
 
   // 2. Assigned doctor notification (skip if doctor is the actor who approved)
-  if (ctx.doctorEmail) {
-    const isDoctorActor = normalizedActor && ctx.doctorEmail.trim().toLowerCase() === normalizedActor;
-    if (!isDoctorActor) {
-      await sendOnce(ctx.doctorEmail, () =>
-        mailer.sendDoctorApprovalNotification({
-          ...ctx,
-          recipientEmail: ctx.doctorEmail,
-        }),
-      );
-    }
+  if (ctx.doctorEmail && !isDoctorActor) {
+    await sendOnce(ctx.doctorEmail, () =>
+      mailer.sendDoctorApprovalNotification({
+        ...ctx,
+        recipientEmail: ctx.doctorEmail,
+      }),
+    );
   }
   // Clinic Admin: No duplicate notification per policy matrix
 }
@@ -435,7 +644,6 @@ export async function dispatchRejectionNotifications({
   mailer,
   fallback = {},
 }) {
-  if (!mailer) return;
   const ctx = await fetchAppointmentNotificationContext({
     client,
     serviceClient,
@@ -448,7 +656,23 @@ export async function dispatchRejectionNotifications({
     reason,
   };
 
-  // 1. Patient notification only
+  const db = serviceClient ?? client;
+
+  // 1. Persistent in-app notification (Patient only)
+  if (payload.patientProfileId) {
+    await recordInAppNotification(db, {
+      profileId: payload.patientProfileId,
+      role: "patient",
+      type: "appointment_rejected",
+      title: "Appointment Request Declined",
+      message: `Your appointment request (${payload.bookingReference}) could not be accommodated.${reason ? " Reason: " + reason : ""}`,
+      appointmentId,
+      bookingReference: payload.bookingReference,
+    });
+  }
+
+  // 2. Email notification (Patient only)
+  if (!mailer) return;
   if (payload.recipientEmail) {
     try {
       await mailer.sendRejectionNotification(payload);

@@ -143,6 +143,10 @@ export default function ClinicAdminDashboardPanel({
   const [cancelPromptApptId, setCancelPromptApptId] = useState(null);
   const [cancelReasonText, setCancelReasonText] = useState("");
 
+  // Appointments tab sub-filter and search state
+  const [appointmentStatusFilter, setAppointmentStatusFilter] = useState("all");
+  const [appointmentSearchQuery, setAppointmentSearchQuery] = useState("");
+
   // Doctor Roster state
   const [roster, setRoster] = useState([]);
   const [rosterLoading, setRosterLoading] = useState(false);
@@ -213,13 +217,19 @@ export default function ClinicAdminDashboardPanel({
 
   useEffect(() => {
     function handleKeyDown(e) {
-      if (e.key === "Escape" && selectedPatientId) {
-        closePatientHistory();
+      if (e.key === "Escape") {
+        if (reassignModalAppt) {
+          setReassignModalAppt(null);
+        } else if (editingService) {
+          setEditingService(null);
+        } else if (selectedPatientId) {
+          closePatientHistory();
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedPatientId, closePatientHistory]);
+  }, [selectedPatientId, closePatientHistory, reassignModalAppt, editingService]);
 
   // Specializations tab state
   const [clinicSpecializations, setClinicSpecializations] = useState([]);
@@ -573,10 +583,57 @@ export default function ClinicAdminDashboardPanel({
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Filtered appointments by selected clinic
-  const filteredAppointments = useMemo(() => {
+  const adminApptsByClinic = useMemo(() => {
     if (selectedClinicId === "all") return appointments;
     return appointments.filter((app) => app.clinic_id === selectedClinicId || app.clinic_timezone === adminClinics.find(c => c.id === selectedClinicId)?.timezone);
   }, [appointments, selectedClinicId, adminClinics]);
+
+  const todayOperationsSummary = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    let todayCount = 0;
+    let pendingCount = 0;
+    let confirmedCount = 0;
+    let completedCount = 0;
+
+    for (const app of adminApptsByClinic) {
+      if (app.status === "pending") pendingCount++;
+      if (app.status === "confirmed") confirmedCount++;
+      const isToday = app.scheduled_start_at && app.scheduled_start_at.startsWith(todayStr);
+      if (isToday) {
+        todayCount++;
+        if (app.status === "completed") completedCount++;
+      }
+    }
+    return { todayCount, pendingCount, confirmedCount, completedCount };
+  }, [adminApptsByClinic]);
+
+  const filteredAppointments = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const query = appointmentSearchQuery.trim().toLowerCase();
+
+    return adminApptsByClinic.filter((app) => {
+      if (appointmentStatusFilter === "today") {
+        if (!app.scheduled_start_at || !app.scheduled_start_at.startsWith(todayStr)) return false;
+      } else if (appointmentStatusFilter === "pending") {
+        if (app.status !== "pending") return false;
+      } else if (appointmentStatusFilter === "confirmed") {
+        if (app.status !== "confirmed") return false;
+      } else if (appointmentStatusFilter === "completed") {
+        if (app.status !== "completed") return false;
+      } else if (appointmentStatusFilter === "inactive") {
+        if (!["cancelled", "no_show", "rejected", "expired"].includes(app.status)) return false;
+      }
+
+      if (query) {
+        const refMatch = app.booking_reference?.toLowerCase().includes(query);
+        const nameMatch = app.patient?.full_name?.toLowerCase().includes(query);
+        const phoneMatch = app.patient?.phone_e164?.toLowerCase().includes(query);
+        if (!refMatch && !nameMatch && !phoneMatch) return false;
+      }
+
+      return true;
+    });
+  }, [adminApptsByClinic, appointmentStatusFilter, appointmentSearchQuery]);
 
   // Aggregate summary metrics across all administered clinics
   const aggregatedMetrics = useMemo(() => {
@@ -1116,10 +1173,16 @@ export default function ClinicAdminDashboardPanel({
 
           {/* Modal / Overlay for editing doctor service */}
           {editingService && (
-            <div className="auth-modal-overlay" style={{ zIndex: 1000 }}>
+            <div
+              className="auth-modal-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-service-modal-title"
+              style={{ zIndex: 1000 }}
+            >
               <div className="auth-card" style={{ maxWidth: "480px", width: "100%" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                  <h3 style={{ margin: 0, fontSize: "17px" }}>Edit Clinic Service</h3>
+                  <h3 id="edit-service-modal-title" style={{ margin: 0, fontSize: "17px" }}>Edit Clinic Service</h3>
                   <button
                     type="button"
                     className="button button-outline button-small"
@@ -2008,6 +2071,94 @@ export default function ClinicAdminDashboardPanel({
             </div>
           )}
 
+          {/* Today's Operations Summary */}
+          <div className="clinic-daily-ops-bar">
+            <div className="daily-ops-stat">
+              <span className="daily-ops-num">{todayOperationsSummary.todayCount}</span>
+              <span className="daily-ops-lbl">Today's Visits</span>
+            </div>
+            <div className="daily-ops-stat">
+              <span className="daily-ops-num pending">{todayOperationsSummary.pendingCount}</span>
+              <span className="daily-ops-lbl">Pending Review</span>
+            </div>
+            <div className="daily-ops-stat">
+              <span className="daily-ops-num confirmed">{todayOperationsSummary.confirmedCount}</span>
+              <span className="daily-ops-lbl">Confirmed Active</span>
+            </div>
+            <div className="daily-ops-stat">
+              <span className="daily-ops-num completed">{todayOperationsSummary.completedCount}</span>
+              <span className="daily-ops-lbl">Completed Today</span>
+            </div>
+          </div>
+
+          {/* Operations Controls & Status Sub-Filter Tabs */}
+          <div className="appointments-controls-bar">
+            <div className="appt-subfilter-tabs">
+              <button
+                type="button"
+                className={`subfilter-btn ${appointmentStatusFilter === "all" ? "active" : ""}`}
+                onClick={() => setAppointmentStatusFilter("all")}
+              >
+                All Visits ({adminApptsByClinic.length})
+              </button>
+              <button
+                type="button"
+                className={`subfilter-btn ${appointmentStatusFilter === "today" ? "active" : ""}`}
+                onClick={() => setAppointmentStatusFilter("today")}
+              >
+                Today's Queue ({todayOperationsSummary.todayCount})
+              </button>
+              <button
+                type="button"
+                className={`subfilter-btn ${appointmentStatusFilter === "pending" ? "active" : ""}`}
+                onClick={() => setAppointmentStatusFilter("pending")}
+              >
+                Pending ({todayOperationsSummary.pendingCount})
+              </button>
+              <button
+                type="button"
+                className={`subfilter-btn ${appointmentStatusFilter === "confirmed" ? "active" : ""}`}
+                onClick={() => setAppointmentStatusFilter("confirmed")}
+              >
+                Confirmed ({todayOperationsSummary.confirmedCount})
+              </button>
+              <button
+                type="button"
+                className={`subfilter-btn ${appointmentStatusFilter === "completed" ? "active" : ""}`}
+                onClick={() => setAppointmentStatusFilter("completed")}
+              >
+                Completed
+              </button>
+              <button
+                type="button"
+                className={`subfilter-btn ${appointmentStatusFilter === "inactive" ? "active" : ""}`}
+                onClick={() => setAppointmentStatusFilter("inactive")}
+              >
+                Cancelled / No-Show
+              </button>
+            </div>
+
+            <div className="appt-search-input-wrap">
+              <MagnifyingGlass size={15} className="search-icon-inside" />
+              <input
+                type="text"
+                className="appt-search-input"
+                placeholder="Search patient, phone, or reference…"
+                value={appointmentSearchQuery}
+                onChange={(e) => setAppointmentSearchQuery(e.target.value)}
+              />
+              {appointmentSearchQuery && (
+                <button
+                  type="button"
+                  className="clear-search-btn"
+                  onClick={() => setAppointmentSearchQuery("")}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
           {filteredAppointments.length === 0 ? (
             <p className="appointment-state">No appointments recorded for this clinic view.</p>
           ) : (
@@ -2074,16 +2225,39 @@ export default function ClinicAdminDashboardPanel({
                       </>
                     )}
 
-                    {app.status === "confirmed" && onCancelAppointment && (
-                      <button
-                        className="button button-outline button-small"
-                        type="button"
-                        onClick={() => setCancelPromptApptId(app.id)}
-                        disabled={actionLoading === app.id}
-                      >
-                        Cancel on Behalf of Clinic
-                      </button>
-                    )}
+                    {app.status === "confirmed" && (() => {
+                      const isNoShowEligible = Boolean(
+                        app.scheduled_start_at &&
+                        new Date(app.scheduled_start_at).getTime() + 15 * 60 * 1000 <= Date.now()
+                      );
+                      return (
+                        <>
+                          <button
+                            className="button button-outline button-small"
+                            type="button"
+                            title={
+                              isNoShowEligible
+                                ? "Record patient absence for this visit"
+                                : "No-show can be recorded only 15 minutes after scheduled start"
+                            }
+                            onClick={() => onStaffAction(app.id, "no-show")}
+                            disabled={actionLoading === app.id || !isNoShowEligible}
+                          >
+                            Mark No-Show
+                          </button>
+                          {onCancelAppointment && (
+                            <button
+                              className="button button-outline button-small"
+                              type="button"
+                              onClick={() => setCancelPromptApptId(app.id)}
+                              disabled={actionLoading === app.id}
+                            >
+                              Cancel on Behalf of Clinic
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {(app.status === "pending" || app.status === "confirmed") && (
                       <button
@@ -2143,10 +2317,16 @@ export default function ClinicAdminDashboardPanel({
 
           {/* Modal for Reassigning Doctor */}
           {reassignModalAppt && (
-            <div className="auth-modal-overlay" style={{ zIndex: 1000 }}>
+            <div
+              className="auth-modal-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reassign-modal-title"
+              style={{ zIndex: 1000 }}
+            >
               <div className="auth-card" style={{ maxWidth: "480px", width: "100%" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                  <h3 style={{ margin: 0, fontSize: "17px" }}>Reassign Appointment Doctor</h3>
+                  <h3 id="reassign-modal-title" style={{ margin: 0, fontSize: "17px" }}>Reassign Appointment Doctor</h3>
                   <button
                     type="button"
                     className="button button-outline button-small"
