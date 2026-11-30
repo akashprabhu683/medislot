@@ -13,7 +13,20 @@ export function errorHandler(error, req, res, next) {
     : 500;
 
   if (status >= 500) {
-    req.log?.error?.({ err: error }, "Unhandled API error");
+    const sanitizedError = {
+      method: req.method,
+      path: req.path,
+      status,
+      code: error?.code ?? null,
+      message: error?.message ?? "Unhandled error",
+      details: error?.details ?? null,
+      hint: error?.hint ?? null,
+    };
+    if (req.log?.error) {
+      req.log.error(sanitizedError, "Unhandled API error");
+    } else {
+      console.error("[API] Unhandled server error:", JSON.stringify(sanitizedError));
+    }
   }
 
   res.status(status).json({

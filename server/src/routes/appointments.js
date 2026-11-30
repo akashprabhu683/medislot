@@ -104,6 +104,104 @@ function sendRpcError(error, res, next) {
   return next(error);
 }
 
+async function enrichAppointmentServices(client, appointments) {
+  if (!Array.isArray(appointments) || appointments.length === 0) {
+    return appointments;
+  }
+
+  const needsEnrichment = appointments.some((appt) => (
+    appt?.doctor_clinic_service_id && (
+      !appt.service ||
+      !appt.service.doctor_clinic?.clinic ||
+      !appt.service.doctor_clinic?.doctor?.profile?.full_name
+    )
+  ));
+  if (!needsEnrichment) return appointments;
+
+  const serviceIds = [
+    ...new Set(
+      appointments
+        .map((appt) => appt?.doctor_clinic_service_id)
+        .filter(Boolean),
+    ),
+  ];
+  if (serviceIds.length === 0) return appointments;
+
+  try {
+    const { data: publicServices, error: svcErr } = await client
+      .from("public_doctor_services")
+      .select("id,doctor_clinic_id,doctor_id,clinic_id,display_name,duration_minutes,consultation_fee")
+      .in("id", serviceIds);
+
+    if (svcErr || !Array.isArray(publicServices) || publicServices.length === 0) {
+      return appointments;
+    }
+
+    const clinicIds = [...new Set(publicServices.map((s) => s.clinic_id).filter(Boolean))];
+    const doctorClinicIds = [...new Set(publicServices.map((s) => s.doctor_clinic_id).filter(Boolean))];
+
+    const [clinicsRes, doctorClinicsRes] = await Promise.all([
+      clinicIds.length > 0
+        ? client.from("public_clinics").select("id,name,city,address_line1,timezone").in("id", clinicIds)
+        : Promise.resolve({ data: [], error: null }),
+      doctorClinicIds.length > 0
+        ? client
+            .from("public_doctor_clinics")
+            .select("doctor_clinic_id,doctor_id,clinic_id,full_name,professional_title")
+            .in("doctor_clinic_id", doctorClinicIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+
+    const clinicMap = new Map(
+      (Array.isArray(clinicsRes?.data) ? clinicsRes.data : []).map((c) => [c.id, c]),
+    );
+    const doctorClinicMap = new Map(
+      (Array.isArray(doctorClinicsRes?.data) ? doctorClinicsRes.data : []).map((dc) => [dc.doctor_clinic_id, dc]),
+    );
+    const serviceMap = new Map(publicServices.map((s) => [s.id, s]));
+
+    return appointments.map((appt) => {
+      const pubSvc = serviceMap.get(appt?.doctor_clinic_service_id);
+      if (!pubSvc) return appt;
+
+      const pubClinic = clinicMap.get(pubSvc.clinic_id) ?? null;
+      const pubDc = doctorClinicMap.get(pubSvc.doctor_clinic_id) ?? null;
+      const existingSvc = appt.service ?? {};
+      const existingDc = existingSvc.doctor_clinic ?? {};
+      const existingDoc = existingDc.doctor ?? {};
+      const existingProfile = existingDoc.profile ?? {};
+
+      return {
+        ...appt,
+        service: {
+          id: existingSvc.id ?? pubSvc.id,
+          display_name: existingSvc.display_name ?? pubSvc.display_name,
+          duration_minutes: existingSvc.duration_minutes ?? pubSvc.duration_minutes,
+          consultation_fee: existingSvc.consultation_fee ?? pubSvc.consultation_fee,
+          doctor_clinic: {
+            clinic: existingDc.clinic ?? (pubClinic ? {
+              id: pubClinic.id,
+              name: pubClinic.name,
+              city: pubClinic.city,
+              address_line1: pubClinic.address_line1,
+              timezone: pubClinic.timezone,
+            } : null),
+            doctor: {
+              professional_title: existingDoc.professional_title ?? pubDc?.professional_title ?? null,
+              profile: {
+                id: existingProfile.id ?? null,
+                full_name: existingProfile.full_name ?? pubDc?.full_name ?? null,
+              },
+            },
+          },
+        },
+      };
+    });
+  } catch {
+    return appointments;
+  }
+}
+
 export function createAppointmentsRouter({
   verifyAccessToken,
   createRpcClient,
@@ -145,7 +243,7 @@ export function createAppointmentsRouter({
       let query = client
         .from("appointments")
         .select(
-          "id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id,patient:patients(full_name,phone_e164),service:doctor_clinic_services(id,display_name,duration_minutes,price_amount,price_currency,doctor_clinic:doctor_clinics(clinic:clinics(id,name,city,address_line1,timezone),doctor:doctors(profile:profiles(id,full_name,professional_title))))"
+          "id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id,patient:patients(full_name,phone_e164),service:doctor_clinic_services(id,display_name,duration_minutes,consultation_fee,doctor_clinic:doctor_clinics(clinic:clinics(id,name,city,address_line1,timezone),doctor:doctors(professional_title,profile:profiles(id,full_name))))"
         )
         .order("scheduled_start_at", { ascending: false })
         .limit(100);
@@ -156,9 +254,10 @@ export function createAppointmentsRouter({
 
       const { data, error } = await query;
       if (error) return next(error);
+      const appointments = await enrichAppointmentServices(client, data ?? []);
       return res.status(200).json({
         success: true,
-        data: { appointments: data ?? [], canCancel: Boolean(patientId), actor },
+        data: { appointments, canCancel: Boolean(patientId), actor },
       });
     } catch (error) {
       return next(error);

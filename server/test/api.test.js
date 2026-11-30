@@ -962,3 +962,201 @@ test("GET /api/v1/appointments/mine enforces no-store caching and prevents condi
     assert.equal(secondRes.headers.get("cache-control"), "private, no-store");
   });
 });
+
+test("GET /api/v1/appointments/mine uses schema-valid select columns and enriches RLS-masked patient services via public views", async () => {
+  let capturedSelect = "";
+  const app = createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-user-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async (name, args) => {
+        if (name === "current_patient_id") return { data: "patient-row-1", error: null };
+        if (name === "current_user_has_role") return { data: false, error: null };
+        return { data: null, error: null };
+      },
+      from(table) {
+        const query = {
+          select(cols) {
+            if (table === "appointments") capturedSelect = cols;
+            return this;
+          },
+          order() { return this; },
+          eq() { return this; },
+          in() { return this; },
+          limit() { return this; },
+          then(resolve, reject) {
+            const payload = {
+              appointments: [{
+                id: "appt-1",
+                booking_reference: "MED-2026-0001",
+                scheduled_start_at: "2026-12-07T09:00:00Z",
+                scheduled_end_at: "2026-12-07T09:30:00Z",
+                clinic_timezone: "Asia/Kolkata",
+                status: "confirmed",
+                confirmation_mode_snapshot: "instant",
+                pending_expires_at: null,
+                cancelled_at: null,
+                completed_at: null,
+                no_show_at: null,
+                doctor_clinic_service_id: "svc-1",
+                patient: { full_name: "Demo Patient", phone_e164: "+919800000001" },
+                service: null,
+              }],
+              public_doctor_services: [{
+                id: "svc-1",
+                doctor_clinic_id: "dc-1",
+                doctor_id: "doc-1",
+                clinic_id: "clinic-1",
+                display_name: "General Medical Consultation [Demo]",
+                duration_minutes: 30,
+                consultation_fee: null,
+              }],
+              public_clinics: [{
+                id: "clinic-1",
+                name: "Metro Health Center",
+                city: "Bengaluru",
+                address_line1: "100 Innovation Boulevard",
+                timezone: "Asia/Kolkata",
+              }],
+              public_doctor_clinics: [{
+                doctor_clinic_id: "dc-1",
+                doctor_id: "doc-1",
+                clinic_id: "clinic-1",
+                full_name: "Anita Sharma",
+                professional_title: "MD, General Medicine",
+              }],
+            };
+            return Promise.resolve({ data: payload[table] ?? [], error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    }),
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: { Authorization: "Bearer patient-token" },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(capturedSelect.includes("price_amount"), false);
+    assert.equal(capturedSelect.includes("price_currency"), false);
+    assert.equal(capturedSelect.includes("profiles(id,full_name,professional_title)"), false);
+    assert.equal(capturedSelect.includes("consultation_fee"), true);
+    assert.equal(capturedSelect.includes("doctors(professional_title,profile:profiles(id,full_name))"), true);
+
+    const body = await res.json();
+    assert.equal(body.success, true);
+    assert.equal(body.data.appointments.length, 1);
+    const appt = body.data.appointments[0];
+    assert.equal(appt.service.display_name, "General Medical Consultation [Demo]");
+    assert.equal(appt.service.doctor_clinic.clinic.name, "Metro Health Center");
+    assert.equal(appt.service.doctor_clinic.doctor.professional_title, "MD, General Medicine");
+    assert.equal(appt.service.doctor_clinic.doctor.profile.full_name, "Anita Sharma");
+  });
+});
+
+test("GET /api/v1/appointments/mine logs sanitized metadata without secrets when database query fails", async () => {
+  const originalConsoleError = console.error;
+  const loggedMessages = [];
+  console.error = (...args) => loggedMessages.push(args.join(" "));
+
+  try {
+    const app = createApp({
+      verifyAccessToken: async () => ({ user: { id: "user-1" }, error: null }),
+      createRpcClient: () => ({
+        rpc: async () => ({ data: null, error: null }),
+        from() {
+          const query = {
+            select() { return this; },
+            order() { return this; },
+            eq() { return this; },
+            limit() { return this; },
+            then(resolve, reject) {
+              return Promise.resolve({
+                data: null,
+                error: { code: "42703", message: "column does not exist", details: null, hint: null },
+              }).then(resolve, reject);
+            },
+          };
+          return query;
+        },
+      }),
+    });
+
+    await withServer(app, async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+        headers: { Authorization: "Bearer secret-jwt-token-do-not-log" },
+      });
+      assert.equal(res.status, 500);
+      const body = await res.json();
+      assert.equal(body.error.code, "INTERNAL_SERVER_ERROR");
+    });
+
+    assert.equal(loggedMessages.length, 1);
+    assert.equal(loggedMessages[0].includes("42703"), true);
+    assert.equal(loggedMessages[0].includes("/mine"), true);
+    assert.equal(loggedMessages[0].includes("secret-jwt-token-do-not-log"), false);
+  } finally {
+    console.error = originalConsoleError;
+  }
+});
+
+test("GET /api/v1/appointments/mine still returns HTTP 200 with original appointments when public-view enrichment fails", async () => {
+  const originalAppointment = {
+    id: "appt-fallback-1",
+    booking_reference: "MED-2026-0002",
+    scheduled_start_at: "2026-12-08T10:00:00Z",
+    scheduled_end_at: "2026-12-08T10:30:00Z",
+    clinic_timezone: "Asia/Kolkata",
+    status: "pending",
+    confirmation_mode_snapshot: "manual",
+    pending_expires_at: null,
+    cancelled_at: null,
+    completed_at: null,
+    no_show_at: null,
+    doctor_clinic_service_id: "svc-unavailable",
+    patient: { full_name: "Demo Patient", phone_e164: "+919800000001" },
+    service: null,
+  };
+
+  const app = createApp({
+    verifyAccessToken: async () => ({ user: { id: "patient-user-1" }, error: null }),
+    createRpcClient: () => ({
+      rpc: async (name) => {
+        if (name === "current_patient_id") return { data: "patient-row-1", error: null };
+        if (name === "current_user_has_role") return { data: false, error: null };
+        return { data: null, error: null };
+      },
+      from(table) {
+        const query = {
+          select() { return this; },
+          order() { return this; },
+          eq() { return this; },
+          in() { return this; },
+          limit() { return this; },
+          then(resolve, reject) {
+            if (table === "appointments") {
+              return Promise.resolve({ data: [originalAppointment], error: null }).then(resolve, reject);
+            }
+            return Promise.resolve({
+              data: null,
+              error: { code: "42501", message: "public view enrichment unavailable" },
+            }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    }),
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/v1/appointments/mine`, {
+      headers: { Authorization: "Bearer patient-token" },
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.success, true);
+    assert.equal(body.data.appointments.length, 1);
+    assert.deepEqual(body.data.appointments[0], originalAppointment);
+  });
+});

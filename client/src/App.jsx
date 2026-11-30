@@ -1448,7 +1448,7 @@ function App() {
                       const doctor = docClinic?.doctor
                       const doctorProfile = doctor?.profile
                       const doctorName = doctorProfile?.full_name ? `Dr. ${doctorProfile.full_name}` : null
-                      const doctorTitle = doctorProfile?.professional_title
+                      const doctorTitle = doctor?.professional_title || doctorProfile?.professional_title
                       const clinicName = clinic?.name
                       const clinicLocation = [clinic?.address_line1, clinic?.city].filter(Boolean).join(', ')
                       const serviceName = service?.display_name
