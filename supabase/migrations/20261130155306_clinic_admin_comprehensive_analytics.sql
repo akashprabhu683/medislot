@@ -1,4 +1,4 @@
--- Migration: 20261108120000_clinic_admin_comprehensive_analytics.sql
+﻿-- Migration: 20261130155306_clinic_admin_comprehensive_analytics.sql
 -- Description: Extends get_clinic_admin_analytics with comprehensive metrics:
 --   1. Patients with appointment history (distinct patients booked/seen across administered clinics)
 --   2. Total active doctors (distinct, deduplicated across clinics)

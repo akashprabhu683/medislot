@@ -144,7 +144,9 @@ export function createAppointmentsRouter({
 
       let query = client
         .from("appointments")
-        .select("id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id,patient:patients(full_name,phone_e164)")
+        .select(
+          "id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id,patient:patients(full_name,phone_e164),service:doctor_clinic_services(id,display_name,duration_minutes,price_amount,price_currency,doctor_clinic:doctor_clinics(clinic:clinics(id,name,city,address_line1,timezone),doctor:doctors(profile:profiles(id,full_name,professional_title))))"
+        )
         .order("scheduled_start_at", { ascending: false })
         .limit(100);
 

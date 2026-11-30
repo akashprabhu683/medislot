@@ -280,7 +280,6 @@ begin
 end;
 $$;
 
-
 -- 2. add_doctor_unavailable_date RPC
 create or replace function public.add_doctor_unavailable_date(
   p_doctor_clinic_id uuid,
@@ -391,7 +390,6 @@ begin
 end;
 $$;
 
-
 -- 3. remove_doctor_unavailable_date RPC
 create or replace function public.remove_doctor_unavailable_date(
   p_doctor_clinic_id uuid,
@@ -456,7 +454,6 @@ begin
   );
 end;
 $$;
-
 
 -- 4. list_my_schedule_targets returning breaks and unavailable dates
 create or replace function public.list_my_schedule_targets()
@@ -589,4 +586,4 @@ grant execute on function public.remove_doctor_unavailable_date(uuid, date) to a
 revoke all on function public.list_my_schedule_targets() from public;
 grant execute on function public.list_my_schedule_targets() to authenticated;
 
-commit;
+commit;;

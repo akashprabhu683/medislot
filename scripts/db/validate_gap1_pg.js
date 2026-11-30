@@ -82,6 +82,14 @@ async function main() {
       LANGUAGE sql STABLE AS $$
         SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
       $$;
+      -- Test-only compatibility stub for Supabase's managed event-trigger function
+      -- referenced by 20261115144718_harden_anonymous_rpc_execution.sql.
+      CREATE OR REPLACE FUNCTION public.rls_auto_enable() RETURNS event_trigger
+      LANGUAGE plpgsql AS $$
+      BEGIN
+        NULL;
+      END;
+      $$;
       DO $$
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN

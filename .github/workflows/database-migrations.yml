@@ -60,6 +60,12 @@ jobs:
           LANGUAGE sql
           STABLE
           AS 'SELECT nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+          -- Test-only compatibility stub for Supabase's managed event-trigger function
+          -- referenced by 20261115144718_harden_anonymous_rpc_execution.sql.
+          CREATE OR REPLACE FUNCTION public.rls_auto_enable()
+          RETURNS event_trigger
+          LANGUAGE plpgsql
+          AS 'BEGIN NULL; END;';
           SQL
       - name: Apply migration chain
         run: |
@@ -90,11 +96,12 @@ jobs:
 
             SELECT count(*) INTO role_count FROM public.roles;
 
-            IF table_count <> 29 THEN
-              RAISE EXCEPTION 'Expected 29 core tables, found %', table_count;
+            -- 29 core schema tables + public.notifications = 30 public base tables
+            IF table_count <> 30 THEN
+              RAISE EXCEPTION 'Expected 30 public base tables, found %', table_count;
             END IF;
-            IF rls_count <> 29 THEN
-              RAISE EXCEPTION 'Expected RLS enabled on 29 tables, found %', rls_count;
+            IF rls_count <> 30 THEN
+              RAISE EXCEPTION 'Expected RLS enabled on 30 tables, found %', rls_count;
             END IF;
             IF role_count <> 3 THEN
               RAISE EXCEPTION 'Expected 3 seeded roles, found %', role_count;
