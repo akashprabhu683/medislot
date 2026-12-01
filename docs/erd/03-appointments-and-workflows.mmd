@@ -1,6 +1,8 @@
 erDiagram
   PROFILES {
     uuid id PK
+    text full_name
+    text email UK
   }
   PATIENTS {
     uuid id PK
@@ -12,117 +14,91 @@ erDiagram
   }
   CLINICS {
     uuid id PK
-  }
-  ORGANIZATIONS {
-    uuid id PK
+    text name
   }
   DOCTOR_CLINIC_SERVICES {
     uuid id PK
     uuid doctor_clinic_id FK
+    text display_name
+  }
+  CLINIC_BOOKING_POLICIES {
+    uuid id PK
+    uuid clinic_id FK
+    uuid updated_by_profile_id FK
+    text confirmation_mode
+    integer patient_cancellation_cutoff_minutes
   }
   APPOINTMENTS {
     uuid id PK
     uuid patient_id FK
     uuid doctor_clinic_service_id FK
     uuid rescheduled_from_appointment_id FK
+    text booking_reference UK
+    timestamptz scheduled_start_at
+    timestamptz scheduled_end_at
+    text status
   }
   APPOINTMENT_HISTORY {
     uuid id PK
     uuid appointment_id FK
     uuid actor_profile_id FK
+    text event_type
   }
   APPOINTMENT_CANCELLATIONS {
     uuid id PK
     uuid appointment_id FK
     uuid cancelled_by_profile_id FK
+    text cancellation_source
   }
   SLOT_RESERVATIONS {
     uuid id PK
     uuid appointment_id FK
+    text status
   }
   DOCTOR_BOOKING_CLAIMS {
     uuid id PK
     uuid doctor_id FK
     uuid clinic_id FK
     uuid appointment_id FK
+    text claim_status
   }
   IDEMPOTENCY_REQUESTS {
     uuid id PK
     uuid patient_id FK
-  }
-  CLINIC_BOOKING_POLICIES {
-    uuid id PK
-    uuid clinic_id FK
+    text operation
+    text idempotency_key
   }
   NOTIFICATIONS {
     uuid id PK
-    uuid recipient_profile_id FK
+    uuid profile_id FK
     uuid appointment_id FK
-  }
-  NOTIFICATION_LOGS {
-    uuid id PK
-    uuid notification_id FK
-  }
-  CLINIC_REMINDER_SETTINGS {
-    uuid id PK
-    uuid clinic_id FK
-  }
-  CLINIC_REMINDER_INTERVALS {
-    uuid id PK
-    uuid reminder_settings_id FK
-  }
-  APPOINTMENT_WAITLIST {
-    uuid id PK
-    uuid patient_id FK
-    uuid doctor_clinic_service_id FK
-  }
-  WAITLIST_OFFERS {
-    uuid id PK
-    uuid waitlist_entry_id FK
-  }
-  DOCTOR_REVIEWS {
-    uuid id PK
-    uuid appointment_id FK
-    uuid doctor_id FK
-  }
-  CLINIC_REVIEWS {
-    uuid id PK
-    uuid appointment_id FK
-    uuid clinic_id FK
+    text role
+    boolean is_read
   }
   AUDIT_LOGS {
     uuid id PK
     uuid actor_profile_id FK
-    uuid organization_id FK
     uuid clinic_id FK
+    text action
+    text entity_type
+    text outcome
   }
 
-  PATIENTS ||--o{ APPOINTMENTS : books
-  DOCTOR_CLINIC_SERVICES ||--o{ APPOINTMENTS : schedules
-  APPOINTMENTS ||--o{ APPOINTMENTS : replaces
-  APPOINTMENTS ||--o{ APPOINTMENT_HISTORY : records
-  PROFILES o|--o{ APPOINTMENT_HISTORY : acts
-  APPOINTMENTS ||--o| APPOINTMENT_CANCELLATIONS : cancellation
-  PROFILES o|--o{ APPOINTMENT_CANCELLATIONS : cancels
-  APPOINTMENTS ||--o| SLOT_RESERVATIONS : pending_hold
-  DOCTORS ||--o{ DOCTOR_BOOKING_CLAIMS : protected_by
-  CLINICS ||--o{ DOCTOR_BOOKING_CLAIMS : scopes
-  APPOINTMENTS o|--o| DOCTOR_BOOKING_CLAIMS : claims
-  SLOT_RESERVATIONS o|--o| DOCTOR_BOOKING_CLAIMS : holds
-  PATIENTS ||--o{ IDEMPOTENCY_REQUESTS : owns
-  CLINICS ||--o| CLINIC_BOOKING_POLICIES : configures
-  PROFILES ||--o{ NOTIFICATIONS : receives
-  APPOINTMENTS o|--o{ NOTIFICATIONS : triggers
-  NOTIFICATIONS ||--o{ NOTIFICATION_LOGS : attempts
-  CLINICS ||--o| CLINIC_REMINDER_SETTINGS : configures
-  CLINIC_REMINDER_SETTINGS ||--o{ CLINIC_REMINDER_INTERVALS : defines
-  PATIENTS ||--o{ APPOINTMENT_WAITLIST : joins
-  DOCTOR_CLINIC_SERVICES ||--o{ APPOINTMENT_WAITLIST : requested_for
-  APPOINTMENT_WAITLIST ||--o{ WAITLIST_OFFERS : receives
-  APPOINTMENTS ||--o| DOCTOR_REVIEWS : reviewed
-  DOCTORS ||--o{ DOCTOR_REVIEWS : receives
-  APPOINTMENTS ||--o| CLINIC_REVIEWS : reviewed
-  CLINICS ||--o{ CLINIC_REVIEWS : receives
-  PROFILES o|--o{ AUDIT_LOGS : acts
-  ORGANIZATIONS o|--o{ AUDIT_LOGS : scopes
-  CLINICS o|--o{ AUDIT_LOGS : scopes
+  PATIENTS ||--o{ APPOINTMENTS : "books"
+  DOCTOR_CLINIC_SERVICES ||--o{ APPOINTMENTS : "schedules"
+  APPOINTMENTS o|--o{ APPOINTMENTS : "rescheduled from"
+  APPOINTMENTS ||--o{ APPOINTMENT_HISTORY : "records"
+  PROFILES o|--o{ APPOINTMENT_HISTORY : "acts"
+  APPOINTMENTS ||--o| APPOINTMENT_CANCELLATIONS : "cancellation"
+  PROFILES o|--o{ APPOINTMENT_CANCELLATIONS : "cancels"
+  APPOINTMENTS ||--o| SLOT_RESERVATIONS : "pending hold"
+  DOCTORS ||--o{ DOCTOR_BOOKING_CLAIMS : "claims"
+  CLINICS ||--o{ DOCTOR_BOOKING_CLAIMS : "scopes"
+  APPOINTMENTS ||--o| DOCTOR_BOOKING_CLAIMS : "locks slot"
+  PATIENTS ||--o{ IDEMPOTENCY_REQUESTS : "deduplicates"
+  CLINICS ||--|| CLINIC_BOOKING_POLICIES : "governed by"
+  PROFILES o|--o{ CLINIC_BOOKING_POLICIES : "updates"
+  PROFILES ||--o{ NOTIFICATIONS : "receives"
+  APPOINTMENTS o|--o{ NOTIFICATIONS : "triggers"
+  PROFILES o|--o{ AUDIT_LOGS : "acted by"
+  CLINICS o|--o{ AUDIT_LOGS : "scoped to"

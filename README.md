@@ -9,7 +9,7 @@ The application is built on a decoupled architecture:
 - **Email Delivery**: Brevo SMTP integration with Nodemailer for multi-role transactional email notifications.
 
 > [!NOTE]
-> This repository represents the Week 1 submission on branch `feat/patient-experience-and-operations`. See [Known Limitations & Operating Boundaries](#known-limitations--operating-boundaries) for status on hosted database migrations and real-time features.
+> This documentation reflects the current implementation on `main` ([akashprabhu683/medislot](https://github.com/akashprabhu683/medislot)), including the unified Patient, Doctor, and Clinic Admin profile pages, persistent notifications, and 25 linear Supabase migrations. See [Known Limitations & Operating Boundaries](#known-limitations--operating-boundaries) for operational boundaries.
 
 ---
 
@@ -56,10 +56,12 @@ Healthcare scheduling platforms often suffer from synchronization failures, doub
   - View personal appointment history with booking references and lifecycle states (`pending`, `confirmed`, `completed`, `cancelled`, `no_show`).
   - Cancel appointments before the clinic-configured cancellation cutoff threshold.
   - Reschedule existing bookings to new available slots (linking original and replacement appointments with atomic claim transition and policy preservation).
-- **Patient Self-Service Profile Management**:
-  - View and update personal profile attributes (full name, E.164 phone number) via `GET /api/v1/patient/profile` and `PUT /api/v1/patient/profile`.
+- **Dedicated Role-Based Profile Page (`#/profile/patient`)**:
+  - View-first read-only default profile view with explicit **Edit Profile**, **Save**, and **Cancel** controls.
+  - Update personal attributes (`fullName`, `phoneE164`) via `GET /api/v1/patient/profile` and `PUT /api/v1/patient/profile` (plus legacy inline panel `PatientProfilePanel.jsx`).
   - Atomic synchronization between `public.profiles` and `public.patients` via the `bootstrap_patient_profile` RPC.
-  - Email immutability: Email addresses are derived strictly from `auth.users` and cannot be modified or spoofed via the profile endpoint.
+  - Email immutability: Email addresses are derived from `auth.users` / verified JWT and cannot be modified via the profile endpoint.
+  - Categorized patient appointment history sourced from `GET /api/v1/appointments/mine`.
 - **Persistent In-App Notifications**:
   - View notifications for booking confirmations, pending approval requests, cancellations, rescheduling, and status decisions in a dedicated navigation dropdown.
   - Mark individual notifications as read or mark all notifications as read.
@@ -76,6 +78,10 @@ Healthcare scheduling platforms often suffer from synchronization failures, doub
   - Approve or reject appointments with mandatory reason tracking.
   - Mark appointments as `completed` following consultation (restricted exclusively to the assigned doctor).
   - Record patient `no_show` (enforced by a 15-minute post-start grace window).
+- **Dedicated Doctor Profile Page (`#/profile/doctor`)**:
+  - Read-only default view with **Edit Profile** for personal contact fields (`fullName`, `phoneE164`) via `GET /api/v1/doctor/profile` and `PUT /api/v1/doctor/profile`.
+  - Displays clinical credentials (`professionalTitle`, `bio`), specializations, clinic affiliations, configured services, weekly schedule summary, and doctor-scoped consultation history via `GET /api/v1/appointments/mine`.
+  - Server-side and database-level enforcement blocks self-editing of `email`, `role`, `professionalTitle`, `specializations`, `affiliations`, `clinics`, `isActive`, and `doctorId` (HTTP 403 `UNAUTHORIZED_FIELD_EDIT`).
 
 ### Clinic Administration
 - **Doctor Credential & Affiliation Governance**:
@@ -95,6 +101,10 @@ Healthcare scheduling platforms often suffer from synchronization failures, doub
 - **Comprehensive Clinic Analytics**:
   - View aggregate appointment volume, status breakdowns (`confirmed`, `pending`, `completed`, `cancelled`, `no_show`), completion rates, and daily/weekly trends across custom date ranges (up to 93 days).
   - Doctor-wise performance metrics with clinic filtering, search, sorting, and pagination.
+- **Dedicated Clinic Admin Profile Page (`#/profile/clinic-admin`)**:
+  - Read-only default view with **Edit Profile** for personal contact fields (`fullName`, `phoneE164`) via `GET /api/v1/clinic-admin/profile` and `PUT /api/v1/clinic-admin/profile`.
+  - Displays assigned active clinics and RLS-scoped administrative audit activity from `public.audit_logs` (filtered to authorized clinics).
+  - Blocks self-editing of `email`, `role`, `roles`, `permissions`, `clinicId`, `clinics`, and `isActive` (HTTP 403 `UNAUTHORIZED_FIELD_EDIT`).
 
 ---
 
@@ -134,15 +144,23 @@ flowchart TD
 - **npm**: Version 10 or later
 - **Supabase Project**: Hosted PostgreSQL 17 and GoTrue Auth instance (or local Supabase CLI)
 
+### Repository Structure
+```text
+MEDISLOT/
+├── client/                 # React 19 + Vite 8 SPA (dashboards, RoleProfilePage, booking UI)
+├── server/                 # Express 5 REST API, Zod validation, Nodemailer/Brevo SMTP, tests
+├── supabase/migrations/    # 25 linear PostgreSQL 17 migrations (schema, RLS, RPCs)
+├── docs/                   # API docs, DATABASE-SCHEMA.md, ERDs (.mmd/.svg/.png), test results
+├── scripts/                # DB verification & auth preflight scripts
+└── .github/workflows/      # CI (ci.yml) and database migration replay (database-migrations.yml)
+```
+
 ### Repository Setup
 Clone the repository and install dependencies for both client and server:
 
 ```powershell
 git clone https://github.com/akashprabhu683/medislot.git
 cd medislot
-
-# Checkout feature branch
-git checkout feat/patient-experience-and-operations
 
 # Install root dependencies
 npm install
@@ -206,34 +224,35 @@ The complete physical schema (30 relational tables + Supabase Auth) is documente
 - **Complete Schema Specification**: [`docs/DATABASE-SCHEMA.md`](docs/DATABASE-SCHEMA.md)
 
 ### Version-Controlled Migrations (`supabase/migrations/`)
-The database schema consists of 24 migrations (22 applied to hosted Supabase, 2 pending):
+The database schema consists of 25 linear migrations:
 
-| # | Migration File | Status | Core Functionality |
-|---|---|---|---|
-| 1 | `20261107170000_week01_core_schema.sql` | Applied | 29 core tables, relationships, enums, triggers, and foreign keys |
-| 2 | `20261107173000_week01_rls_and_public_discovery.sql` | Applied | RLS baseline and discovery views (`public_clinics`, `public_doctor_clinics`, `public_doctor_services`) |
-| 3 | `20261107180000_patient_bootstrap.sql` | Applied | Patient profile creation RPC (`bootstrap_patient_profile`) |
-| 4 | `20261107190000_doctor_and_admin_onboarding.sql` | Applied | Doctor application and clinic admin onboarding |
-| 5 | `20261107200000_service_availability.sql` | Applied | Availability generation RPC (`get_service_availability`) |
-| 6 | `20261107210000_create_appointment_command.sql` | Applied | Atomic booking RPC (`create_appointment`) with row locks |
-| 7 | `20261107220000_appointment_approval_and_rejection.sql` | Applied | Doctor appointment approval and rejection RPCs |
-| 8 | `20261107230000_appointment_cancellation.sql` | Applied | Patient and admin cancellation RPC (`cancel_appointment`) |
-| 9 | `20261108000000_appointment_completion_and_no_show.sql` | Applied | Completion and 15-minute gated no-show RPCs |
-| 10 | `20261108010000_appointment_rescheduling.sql` | Applied | Atomic linked appointment rescheduling (`reschedule_appointment`) |
-| 11 | `20261108020000_pending_appointment_expiry_worker.sql` | Applied | Expiry worker RPC for stale pending appointment requests |
-| 12 | `20261108030000_doctor_affiliation_review.sql` | Applied | Clinic admin doctor affiliation review (`review_doctor_affiliation`) |
-| 13 | `20261108040000_schedule_management_commands.sql` | Applied | Clinic operating hours and doctor weekly schedule commands |
-| 14 | `20261108050000_schedule_management_context.sql` | Applied | Authorized schedule target context resolution |
-| 15 | `20261108060000_clinic_booking_policy_management.sql` | Applied | Booking policy and cancellation cutoff configuration |
-| 16 | `20261108070000_clinic_admin_analytics.sql` | Applied | Baseline clinic appointment analytics |
-| 17 | `20261108080000_doctor_clinic_scheduling_defaults.sql` | Applied | Scheduling default intervals and duration inheritance |
-| 18 | `20261115144718_harden_anonymous_rpc_execution.sql` | Applied | Revoke anonymous/public access to admin RPCs; retain slot lookup access |
-| 19 | `20261115144749_secure_public_discovery_view_barriers.sql` | Applied | Enable `security_barrier` on all public discovery views |
-| 20 | `20261127075001_doctor_breaks_and_unavailability.sql` | Applied | Doctor break intervals and date unavailability RPCs |
-| 21 | `20261127103541_clinic_admin_doctor_management.sql` | Applied | Doctor roster listing, active status toggle, and service fee/duration updates |
-| 22 | `20261128073959_clinic_admin_appointment_assignment.sql` | Applied | Administrative appointment reassignment (`reassign_appointment`) |
-| 23 | `20261130160000_clinic_admin_comprehensive_analytics.sql` | **Pending** | Comprehensive analytics RPC (`get_clinic_admin_analytics`) with 3-param signature |
-| 24 | `20261130170000_persistent_notifications.sql` | **Pending** | Persistent `notifications` table, RLS, and column-level update grant |
+| # | Migration File | Core Functionality |
+|---|---|---|
+| 1 | `20261107170000_week01_core_schema.sql` | 29 core tables, relationships, check constraints, and triggers |
+| 2 | `20261107173000_week01_rls_and_public_discovery.sql` | RLS baseline, profile update column grant, and discovery views (`public_clinics`, `public_doctor_clinics`, `public_doctor_services`) |
+| 3 | `20261107180000_patient_bootstrap.sql` | Patient profile creation/sync RPC (`bootstrap_patient_profile`) |
+| 4 | `20261107190000_doctor_and_admin_onboarding.sql` | Doctor application and clinic admin onboarding |
+| 5 | `20261107200000_service_availability.sql` | Availability generation RPC (`get_service_availability`) |
+| 6 | `20261107210000_create_appointment_command.sql` | Atomic booking RPC (`create_appointment`) with row locks |
+| 7 | `20261107220000_appointment_approval_and_rejection.sql` | Doctor appointment approval and rejection RPCs |
+| 8 | `20261107230000_appointment_cancellation.sql` | Patient and admin cancellation RPC (`cancel_appointment`) |
+| 9 | `20261108000000_appointment_completion_and_no_show.sql` | Completion and 15-minute gated no-show RPCs |
+| 10 | `20261108010000_appointment_rescheduling.sql` | Atomic linked appointment rescheduling (`reschedule_appointment`) |
+| 11 | `20261108020000_pending_appointment_expiry_worker.sql` | Expiry worker RPC for stale pending appointment requests |
+| 12 | `20261108030000_doctor_affiliation_review.sql` | Clinic admin doctor affiliation review (`review_doctor_affiliation`) |
+| 13 | `20261108040000_schedule_management_commands.sql` | Clinic operating hours and doctor weekly schedule commands |
+| 14 | `20261108050000_schedule_management_context.sql` | Authorized schedule target context resolution |
+| 15 | `20261108060000_clinic_booking_policy_management.sql` | Booking policy and cancellation cutoff configuration |
+| 16 | `20261108070000_clinic_admin_analytics.sql` | Baseline clinic appointment analytics |
+| 17 | `20261108080000_doctor_clinic_scheduling_defaults.sql` | Scheduling default intervals and duration inheritance |
+| 18 | `20261115144718_harden_anonymous_rpc_execution.sql` | Revoke anonymous/public access to admin RPCs; retain slot lookup access |
+| 19 | `20261115144749_secure_public_discovery_view_barriers.sql` | Enable `security_barrier` on all public discovery views |
+| 20 | `20261127075001_doctor_breaks_and_unavailability.sql` | Doctor break intervals and date unavailability RPCs |
+| 21 | `20261127103541_clinic_admin_doctor_management.sql` | Doctor roster listing, active status toggle, and service fee/duration updates |
+| 22 | `20261128073959_clinic_admin_appointment_assignment.sql` | Administrative appointment reassignment (`reassign_appointment`) |
+| 23 | `20261130155306_clinic_admin_comprehensive_analytics.sql` | Comprehensive analytics RPC (`get_clinic_admin_analytics`) with 3-param signature |
+| 24 | `20261130155318_persistent_notifications.sql` | Persistent `notifications` table, RLS, and column-level update grant |
+| 25 | `20261130155507_restrict_anon_execution_on_new_admin_rpcs.sql` | Revoke `anon` execute privilege on `get_clinic_admin_analytics` and `mark_all_notifications_read` |
 
 ---
 
@@ -248,13 +267,19 @@ All protected endpoints require `Authorization: Bearer <token>`. Caller identity
 
 ### Authentication & Profile
 - `GET /api/v1/auth/me` — Verify bearer token and return caller identity.
-- `GET /api/v1/patient/profile` — Retrieve patient profile (role: `patient`).
-- `PUT /api/v1/patient/profile` — Update patient profile (full name, phone number) with atomic consistency.
+- `GET /api/v1/patient/profile` — Retrieve authenticated user's profile and patient record details.
+- `PUT /api/v1/patient/profile` — Update or bootstrap patient profile (`fullName`, `phoneE164`) via `bootstrap_patient_profile`.
+- `GET /api/v1/doctor/profile` — Retrieve doctor profile, credentials, specializations, clinic affiliations, services, and schedules (role: `doctor`).
+- `PUT /api/v1/doctor/profile` — Update doctor personal contact fields (`fullName`, `phoneE164`); rejects restricted professional/role fields (`403 UNAUTHORIZED_FIELD_EDIT`).
+- `GET /api/v1/clinic-admin/profile` — Retrieve clinic admin profile, assigned active clinics, and RLS-scoped audit activity (role: `clinic_admin`).
+- `PUT /api/v1/clinic-admin/profile` — Update clinic admin personal contact fields (`fullName`, `phoneE164`); rejects restricted role/clinic fields (`403 UNAUTHORIZED_FIELD_EDIT`).
+
+See [`docs/API-DOCUMENTATION.md`](docs/API-DOCUMENTATION.md) for complete request/response schemas and error codes.
 
 ### Notifications
-- `GET /api/v1/notifications` — List persistent in-app notifications (supports `unreadOnly` filter and `limit`).
-- `PATCH /api/v1/notifications/:id` — Mark an individual notification as read.
-- `POST /api/v1/notifications/read-all` — Mark all unread notifications as read.
+- `GET /api/v1/notifications` — List persistent in-app notifications (supports `limit` and `offset`).
+- `PATCH /api/v1/notifications/:id/read` — Mark an individual notification as read.
+- `POST /api/v1/notifications/mark-all-read` — Mark all unread notifications as read.
 
 ### Appointment Lifecycle
 - `POST /api/v1/appointments` — Book an appointment (patient, idempotency protected).
@@ -269,8 +294,8 @@ All protected endpoints require `Authorization: Bearer <token>`. Caller identity
 
 ### Clinic Administration & Schedules
 - `GET /api/v1/clinic-admin/clinics` — List administered clinics for caller.
-- `GET /api/v1/clinic-admin/clinics/:clinicId/analytics` — Comprehensive analytics (overview, trends, doctor breakdown).
-- `GET /api/v1/clinic-admin/patients/:patientId/history` — Scoped patient appointment history.
+- `GET /api/v1/clinic-admin/analytics` — Comprehensive analytics (`startDate`, `endDate`, optional `clinicId`, overview, trends, doctor breakdown).
+- `GET /api/v1/clinic-admin/patients/:patientId/appointments` — Scoped patient appointment history for administered clinics.
 - `GET /api/v1/schedules/targets` — Caller-scoped manageable schedule targets.
 - `PUT /api/v1/schedules/clinics/:clinicId/operating-hours` — Replace weekly clinic operating sessions.
 - `PUT /api/v1/schedules/clinics/:clinicId/booking-policy` — Update booking mode and cancellation cutoff.
@@ -322,30 +347,32 @@ npm run dev
 ```
 
 ### Automated Testing
-Execute the complete test suite using the Node.js native test runner:
+Execute the test suites using the Node.js native test runner:
 
 ```powershell
-# Run the entire backend test suite (161 tests across 18 suites)
-cd server
-npm test
+# Run the entire backend test suite (169 tests across 19 test files)
+npm --prefix server test
 
-# Run a specific test suite
+# Run client profile API and helper unit tests (6 tests across 2 test files)
+node --test client/src/lib/patientProfileApi.test.js client/src/lib/profileHelpers.test.js
+
+# Run a specific backend test suite
 node --test server/test/patient-profile.test.js
+node --test server/test/role-profiles.test.js
 node --test server/test/notifications.test.js
-node --test server/test/patient-workflow-integration.test.js
 
 # Frontend linting
-cd ../client
-npm run lint
+npm --prefix client run lint
 
 # Frontend production build verification
-npm run build
+npm --prefix client run build
 ```
 
-### Verified Test Results (Latest Run)
-- **Backend Test Suites:** 18 suites, **161 / 161 Passed (100%)**, 0 failed, 0 skipped.
-- **Frontend ESLint:** 0 errors, 0 warnings.
-- **Frontend Production Build:** Vite build clean in 27.78s.
+### Verified Test Results (Latest Local Run)
+- **Backend Test Suites:** 19 test files, **169 / 169 Passed (100%)**, 0 failed, 0 skipped.
+- **Client Helper Unit Tests:** 2 test files, **6 / 6 Passed (100%)**, 0 failed, 0 skipped.
+- **Frontend ESLint:** 0 errors.
+- **Frontend Production Build:** Vite build clean in 8.39s.
 - **Git Diff Check:** `git diff --check` passed with 0 errors.
 
 ---
@@ -368,43 +395,41 @@ The system distinguishes three primary roles via `public.roles` and `public.user
 ## Deployment Architecture
 
 The production reference topology consists of:
-- **Frontend**: Hosted on Vercel (`https://medislot-lake.vercel.app`), configured with SPA rewrites and environment-based API resolution.
-- **Backend**: Hosted on Render backend service, configured with environment variables and health check routes at `/api/v1/health`.
-- **Database**: Hosted Supabase project (PostgreSQL 17, GoTrue Auth, connection pooling).
+- **Frontend**: Hosted on Vercel ([https://medislot-lake.vercel.app](https://medislot-lake.vercel.app)), configured with SPA rewrites, `VITE_SUPABASE_*` variables, and `VITE_API_BASE_URL` pointing to the Render API service.
+- **Backend**: Hosted on Render, deploying the Express 5 API from `main` with `NODE_ENV=production`, Supabase credentials, CORS origin allowlisting, and health check monitoring at `/api/v1/health`.
+- **Database**: Hosted Supabase project (PostgreSQL 17, GoTrue Auth, RLS, and Security Definer RPCs).
 - **Transactional Email**: Brevo SMTP relay service.
-
-> [!IMPORTANT]
-> The changes on branch `feat/patient-experience-and-operations` are currently **local working tree changes** and have **not** been committed, pushed, or deployed to production hosting.
+- **Source Repository**: [https://github.com/akashprabhu683/medislot](https://github.com/akashprabhu683/medislot)
 
 ---
 
 ## Known Limitations & Operating Boundaries
 
-To maintain academic and professional engineering integrity, the following limitations are explicitly documented:
+To maintain academic and professional engineering integrity, the following boundaries are explicitly documented:
 
 1. **Persistent Notifications UI Transport**: In-app notifications refresh upon initial header load and upon clicking the notification bell icon. They do not use Supabase Realtime WebSocket subscriptions or unprompted background interval polling.
-2. **Transactional Email Deliverability**: SMTP delivery is configured via Brevo SMTP and tested in code. However, delivery to real external inboxes depends on sender domain verification (SPF/DKIM/DMARC) and recipient provider reputation; inbox placement is not guaranteed for arbitrary external addresses.
-3. **Accessibility (a11y) Scope**: Accessible modal dialog patterns, focus trapping, Escape key dismissal, scroll locking, and return-focus restoration have been implemented for key dialogs. However, full WCAG 2.1 AA certification has not been audited.
-4. **Pending Migration Deployment**: Migrations `20261130160000_clinic_admin_comprehensive_analytics.sql` and `20261130170000_persistent_notifications.sql` have been validated against local PostgreSQL 17 test clusters, but have **not yet been applied to the hosted Supabase database**.
-5. **Branch Deployment Status**: Branch `feat/patient-experience-and-operations` is an active development branch; changes are not yet merged to `main` or deployed to Render/Vercel.
-6. **Synthetic Demo Data**: The system is provisioned with synthetic demonstration records (`Metro Health Center`, `Sunrise Specialty Clinic`, `Dr. Anita Sharma`, `Dr. Rajesh Patel`). No real patient health information (PHI) is contained in the repository.
+2. **Transactional Email Deliverability**: SMTP delivery is configured via Brevo SMTP and tested in code. Delivery to real external inboxes depends on sender domain verification (SPF/DKIM/DMARC) and recipient provider reputation.
+3. **Accessibility (a11y) Scope**: Accessible modal dialog patterns, focus trapping, Escape key dismissal, scroll locking, and return-focus restoration have been implemented for key dialogs. Full WCAG 2.1 AA certification has not been formally audited.
+4. **Profile Self-Service Scope**: Patients, Doctors, and Clinic Admins can edit only personal contact details (`fullName`, `phoneE164`) from their profile pages; clinical credentials, affiliations, roles, and email addresses are intentionally read-only / restricted.
+5. **Synthetic Demo Data**: The repository seeds synthetic demonstration records (`Metro Health Center`, `Sunrise Specialty Clinic`, `Dr. Anita Sharma`, `Dr. Rajesh Patel`). No real patient health information (PHI) is contained in the repository.
 
 ---
 
 ## Week 1 Deliverables & Individual Contribution
 
-All architectural designs, database migrations, REST API implementations, frontend components, and automated test suites in this repository were authored and verified by **Akash Prabhu** (`akashprabhu0302@gmail.com`) for the SEAD Internship Week 01 evaluation.
+All architectural designs, database migrations, REST API implementations, frontend components, and automated test suites in this repository were authored and verified by **Akash Prabhu** (`akashprabhu0302@gmail.com`).
 
-### Core Week 1 Deliverables Achieved:
+### Core Deliverables Achieved:
 1. **Multi-Clinic Healthcare Discovery & Atomic Slot Booking Engine**: Concurrency-safe scheduling respecting clinic hours, doctor shifts, break intervals, unavailable dates, and existing claims.
 2. **Clinic Administration & Doctor Governance**: Doctor onboarding, credential review, roster management, active status toggling, service customization, and appointment reassignment.
 3. **Comprehensive Clinic Analytics**: Multi-metric appointment volume, status distribution, and doctor performance reporting with date range filtering.
-4. **Patient Account & Self-Service Profile Management**: Authenticated profile viewing and updating with phone validation and database-level email immutability.
+4. **Unified Role-Based Profile Pages**: Dedicated view-first profile pages (`#/profile/patient`, `#/profile/doctor`, `#/profile/clinic-admin`) with Edit/Save/Cancel, restricted-field rejection, appointment history, and clinic-admin activity history.
 5. **Multi-Role Notification System**: Decoupled in-app notifications and transactional Brevo SMTP email delivery.
-6. **100% Passing Test Suite**: 161 automated backend tests verifying security, RLS isolation, scheduling math, and lifecycle state machines.
+6. **100% Passing Automated Tests**: 169 backend tests and 6 client profile helper unit tests verifying security, RLS isolation, scheduling math, profile workflows, and lifecycle state machines.
 
 For detailed test matrices, API contracts, database specifications, and individual contribution statements, consult:
-- [Database Schema & ER Diagram (ERD)](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/docs/DATABASE-SCHEMA.md)
-- [API Documentation](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/docs/API-DOCUMENTATION.md)
-- [Test Cases & Results](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/docs/TEST-CASES-AND-RESULTS.md)
-- [Individual Contribution Statement](file:///c:/Users/akash/OneDrive/Desktop/SEAD%20INTERNSHIP%20WEEK%2001%20PROJECT/MEDISLOT/docs/INDIVIDUAL-CONTRIBUTION.md)
+- [Database Schema & ER Diagram (ERD)](docs/DATABASE-SCHEMA.md)
+- [API Documentation](docs/API-DOCUMENTATION.md)
+- [Backend Architecture & Runtime Guide](docs/backend/README.md)
+- [Test Cases & Results](docs/TEST-CASES-AND-RESULTS.md)
+- [Individual Contribution Statement](docs/INDIVIDUAL-CONTRIBUTION.md)

@@ -52,7 +52,9 @@ All error responses return standard HTTP error status codes (400, 401, 403, 404,
 | `AUTH_REQUIRED` | 401 | Missing or invalid Supabase bearer access token |
 | `FORBIDDEN` | 403 | Caller does not possess the required application role or resource ownership |
 | `CLINIC_ADMIN_REQUIRED` | 403 | Endpoint restricted to authorized clinic administrators |
-| `INVALID_REQUEST` / `INVALID_BODY` | 400 | Payload failed schema validation (e.g. malformed UUID, missing field) |
+| `DOCTOR_ROLE_REQUIRED` | 403 | Endpoint restricted to authenticated users with an active `doctor` role |
+| `UNAUTHORIZED_FIELD_EDIT` | 403 | Request attempted to modify restricted role, email, clinic, or professional fields |
+| `INVALID_REQUEST` / `INVALID_BODY` / `VALIDATION_FAILED` | 400 | Payload failed Zod schema validation (e.g. malformed UUID, missing field, invalid E.164 phone) |
 | `APPOINTMENT_NOT_FOUND` | 404 | Targeted appointment record does not exist |
 | `SLOT_UNAVAILABLE` | 409 | The requested appointment slot is already claimed or outside doctor availability |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | The supplied idempotency key was previously used with different parameters |
@@ -797,12 +799,15 @@ Removes a registered unavailable date.
 ### 3.9 Appointments Lifecycle & Reassignment
 
 #### `GET /api/v1/appointments/mine`
-Returns appointments based on the caller's role:
-- **Patients**: Returns only appointments booked by the patient.
-- **Doctors / Admins**: Returns appointments scoped to the doctor's affiliations or administered clinics.
+Returns up to 100 appointments ordered by `scheduled_start_at DESC` based on the caller's resolved role(s). This endpoint is reused by **Patient** and **Doctor** profile pages (`RoleProfilePage.jsx`) as well as the main dashboards:
+- **Patients (`isPatient && !isDoctor && !isClinicAdmin`)**: Explicitly filters `.eq("patient_id", patientId)` in addition to RLS, returning only appointments booked by the authenticated patient.
+- **Doctors (`isDoctor`)**: Does not apply a `patient_id` filter; relies on `appointments_select_authorized` RLS (`can_access_appointment(id)`) so the doctor sees appointments assigned to their `doctor_id` across affiliated clinics (plus any personal bookings if also a patient).
+- **Clinic Admins (`isClinicAdmin`)**: Relies on `appointments_select_authorized` RLS so the administrator sees appointments belonging to clinics where they have an active `clinic_admins` membership.
+- **Service Enrichment**: When nested RLS-restricted `service.doctor_clinic` relations are masked or incomplete, `enrichAppointmentServices()` supplements service, clinic, and doctor display metadata from `public_doctor_services`, `public_clinics`, and `public_doctor_clinics` using the caller's scoped client. If enrichment fails or returns empty, the original appointments array is still returned with HTTP 200.
 
 - **Authentication**: Required (`Bearer <token>`)
-- **Required Role**: Authenticated user
+- **Required Role**: Any authenticated user
+- **Response Headers**: `Cache-Control: private, no-store`, `Pragma: no-cache`
 - **Success Response (200 OK)**:
 ```json
 {
@@ -825,6 +830,28 @@ Returns appointments based on the caller's role:
         "patient": {
           "full_name": "Demo Patient",
           "phone_e164": "+919845000005"
+        },
+        "service": {
+          "id": "f1111111-0000-4000-8000-000000000001",
+          "display_name": "General Medical Consultation",
+          "duration_minutes": 30,
+          "consultation_fee": 500,
+          "doctor_clinic": {
+            "clinic": {
+              "id": "c1111111-0000-4000-8000-000000000001",
+              "name": "Metro Health Center",
+              "city": "Bengaluru",
+              "address_line1": "100 MG Road",
+              "timezone": "Asia/Kolkata"
+            },
+            "doctor": {
+              "professional_title": "Consultant Physician",
+              "profile": {
+                "id": "7025e979-f174-458f-aeda-d7b8d6993c28",
+                "full_name": "Dr. Anita Sharma"
+              }
+            }
+          }
         }
       }
     ],
@@ -1033,65 +1060,283 @@ Reassigns an existing pending or confirmed appointment to another eligible docto
 
 ---
 
-### 3.10 Patient Profile Management
+### 3.10 Role-Based Profile Management (Patient, Doctor, Clinic Admin)
+
+All three profile route groups validate `fullName` (trimmed string, 1–120 characters) and `phoneE164` (E.164 regex `/^\+[1-9][0-9]{7,14}$/`) using Zod, set `Cache-Control: private, no-store` and `Pragma: no-cache` on `GET` responses, and derive caller identity from the verified Supabase JWT (`req.auth.user.id`).
+
+---
 
 #### `GET /api/v1/patient/profile`
-Retrieves the profile and patient account attributes for the authenticated caller.
+Retrieves the authenticated caller's `profiles` and `patients` record details, falling back to verified JWT metadata if a patient row has not yet been bootstrapped.
 
 - **Authentication**: Required (`Bearer <token>`)
-- **Required Role**: `patient`
-- **Query Parameters**: None
+- **Authorized Role**: Any authenticated user (reads own `profiles` and `patients` rows via RLS)
+- **Request Headers**: `Authorization: Bearer <supabase_access_token>`
+- **Response Headers**: `Cache-Control: private, no-store`, `Pragma: no-cache`
+- **Relevant Tables**: `public.profiles`, `public.patients`
+- **Authorization & RLS**: Queries are executed with the caller's scoped JWT client. `profiles_select_own` (`id = auth.uid()`) and `patients_select_authorized` (`can_access_patient(id)`) restrict visibility to the caller's own records.
 - **Success Response (200 OK)**:
 ```json
 {
   "success": true,
   "data": {
-    "profile_id": "b1111111-0000-4000-8000-000000000001",
-    "full_name": "Rahul Verma",
+    "id": "b1111111-0000-4000-8000-000000000001",
     "email": "patient.demo@example.medislot.test",
-    "phone_number": "+919876543210",
-    "date_of_birth": null,
-    "gender": null,
-    "emergency_contact": null
+    "fullName": "Rahul Verma",
+    "phoneE164": "+919876543210",
+    "patientId": "p1111111-0000-4000-8000-000000000001",
+    "hasPatientRecord": true,
+    "isActive": true,
+    "updatedAt": "2026-11-30T10:00:00.000Z"
   }
 }
 ```
 - **Error Responses**:
-  - `401 AUTH_REQUIRED`: Missing or invalid token.
-  - `403 FORBIDDEN`: Caller does not possess the `patient` role.
-  - `404 PATIENT_PROFILE_NOT_FOUND`: Patient record not yet bootstrapped.
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.
+
+---
 
 #### `PUT /api/v1/patient/profile`
-Updates patient profile attributes (full name, phone number) with atomic consistency across `public.profiles` and `public.patients` via the `bootstrap_patient_profile` database RPC. The email address is immutable and drawn directly from `auth.users`.
+Updates or bootstraps the authenticated patient's personal details atomically across `public.profiles`, `public.patients`, and `public.user_roles` via the `bootstrap_patient_profile` Security Definer RPC.
 
 - **Authentication**: Required (`Bearer <token>`)
-- **Required Role**: `patient`
+- **Authorized Role**: Any authenticated user (RPC grants/ensures the `patient` role)
+- **Request Headers**: `Authorization: Bearer <supabase_access_token>`, `Content-Type: application/json`
 - **Request Body**:
 ```json
 {
   "fullName": "Rahul Verma",
-  "phoneNumber": "+919876543210"
+  "phoneE164": "+919876543210"
 }
 ```
-- **Field Constraints**:
-  - `fullName`: String, 2 to 100 characters.
-  - `phoneNumber`: String, E.164 international format (e.g. `+919876543210`).
+- **Validation Rules**:
+  - `fullName`: Required string, trimmed, 1–120 characters.
+  - `phoneE164`: Required string matching `/^\+[1-9][0-9]{7,14}$/`.
+- **Editable vs. Restricted Fields**:
+  - **Editable**: `fullName`, `phoneE164`.
+  - **Restricted / Ignored**: `email` is derived from `req.auth.email` / `auth.users` inside `bootstrap_patient_profile` and cannot be modified via request body; `patientId`, `isActive`, and roles are not writable.
+- **Relevant Tables & RPC**: `public.bootstrap_patient_profile(p_full_name, p_phone_e164)` &rarr; `public.profiles`, `public.patients`, `public.user_roles`.
 - **Success Response (200 OK)**:
 ```json
 {
   "success": true,
   "data": {
-    "profile_id": "b1111111-0000-4000-8000-000000000001",
-    "full_name": "Rahul Verma",
-    "email": "patient.demo@example.medislot.test",
-    "phone_number": "+919876543210"
+    "patientId": "p1111111-0000-4000-8000-000000000001",
+    "fullName": "Rahul Verma",
+    "phoneE164": "+919876543210",
+    "email": "patient.demo@example.medislot.test"
   }
 }
 ```
 - **Error Responses**:
-  - `400 INVALID_PROFILE_PAYLOAD`: Validation error on full name or phone number format.
-  - `401 AUTH_REQUIRED`: Missing or invalid token.
-  - `403 FORBIDDEN`: Caller is not a patient.
+  - `400 VALIDATION_FAILED`: Invalid `fullName` or `phoneE164` (includes `details` array of Zod issues).
+  - `400 PROFILE_UPDATE_FAILED`: Database RPC returned an error.
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.
+
+---
+
+#### `GET /api/v1/doctor/profile`
+Retrieves the authenticated doctor's personal contact profile, clinical credentials, specializations, clinic affiliations, services, and active weekly schedule summary.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Authorized Role**: `doctor` (verified via `current_user_has_role('doctor')` and `current_doctor_id()`)
+- **Request Headers**: `Authorization: Bearer <supabase_access_token>`
+- **Response Headers**: `Cache-Control: private, no-store`, `Pragma: no-cache`
+- **Relevant Tables & Views**: `public.doctors`, `public.profiles`, `public.doctor_specializations`, `public.specializations`, `public.doctor_clinics`, `public.doctor_clinic_services`, `public.doctor_schedules`, `public.public_clinics`.
+- **Authorization & RLS**: Requires both `current_user_has_role('doctor')` and an active `doctors` row (`current_doctor_id()`). Table reads are scoped by `doctors_select_authorized`, `doctor_clinics_select_authorized`, `doctor_clinic_services_select_authorized`, and `doctor_schedules_select_staff`.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "doc-user-uuid",
+    "doctorId": "7025e979-f174-458f-aeda-d7b8d6993c28",
+    "role": "doctor",
+    "fullName": "Dr. Anita Sharma",
+    "email": "doctor.sharma@example.medislot.test",
+    "phoneE164": "+919800000002",
+    "professionalTitle": "Consultant Physician",
+    "bio": "Experienced consultant in general medicine.",
+    "isActive": true,
+    "updatedAt": "2026-11-30T10:00:00.000Z",
+    "specializations": [
+      { "id": "e1111111-0000-4000-8000-000000000001", "name": "General Medicine", "description": "Primary care." }
+    ],
+    "affiliations": [
+      {
+        "id": "a1111111-0000-4000-8000-000000000001",
+        "clinicId": "c1111111-0000-4000-8000-000000000001",
+        "clinicName": "Metro Health Center",
+        "clinicCity": "Bengaluru",
+        "clinicAddress": "100 MG Road",
+        "timezone": "Asia/Kolkata",
+        "verificationStatus": "approved",
+        "isActive": true,
+        "services": [
+          {
+            "id": "f1111111-0000-4000-8000-000000000001",
+            "displayName": "General Medical Consultation",
+            "consultationFee": 500,
+            "durationMinutes": 30,
+            "isActive": true
+          }
+        ],
+        "schedules": [
+          { "id": "sch-uuid", "weekday": 1, "startsAt": "09:00:00", "endsAt": "13:00:00" }
+        ]
+      }
+    ]
+  }
+}
+```
+- **Error Responses**:
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
+  - `403 DOCTOR_ROLE_REQUIRED`: Caller does not have an active `doctor` role/record.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.
+
+---
+
+#### `PUT /api/v1/doctor/profile`
+Updates only authorized personal contact fields (`fullName`, `phoneE164`) on `public.profiles` for the authenticated doctor.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Authorized Role**: `doctor`
+- **Request Headers**: `Authorization: Bearer <supabase_access_token>`, `Content-Type: application/json`
+- **Request Body**:
+```json
+{
+  "fullName": "Dr. Anita Sharma",
+  "phoneE164": "+919800000002"
+}
+```
+- **Validation Rules**:
+  - `fullName`: Required string, trimmed, 1–120 characters.
+  - `phoneE164`: Required string matching `/^\+[1-9][0-9]{7,14}$/`.
+- **Editable vs. Restricted Fields**:
+  - **Editable**: `fullName`, `phoneE164` (mapped to `public.profiles.full_name` and `public.profiles.phone_e164`).
+  - **Restricted (Explicitly Rejected with HTTP 403 `UNAUTHORIZED_FIELD_EDIT`)**: `email`, `role`, `roles`, `permissions`, `professionalTitle`, `professional_title`, `specializations`, `affiliations`, `clinics`, `isActive`, `is_active`, `doctorId`, `doctor_id`.
+- **Relevant Tables & RLS**: Updates `public.profiles` where `id = req.auth.user.id`. Enforced at the database layer by `profiles_update_own` (`id = auth.uid()`) and column-level `GRANT UPDATE (full_name, phone_e164, avatar_path) ON public.profiles TO authenticated`.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "doctorId": "7025e979-f174-458f-aeda-d7b8d6993c28",
+    "fullName": "Dr. Anita Sharma",
+    "phoneE164": "+919800000002",
+    "email": "doctor.sharma@example.medislot.test",
+    "updatedAt": "2026-11-30T10:05:00.000Z"
+  }
+}
+```
+- **Error Responses**:
+  - `400 VALIDATION_FAILED`: Invalid `fullName` or `phoneE164`.
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
+  - `403 UNAUTHORIZED_FIELD_EDIT`: Request body includes any restricted field.
+  - `403 DOCTOR_ROLE_REQUIRED`: Caller does not have an active `doctor` role/record.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.
+
+---
+
+#### `GET /api/v1/clinic-admin/profile`
+Retrieves the authenticated clinic administrator's personal profile, active clinic assignments, and up to 30 recent audit activity entries scoped to authorized clinics.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Authorized Role**: `clinic_admin` (verified via `current_user_has_role('clinic_admin')`)
+- **Request Headers**: `Authorization: Bearer <supabase_access_token>`
+- **Response Headers**: `Cache-Control: private, no-store`, `Pragma: no-cache`
+- **Relevant Tables**: `public.profiles`, `public.clinic_admins`, `public.clinics`, `public.audit_logs`.
+- **Authorization & RLS**: Active clinic memberships are filtered by `profile_id = req.auth.user.id` and `is_active = true` (`clinic_admins_select_own`). Audit logs are enforced by `audit_logs_select_clinic_admin` (`clinic_id IS NOT NULL AND is_clinic_admin_for(clinic_id)`) plus defense-in-depth route filtering against `authorizedClinicIds`.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "ba0d1a21-9bd3-4bb0-8277-aafa70067180",
+    "role": "clinic_admin",
+    "fullName": "Metro Admin",
+    "email": "admin.metro@example.medislot.test",
+    "phoneE164": "+919800000010",
+    "isActive": true,
+    "updatedAt": "2026-11-30T10:00:00.000Z",
+    "clinics": [
+      {
+        "id": "c1111111-0000-4000-8000-000000000001",
+        "name": "Metro Health Center",
+        "city": "Bengaluru",
+        "addressLine1": "100 MG Road",
+        "timezone": "Asia/Kolkata",
+        "contactEmail": "metro@example.medislot.test",
+        "contactPhone": "+918025000001",
+        "isActive": true,
+        "assignedAt": "2026-11-01T00:00:00.000Z"
+      }
+    ],
+    "activityHistory": [
+      {
+        "id": "log-uuid",
+        "clinicId": "c1111111-0000-4000-8000-000000000001",
+        "clinicName": "Metro Health Center",
+        "action": "appointment.reassign",
+        "entityType": "appointment",
+        "entityId": "31000000-0000-4000-8000-000000000001",
+        "outcome": "success",
+        "reason": "Doctor unavailable",
+        "metadata": {},
+        "createdAt": "2026-11-30T09:45:00.000Z"
+      }
+    ]
+  }
+}
+```
+- **Error Responses**:
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
+  - `403 CLINIC_ADMIN_REQUIRED`: Caller does not possess the `clinic_admin` role.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.
+
+---
+
+#### `PUT /api/v1/clinic-admin/profile`
+Updates only authorized personal contact fields (`fullName`, `phoneE164`) on `public.profiles` for the authenticated clinic administrator.
+
+- **Authentication**: Required (`Bearer <token>`)
+- **Authorized Role**: `clinic_admin`
+- **Request Headers**: `Authorization: Bearer <supabase_access_token>`, `Content-Type: application/json`
+- **Request Body**:
+```json
+{
+  "fullName": "Metro Admin",
+  "phoneE164": "+919800000010"
+}
+```
+- **Validation Rules**:
+  - `fullName`: Required string, trimmed, 1–120 characters.
+  - `phoneE164`: Required string matching `/^\+[1-9][0-9]{7,14}$/`.
+- **Editable vs. Restricted Fields**:
+  - **Editable**: `fullName`, `phoneE164` (mapped to `public.profiles.full_name` and `public.profiles.phone_e164`).
+  - **Restricted (Explicitly Rejected with HTTP 403 `UNAUTHORIZED_FIELD_EDIT`)**: `email`, `role`, `roles`, `permissions`, `clinicId`, `clinic_id`, `clinics`, `isActive`, `is_active`.
+- **Relevant Tables & RLS**: Updates `public.profiles` where `id = req.auth.user.id`, constrained by `profiles_update_own` and column-level `GRANT UPDATE (full_name, phone_e164, avatar_path)`.
+- **Success Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "ba0d1a21-9bd3-4bb0-8277-aafa70067180",
+    "fullName": "Metro Admin",
+    "phoneE164": "+919800000010",
+    "email": "admin.metro@example.medislot.test",
+    "updatedAt": "2026-11-30T10:05:00.000Z"
+  }
+}
+```
+- **Error Responses**:
+  - `400 VALIDATION_FAILED`: Invalid `fullName` or `phoneE164`.
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
+  - `403 UNAUTHORIZED_FIELD_EDIT`: Request body includes any restricted field.
+  - `403 CLINIC_ADMIN_REQUIRED`: Caller does not possess the `clinic_admin` role.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.
 
 ---
 
@@ -1103,8 +1348,8 @@ Retrieves persistent in-app notifications for the authenticated user, filtered b
 - **Authentication**: Required (`Bearer <token>`)
 - **Required Role**: Any authenticated user (`patient`, `doctor`, `clinic_admin`)
 - **Query Parameters**:
-  - `limit` *(optional, integer 1–100, default: 20)*: Maximum notifications to return.
-  - `unreadOnly` *(optional, boolean, default: false)*: Filter to unread notifications only.
+  - `limit` *(optional, integer 1–100, default: 30)*: Maximum notifications to return.
+  - `offset` *(optional, integer >= 0, default: 0)*: Pagination offset.
 - **Success Response (200 OK)**:
 ```json
 {
@@ -1113,7 +1358,6 @@ Retrieves persistent in-app notifications for the authenticated user, filtered b
     "notifications": [
       {
         "id": "90000000-0000-4000-8000-000000000001",
-        "profile_id": "b1111111-0000-4000-8000-000000000001",
         "role": "patient",
         "type": "appointment_confirmed",
         "title": "Appointment Confirmed",
@@ -1121,27 +1365,22 @@ Retrieves persistent in-app notifications for the authenticated user, filtered b
         "appointment_id": "31000000-0000-4000-8000-000000000001",
         "booking_reference": "MED-83F19A",
         "is_read": false,
-        "created_at": "2026-11-28T09:30:00.000Z",
-        "read_at": null
+        "read_at": null,
+        "created_at": "2026-11-28T09:30:00.000Z"
       }
     ],
-    "unread_count": 1
+    "unreadCount": 1
   }
 }
 ```
 
-#### `PATCH /api/v1/notifications/:id`
-Updates the read state of an individual notification. Protected by column-level database permissions (`GRANT UPDATE (is_read, read_at)`).
+#### `PATCH /api/v1/notifications/:id/read`
+Marks an individual notification belonging to the authenticated caller as read (`is_read: true`, `read_at` set to current timestamp). Protected by RLS (`profile_id = auth.uid()`) and column-level database permissions (`GRANT UPDATE (is_read, read_at)`). Does not require or read a request body.
 
 - **Authentication**: Required (`Bearer <token>`)
 - **Path Parameters**:
   - `id` *(UUID)*: Notification ID.
-- **Request Body**:
-```json
-{
-  "isRead": true
-}
-```
+- **Request Body**: None
 - **Success Response (200 OK)**:
 ```json
 {
@@ -1154,20 +1393,24 @@ Updates the read state of an individual notification. Protected by column-level 
 }
 ```
 - **Error Responses**:
-  - `400 INVALID_REQUEST`: Missing `isRead` boolean.
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
   - `404 NOT_FOUND`: Notification not found or belongs to another user.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.
 
-#### `POST /api/v1/notifications/read-all`
-Marks all unread notifications for the authenticated caller as read in a single operation.
+#### `POST /api/v1/notifications/mark-all-read`
+Marks all unread notifications for the authenticated caller as read via `mark_all_notifications_read()` RPC (with direct scoped update fallback).
 
 - **Authentication**: Required (`Bearer <token>`)
-- **Request Body**: Empty or `{}`
+- **Request Body**: None
 - **Success Response (200 OK)**:
 ```json
 {
   "success": true,
   "data": {
-    "marked_read": true
+    "markedCount": 3
   }
 }
 ```
+- **Error Responses**:
+  - `401 AUTH_REQUIRED`: Missing or invalid bearer token.
+  - `503 DATABASE_NOT_CONFIGURED`: RPC client factory is unavailable.

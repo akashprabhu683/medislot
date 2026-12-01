@@ -6,19 +6,20 @@ This document presents the complete catalog of verified test cases, automated te
 
 ## 1. Executive Summary & Test Statistics
 
-- **Total Backend Automated Tests (`node --test`)**: 161
-- **Backend Test Suites**: 18
-- **Backend Pass Rate**: **100% (161 / 161 Passed, 0 Failed, 0 Skipped)**
-- **Frontend ESLint Status**: **PASSED (0 errors, 0 warnings)**
-- **Frontend Production Build (`vite build`)**: **PASSED (built in 27.78s)**
-- **Database Schema Verification (`scripts/db/validate_gap1_pg.js`)**: **PASSED (all 22 migrations applied in sequence on PostgreSQL 17)**
+- **Total Backend Automated Tests (`npm --prefix server test`)**: 169
+- **Backend Test Files**: 19
+- **Backend Pass Rate**: **100% (169 / 169 Passed, 0 Failed, 0 Skipped)**
+- **Client Profile Helper Unit Tests (`node --test client/src/lib/*.test.js`)**: 6 across 2 files (**6 / 6 Passed, 0 Failed, 0 Skipped**)
+- **Frontend ESLint Status (`npm --prefix client run lint`)**: **PASSED (0 errors)**
+- **Frontend Production Build (`npm --prefix client run build`)**: **PASSED (built in 8.39s)**
+- **Database Migration Replay (CI)**: **PASSED (all 25 migrations applied in sequence on PostgreSQL 17)**
 - **Git Diff Hygiene (`git diff --check`)**: **PASSED (0 whitespace errors)**
 
 ### Test Execution Summary by Suite
 
 | Suite File | Tests | Status | Domain Verified |
 | :--- | :---: | :---: | :--- |
-| `api.test.js` | 31 | **PASS** | HTTP foundation, Helmet headers, CORS allowlist, rate limiting, and route error mapping |
+| `api.test.js` | 32 | **PASS** | HTTP foundation, Helmet headers, CORS allowlist, rate limiting, `/appointments/mine` enrichment fallback, and error mapping |
 | `auth-profile-invariants.test.js` | 3 | **PASS** | Caller token identity, profile-user invariants, and role assignment isolation |
 | `clinic-admin-appointment-reassignment.test.js` | 6 | **PASS** | Reassignment RPC, doctor eligibility, specialization matching, and audit trail logging |
 | `clinic-admin-comprehensive-analytics.test.js` | 4 | **PASS** | Date range aggregation (max 93 days), doctor performance metrics, sorting, and pagination |
@@ -33,20 +34,26 @@ This document presents the complete catalog of verified test cases, automated te
 | `local-checks-e2e.test.js` | 3 | **PASS** | End-to-end local discovery, slot availability, and booking claims |
 | `notifications.test.js` | 7 | **PASS** | In-app notification creation, multi-role dispatch, deduplication, unread filtering, and read state |
 | `patient-booking-authorization.test.js` | 10 | **PASS** | Patient token enforcement, booking claim idempotency, slot conflicts, and auto-bootstrap |
-| `patient-profile.test.js` | 6 | **PASS** | Patient profile GET/PUT, role guard, E.164 phone validation, database-level email immutability |
+| `patient-profile.test.js` | 7 | **PASS** | Patient profile GET/PUT, `Cache-Control: private, no-store`, E.164 phone validation, unchanged-payload save, and email immutability |
 | `patient-workflow-integration.test.js` | 3 | **PASS** | Mocked discovery & booking + hosted Supabase Phase 2 catalog integration |
+| `role-profiles.test.js` | 4 | **PASS** | Doctor & Clinic Admin GET/PUT, role checks (`403`), clinic/audit-log isolation, and restricted-field rejection (`403 UNAUTHORIZED_FIELD_EDIT`) |
 | `schedule-management.test.js` | 12 | **PASS** | Clinic hours, doctor shifts, shift breaks, date unavailabilities, and timezone parsing |
-| **Total** | **161** | **100% PASS** | **18 Suites** |
+| `client/src/lib/patientProfileApi.test.js` | 3 | **PASS** | Role-specific endpoint routing (`patient`, `doctor`, `clinic_admin`) and unwrapped `apiRequest` handling |
+| `client/src/lib/profileHelpers.test.js` | 3 | **PASS** | Role resolution, `#/profile/*` route authorization, input validation, and appointment status categorization |
+| **Total** | **175** | **100% PASS** | **169 Backend + 6 Client Unit Tests** |
 
 ---
 
-## 2. Verification Types Defined
+## 2. Verification Types & Scope Boundaries
 
-1. **Automated (Unit / Route Integration)**: Executed via the Node.js native test runner (`node --test`) with in-memory Express instances and mocked RPC interfaces to assert status codes, headers, and payload structures.
-2. **Database (Hosted Read-Only & Local PG Cluster)**:
-   - Local validation via `scripts/db/validate_gap1_pg.js` executes against a temporary PostgreSQL 17 cluster, applying all 22 migrations in order.
-   - Hosted queries verify Phase 2 clinics, specializations, and doctor affiliations.
-3. **Frontend Production Checks**: Static code quality verified via ESLint (`npm run lint`) and production asset bundling via Vite (`npm run build`).
+1. **Automated Tests (Unit & Route Integration)**:
+   - Executed via `node --test` (`npm --prefix server test` and `node --test client/src/lib/*.test.js`) using in-memory Express instances and mocked Supabase RPC/query clients (plus 1 hosted Supabase read-only discovery check in `patient-workflow-integration.test.js`).
+2. **Database & Static Checks**:
+   - GitHub Actions CI (`ci.yml` and `database-migrations.yml`) validates all 25 migrations on a fresh PostgreSQL 17 container.
+   - Frontend code quality verified via ESLint (`npm --prefix client run lint`) and Vite production build (`npm --prefix client run build`).
+3. **Local Manual Verification vs. Production Browser Testing**:
+   - Component states in `RoleProfilePage.jsx` and `PatientProfilePanel.jsx` (read-only default mode, Edit/Save/Cancel transitions, loading/empty/error states) are verified by source inspection and helper unit tests (`patientProfileApi.test.js`, `profileHelpers.test.js`).
+   - **Production Browser Testing**: Not executed as an automated browser suite in this verification pass; production deployment on Vercel/Render is not claimed as end-to-end browser-tested here.
 
 ---
 
@@ -64,13 +71,16 @@ This document presents the complete catalog of verified test cases, automated te
 - **TC-AUTH-09**: Non-admin callers receive HTTP 403 `CLINIC_ADMIN_REQUIRED` on admin routes.
 - **TC-AUTH-10**: Non-doctor callers receive HTTP 200 with `isDoctor: false` and empty affiliations on doctor profile endpoint.
 
-### 3.2 Patient Profile Management (TC-PROFILE)
-- **TC-PROFILE-01**: `GET /api/v1/patient/profile` rejects unauthenticated requests with HTTP 401 `AUTH_REQUIRED`.
-- **TC-PROFILE-02**: `GET /api/v1/patient/profile` returns patient profile attributes (`full_name`, `email`, `phone_number`) for caller derived from `auth.uid()`.
-- **TC-PROFILE-03**: `PUT /api/v1/patient/profile` rejects non-patient callers with HTTP 403 `FORBIDDEN`.
-- **TC-PROFILE-04**: `PUT /api/v1/patient/profile` validates full name (2–100 chars) and E.164 phone formatting (`^\+[1-9]\d{7,14}$`), rejecting invalid formats with HTTP 400.
-- **TC-PROFILE-05**: `PUT /api/v1/patient/profile` synchronizes `public.profiles` and `public.patients` atomically via `bootstrap_patient_profile` RPC.
-- **TC-PROFILE-06**: `PUT /api/v1/patient/profile` enforces email immutability; email is pulled directly from `auth.users` and cannot be altered via this endpoint.
+### 3.2 Role-Based Profile Management & Isolation (TC-PROFILE)
+- **TC-PROFILE-01**: `GET /api/v1/patient/profile` rejects unauthenticated requests with HTTP 401 `AUTH_REQUIRED` and sets `Cache-Control: private, no-store` on success.
+- **TC-PROFILE-02**: `GET /api/v1/patient/profile` returns caller profile and patient details (`id`, `email`, `fullName`, `phoneE164`, `patientId`, `hasPatientRecord`) derived from `auth.uid()`.
+- **TC-PROFILE-03**: `PUT /api/v1/patient/profile` validates `fullName` (1–120 chars trimmed) and `phoneE164` (`^\+[1-9][0-9]{7,14}$`), returning HTTP 400 `VALIDATION_FAILED` on invalid input and succeeding even when submitted values match existing profile values.
+- **TC-PROFILE-04**: `PUT /api/v1/patient/profile` synchronizes `public.profiles` and `public.patients` atomically via `bootstrap_patient_profile` RPC while keeping `email` bound to `auth.users`.
+- **TC-PROFILE-05**: `GET /api/v1/doctor/profile` rejects unauthenticated (`401`) and non-doctor (`403 DOCTOR_ROLE_REQUIRED`) callers; returns doctor credentials, specializations, clinic affiliations, services, and active schedules for authorized doctors.
+- **TC-PROFILE-06**: `PUT /api/v1/doctor/profile` updates `full_name` and `phone_e164` on `public.profiles` and rejects restricted professional/role fields (`email`, `role`, `professionalTitle`, `specializations`, `affiliations`, `clinics`, `isActive`, `doctorId`) with HTTP 403 `UNAUTHORIZED_FIELD_EDIT`.
+- **TC-PROFILE-07**: `GET /api/v1/clinic-admin/profile` rejects non-admin callers (`403 CLINIC_ADMIN_REQUIRED`), returns only active assigned clinics (`clinic_admins.is_active = true`), and filters `audit_logs` to authorized clinic IDs.
+- **TC-PROFILE-08**: `PUT /api/v1/clinic-admin/profile` updates `full_name` and `phone_e164` on `public.profiles` and rejects restricted administrative/role fields (`email`, `role`, `roles`, `permissions`, `clinicId`, `clinics`, `isActive`) with HTTP 403 `UNAUTHORIZED_FIELD_EDIT`.
+- **TC-PROFILE-09 (Frontend Helpers & UI)**: `parseProfileRoute()` blocks unauthenticated access and cross-role profile routes (`#/profile/doctor` for patient, `#/profile/clinic-admin` for doctor, `#/profile/patient` for admin); `RoleProfilePage.jsx` defaults to read-only mode with explicit **Edit Profile**, **Save**, and **Cancel** transitions plus loading, empty, and error states; `categorizeAppointments()` groups upcoming, completed, cancelled, rejected/expired, and no-show history from `/api/v1/appointments/mine`.
 
 ### 3.3 Persistent In-App Notifications (TC-NOTIF)
 - **TC-NOTIF-01**: `GET /api/v1/notifications` returns persistent notifications filtered strictly to the caller's `profile_id` via Row-Level Security.
@@ -137,22 +147,24 @@ This document presents the complete catalog of verified test cases, automated te
 ## 4. Test Execution Commands
 
 ```powershell
-# Run the complete backend test suite (161 tests across 18 suites)
-cd server
-npm test
+# Run the complete backend test suite (169 tests across 19 files)
+npm --prefix server test
 
-# Run individual test suites
-node --test test/patient-profile.test.js
-node --test test/notifications.test.js
-node --test test/email-service.test.js
-node --test test/patient-workflow-integration.test.js
-node --test test/clinic-admin-comprehensive-analytics.test.js
-node --test test/schedule-management.test.js
+# Run client profile API and helper unit tests (6 tests across 2 files)
+node --test client/src/lib/patientProfileApi.test.js client/src/lib/profileHelpers.test.js
+
+# Run individual backend test suites
+node --test server/test/patient-profile.test.js
+node --test server/test/role-profiles.test.js
+node --test server/test/notifications.test.js
+node --test server/test/email-service.test.js
+node --test server/test/patient-workflow-integration.test.js
+node --test server/test/clinic-admin-comprehensive-analytics.test.js
+node --test server/test/schedule-management.test.js
 
 # Frontend linting (ESLint)
-cd ../client
-npm run lint
+npm --prefix client run lint
 
 # Frontend production build
-npm run build
+npm --prefix client run build
 ```

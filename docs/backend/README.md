@@ -25,11 +25,19 @@ Clinic-scoped patient directory for administered clinics with appointment counts
 
 ### `GET /api/v1/patient/profile` and `PUT /api/v1/patient/profile`
 
-Patient self-service profile management. The GET endpoint returns profile attributes for the authenticated patient. The PUT endpoint atomically synchronizes `public.profiles` and `public.patients` with validated full name and E.164 phone number via `bootstrap_patient_profile`. Email is immutable and selected directly from `auth.users`.
+Patient self-service profile management. `GET` returns `profiles` and `patients` attributes for `req.auth.user.id` (`Cache-Control: private, no-store`). `PUT` validates `fullName` (1–120 chars) and `phoneE164` (`^\+[1-9][0-9]{7,14}$`) and atomically synchronizes `public.profiles`, `public.patients`, and `public.user_roles` via `bootstrap_patient_profile`. Email is immutable and derived from `auth.users`.
 
-### `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id`, `POST /api/v1/notifications/read-all`
+### `GET /api/v1/doctor/profile` and `PUT /api/v1/doctor/profile`
 
-Persistent in-app notifications. Read access is constrained to the authenticated caller's profile via RLS (`profile_id = auth.uid()`). Updates are restricted by column-level grants (`is_read`, `read_at`), preventing tampering with notification content. Supports unread filtering, pagination, single-item read marking, and bulk mark-all-read.
+Doctor profile management (requires `doctor` role via `current_user_has_role('doctor')` and `current_doctor_id()`). `GET` returns personal contact details, `professionalTitle`, `bio`, specializations, clinic affiliations, services, and active weekly schedules. `PUT` updates only `full_name` and `phone_e164` on `public.profiles` and rejects restricted professional/role fields (`email`, `role`, `professionalTitle`, `specializations`, `affiliations`, `clinics`, `isActive`, `doctorId`) with HTTP 403 `UNAUTHORIZED_FIELD_EDIT`.
+
+### `GET /api/v1/clinic-admin/profile` and `PUT /api/v1/clinic-admin/profile`
+
+Clinic administrator profile management (requires `clinic_admin` role). `GET` returns personal contact details, active clinic memberships (`public.clinic_admins` + `public.clinics`), and RLS-scoped audit activity (`public.audit_logs`, up to 30 recent entries filtered to authorized clinics). `PUT` updates only `full_name` and `phone_e164` on `public.profiles` and rejects restricted role/clinic fields with HTTP 403 `UNAUTHORIZED_FIELD_EDIT`.
+
+### `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read`, `POST /api/v1/notifications/mark-all-read`
+
+Persistent in-app notifications. Read access is constrained to the authenticated caller's profile via RLS (`profile_id = auth.uid()`). Updates are restricted by column-level grants (`is_read`, `read_at`), preventing tampering with notification content. Supports `limit` and `offset` pagination, single-item read marking (`PATCH .../read` with no request body), and bulk mark-all-read (`POST .../mark-all-read` via `mark_all_notifications_read()`).
 
 ### `GET /api/v1/health`
 
@@ -67,7 +75,7 @@ Authenticated patient booking. Requires `serviceId`, ISO `startAt` including an 
 
 ### `GET /api/v1/appointments/mine`
 
-Authenticated appointment history. Patient records are filtered by the patient row resolved from the verified token; doctor/clinic-admin visibility remains constrained by database RLS.
+Authenticated appointment history reused by both Patient and Doctor profile pages (`RoleProfilePage.jsx`) and dashboards. Patient-only callers are explicitly filtered by `current_patient_id()`; doctor and clinic-admin visibility is enforced by the `appointments_select_authorized` RLS policy (`can_access_appointment(id)`). When nested service/clinic/doctor relations are masked by RLS, `enrichAppointmentServices()` supplements display metadata from `public_doctor_services`, `public_clinics`, and `public_doctor_clinics` without bypassing RLS.
 
 ### Appointment actions
 
@@ -114,16 +122,47 @@ npm run dev
 
 The Vite development server proxies `/api` to `http://localhost:5000`.
 
+## Architecture & Role-Based Profile Flow
+
+MEDISLOT runs as a decoupled stack:
+- **Frontend (Vercel)**: React 19 + Vite 8 SPA (`https://medislot-lake.vercel.app`) authenticating users with Supabase Auth (GoTrue JWT) and calling the Express API with `Authorization: Bearer <token>`.
+- **Backend (Render)**: Express 5 REST API validating bearer JWTs, enforcing role/field checks, and forwarding the caller's token to PostgreSQL via per-request Supabase clients so RLS always evaluates with `auth.uid()`.
+- **Database (Supabase PostgreSQL 17)**: Row-Level Security (RLS), column-level grants (`GRANT UPDATE (full_name, phone_e164, avatar_path) ON public.profiles TO authenticated`), and `SECURITY DEFINER` RPCs (`search_path = ''`).
+
+```mermaid
+sequenceDiagram
+    participant U as React/Vite Client (Vercel)
+    participant A as Supabase Auth (GoTrue)
+    participant E as Express 5 API (Render)
+    participant DB as PostgreSQL 17 (RLS + RPC)
+
+    U->>A: Sign in (email/password) -> JWT
+    U->>E: GET /api/v1/{patient|doctor|clinic-admin}/profile (Bearer JWT)
+    E->>A: Verify JWT -> auth.uid()
+    E->>DB: Scoped query / role RPC (with user JWT)
+    DB-->>E: RLS-filtered profile + role data
+    E-->>U: JSON profile (Cache-Control: private, no-store)
+
+    U->>E: GET /api/v1/appointments/mine (Patient / Doctor history)
+    E->>DB: Query appointments (RLS + public view enrichment)
+    DB-->>E: Scoped appointments
+    E-->>U: JSON appointments + actor flags
+
+    U->>E: PUT /api/v1/{role}/profile { fullName, phoneE164 }
+    E->>E: Reject restricted fields (403) + Zod validate (400)
+    E->>DB: bootstrap_patient_profile RPC or UPDATE public.profiles
+    DB-->>E: Updated row
+    E-->>U: 200 OK
+```
+
 ## Automated tests and CI
 
-The server test suite uses Node's built-in test runner across 18 test suites (**161 / 161 automated backend tests passing, 100% pass rate**). It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response, approved and rejected CORS origins (including preflight `PUT` methods), availability RPC, booking, cancellation, rescheduling, completion, no-show, doctor onboarding, affiliation reviews, schedule management, patient profile management, in-app notifications, Brevo SMTP transactional email delivery, comprehensive analytics, and lifecycle scenario behaviors.
+The server test suite uses Node's built-in test runner across 19 test files (**169 / 169 automated backend tests passing**), alongside **6 / 6 client profile helper unit tests** (`node --test client/src/lib/patientProfileApi.test.js client/src/lib/profileHelpers.test.js`). It covers health response shape, 404 behavior, missing and invalid bearer tokens, verified identity response, approved and rejected CORS origins, availability RPC, booking, cancellation, rescheduling, completion, no-show, doctor onboarding, affiliation reviews, schedule management, role-based profile management (`patient`, `doctor`, `clinic_admin`), in-app notifications, Brevo SMTP transactional email delivery, comprehensive analytics, and lifecycle scenario behaviors.
 
-GitHub Actions runs server tests, frontend ESLint and a client production build for pushes and pull requests targeting `main`.
+GitHub Actions runs server tests, frontend ESLint, client production build, and PostgreSQL 17 migration replay checks for pushes and pull requests targeting `main`.
 
 ## Database and lifecycle security
 
-The database command layer implements authenticated patient booking, idempotency, doctor-wide advisory locking, 30-minute approval holds, approval/rejection, patient/admin cancellation, linked rescheduling, doctor completion, 15-minute gated doctor/admin no-show, comprehensive clinic analytics, persistent in-app notifications, and a service-role-only pending expiry worker across 24 version-controlled linear migrations (22 applied to hosted Supabase, 2 pending). Browser roles cannot directly mutate appointment lifecycle tables.
+The database command layer implements authenticated patient booking, idempotency, doctor-wide advisory locking, 30-minute approval holds, approval/rejection, patient/admin cancellation, linked rescheduling, doctor completion, 15-minute gated doctor/admin no-show, comprehensive clinic analytics, persistent in-app notifications, and a service-role-only pending expiry worker across 25 version-controlled linear migrations. Browser roles cannot directly mutate appointment lifecycle tables.
 
 The expiry worker can be run as a Render Cron Job (or another trusted scheduler) every minute with command `cd server && npm ci && npm run expire:pending`. Configure `SUPABASE_SERVICE_ROLE_KEY` only in the cron/server secret environment. The job is safe to retry; booking and approval commands also enforce expiry inline, so the worker is cleanup rather than the booking correctness boundary.
-
-The patient-facing client supports live clinic discovery, service availability, booking, appointment history, cancellation, linked rescheduling, self-service profile management, and persistent notifications. Doctors manage appointments, weekly working shifts with recurring break intervals, and unavailable dates. Clinic administrators manage doctor rosters, review affiliation applications, configure booking confirmation and cancellation policies, oversee appointments, perform administrative doctor reassignments, and analyze clinic operational metrics. Pending migrations `20261130160000_clinic_admin_comprehensive_analytics.sql` and `20261130170000_persistent_notifications.sql` are locally validated on PostgreSQL 17 and ready for deployment on the hosted Supabase instance.
