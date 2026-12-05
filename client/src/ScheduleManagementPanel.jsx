@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./lib/api.js";
 
 const WEEKDAYS = [
-  "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+  { value: "1", label: "Monday" },
+  { value: "2", label: "Tuesday" },
+  { value: "3", label: "Wednesday" },
+  { value: "4", label: "Thursday" },
+  { value: "5", label: "Friday" },
+  { value: "6", label: "Saturday" },
+  { value: "7", label: "Sunday" },
 ];
 
 function localToday() {
@@ -11,18 +17,47 @@ function localToday() {
 }
 
 function editableSessions(rows = [], today = localToday()) {
-  return rows.map((row) => ({
-    weekday: String(row.weekday),
-    starts_at_local: row.starts_at_local,
-    ends_at_local: row.ends_at_local,
-    effective_from: row.effective_from < today ? today : row.effective_from,
-    effective_to: row.effective_to ?? "",
-    breaks: (row.breaks ?? []).map((b) => ({
-      starts_at_local: b.starts_at_local,
-      ends_at_local: b.ends_at_local,
-      label: b.label ?? "",
-    })),
-  }));
+  // The database stores one weekday per row. Reconstruct a Custom group when
+  // multiple weekdays share the exact same schedule configuration so saved
+  // multi-day sessions remain editable as one group after reloading.
+  const grouped = new Map();
+
+  for (const row of rows) {
+    const session = {
+      weekday: String(row.weekday),
+      custom_weekdays: [],
+      starts_at_local: row.starts_at_local,
+      ends_at_local: row.ends_at_local,
+      effective_from: row.effective_from < today ? today : row.effective_from,
+      effective_to: row.effective_to ?? "",
+      breaks: (row.breaks ?? []).map((b) => ({
+        starts_at_local: b.starts_at_local,
+        ends_at_local: b.ends_at_local,
+        label: b.label ?? "",
+      })),
+    };
+    const signature = JSON.stringify({
+      starts_at_local: session.starts_at_local,
+      ends_at_local: session.ends_at_local,
+      effective_from: session.effective_from,
+      effective_to: session.effective_to,
+      breaks: session.breaks,
+    });
+    const existing = grouped.get(signature);
+    if (existing) {
+      existing.custom_weekdays.push(session.weekday);
+    } else {
+      grouped.set(signature, { ...session, custom_weekdays: [session.weekday] });
+    }
+  }
+
+  return [...grouped.values()].map((session) => {
+    const weekdays = [...new Set(session.custom_weekdays)].sort((a, b) => Number(a) - Number(b));
+    if (weekdays.length > 1) {
+      return { ...session, weekday: "custom", custom_weekdays: weekdays };
+    }
+    return { ...session, weekday: weekdays[0], custom_weekdays: [] };
+  });
 }
 
 function formatConflict(conflict, timezone) {
@@ -145,7 +180,8 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
 
   function addSession() {
     setSessions((current) => [...current, {
-      weekday: "1",
+      weekday: resolvedTab === "doctor" ? "custom" : "1",
+      custom_weekdays: [],
       starts_at_local: "09:00",
       ends_at_local: "17:00",
       effective_from: selectedTarget?.local_today || localToday(),
@@ -194,10 +230,14 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     event.preventDefault();
     if (!selectedTarget || saveLoading) return;
 
-    // Validate breaks client-side
+    // Validate doctor day selections and breaks client-side.
     if (resolvedTab === "doctor") {
       for (let i = 0; i < sessions.length; i++) {
         const s = sessions[i];
+        if (s.weekday === "custom" && (!s.custom_weekdays || s.custom_weekdays.length === 0)) {
+          setMessage(`Select at least one weekday for Custom session ${i + 1}.`);
+          return;
+        }
         if (s.starts_at_local >= s.ends_at_local) {
           setMessage(`Session ${i + 1} opening time must be earlier than closing time.`);
           return;
@@ -220,20 +260,25 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     setMessage("");
     setConflicts([]);
 
-    const payload = sessions.map((session) => ({
-      weekday: Number(session.weekday),
-      starts_at_local: session.starts_at_local,
-      ends_at_local: session.ends_at_local,
-      effective_from: session.effective_from,
-      effective_to: session.effective_to || null,
-      ...(resolvedTab === "doctor" && {
-        breaks: (session.breaks || []).map((b) => ({
-          starts_at_local: b.starts_at_local,
-          ends_at_local: b.ends_at_local,
-          label: b.label ? b.label.trim() : null,
-        })),
-      }),
-    }));
+    const payload = sessions.flatMap((session) => {
+      const weekdays = resolvedTab === "doctor" && session.weekday === "custom"
+        ? session.custom_weekdays
+        : [session.weekday];
+      return weekdays.map((weekday) => ({
+        weekday: Number(weekday),
+        starts_at_local: session.starts_at_local,
+        ends_at_local: session.ends_at_local,
+        effective_from: session.effective_from,
+        effective_to: session.effective_to || null,
+        ...(resolvedTab === "doctor" && {
+          breaks: (session.breaks || []).map((b) => ({
+            starts_at_local: b.starts_at_local,
+            ends_at_local: b.ends_at_local,
+            label: b.label ? b.label.trim() : null,
+          })),
+        }),
+      }));
+    });
 
     try {
       const path = resolvedTab === "clinic"
@@ -365,10 +410,38 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                   <div className="schedule-session-card" key={index}>
                     <div className="schedule-session-row">
                       <label>Day
-                        <select value={session.weekday} onChange={(event) => updateSession(index, "weekday", event.target.value)}>
-                          {WEEKDAYS.map((day, dayIndex) => <option key={day} value={String(dayIndex + 1)}>{day}</option>)}
+                        <select
+                          value={session.weekday}
+                          onChange={(event) => updateSession(index, "weekday", event.target.value)}
+                        >
+                          {WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
+                          {resolvedTab === "doctor" && <option value="custom">Custom</option>}
                         </select>
                       </label>
+                      {resolvedTab === "doctor" && session.weekday === "custom" && (
+                        <fieldset className="schedule-custom-days">
+                          <legend>Select working days</legend>
+                          <p className="section-description">You can change this selection any time. Changes apply to every selected weekday in this session.</p>
+                          <div className="schedule-custom-days-grid">
+                            {WEEKDAYS.map((day) => (
+                              <label key={day.value}>
+                                <input
+                                  type="checkbox"
+                                  checked={(session.custom_weekdays || []).includes(day.value)}
+                                  onChange={(event) => {
+                                    const currentDays = session.custom_weekdays || [];
+                                    const nextDays = event.target.checked
+                                      ? [...currentDays, day.value]
+                                      : currentDays.filter((value) => value !== day.value);
+                                    updateSession(index, "custom_weekdays", nextDays);
+                                  }}
+                                />
+                                {day.label}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      )}
                       <label>Opens
                         <input type="time" required value={session.starts_at_local} onChange={(event) => updateSession(index, "starts_at_local", event.target.value)} />
                       </label>
