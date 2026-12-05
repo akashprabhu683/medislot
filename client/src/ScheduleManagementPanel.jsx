@@ -17,19 +17,47 @@ function localToday() {
 }
 
 function editableSessions(rows = [], today = localToday()) {
-  return rows.map((row) => ({
-    weekday: String(row.weekday),
-    custom_weekdays: [],
-    starts_at_local: row.starts_at_local,
-    ends_at_local: row.ends_at_local,
-    effective_from: row.effective_from < today ? today : row.effective_from,
-    effective_to: row.effective_to ?? "",
-    breaks: (row.breaks ?? []).map((b) => ({
-      starts_at_local: b.starts_at_local,
-      ends_at_local: b.ends_at_local,
-      label: b.label ?? "",
-    })),
-  }));
+  // The database stores one weekday per row. Reconstruct a Custom group when
+  // multiple weekdays share the exact same schedule configuration so saved
+  // multi-day sessions remain editable as one group after reloading.
+  const grouped = new Map();
+
+  for (const row of rows) {
+    const session = {
+      weekday: String(row.weekday),
+      custom_weekdays: [],
+      starts_at_local: row.starts_at_local,
+      ends_at_local: row.ends_at_local,
+      effective_from: row.effective_from < today ? today : row.effective_from,
+      effective_to: row.effective_to ?? "",
+      breaks: (row.breaks ?? []).map((b) => ({
+        starts_at_local: b.starts_at_local,
+        ends_at_local: b.ends_at_local,
+        label: b.label ?? "",
+      })),
+    };
+    const signature = JSON.stringify({
+      starts_at_local: session.starts_at_local,
+      ends_at_local: session.ends_at_local,
+      effective_from: session.effective_from,
+      effective_to: session.effective_to,
+      breaks: session.breaks,
+    });
+    const existing = grouped.get(signature);
+    if (existing) {
+      existing.custom_weekdays.push(session.weekday);
+    } else {
+      grouped.set(signature, { ...session, custom_weekdays: [session.weekday] });
+    }
+  }
+
+  return [...grouped.values()].map((session) => {
+    const weekdays = [...new Set(session.custom_weekdays)].sort((a, b) => Number(a) - Number(b));
+    if (weekdays.length > 1) {
+      return { ...session, weekday: "custom", custom_weekdays: weekdays };
+    }
+    return { ...session, weekday: weekdays[0], custom_weekdays: [] };
+  });
 }
 
 function formatConflict(conflict, timezone) {
@@ -393,6 +421,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                       {resolvedTab === "doctor" && session.weekday === "custom" && (
                         <fieldset className="schedule-custom-days">
                           <legend>Select working days</legend>
+                          <p className="section-description">You can change this selection any time. Changes apply to every selected weekday in this session.</p>
                           <div className="schedule-custom-days-grid">
                             {WEEKDAYS.map((day) => (
                               <label key={day.value}>
