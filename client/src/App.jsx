@@ -70,6 +70,7 @@ function App() {
   const [discoveryError, setDiscoveryError] = useState('')
   const [searchLoading, setSearchLoading] = useState(false)
   const [availabilityByService, setAvailabilityByService] = useState({})
+  const [rescheduleAppointmentId, setRescheduleAppointmentId] = useState('')
   const [availabilityLoading, setAvailabilityLoading] = useState('')
   const [bookingLoading, setBookingLoading] = useState('')
   const [bookingMessage, setBookingMessage] = useState('')
@@ -569,7 +570,8 @@ function App() {
     performSearch('', '')
   }
 
-  async function handleCheckSlots(serviceId) {
+  async function handleCheckSlots(serviceId, appointmentId = '') {
+    if (appointmentId) setRescheduleAppointmentId(appointmentId)
     setAvailabilityLoading(serviceId)
     try {
       const params = new URLSearchParams({ serviceId, date: searchDate })
@@ -769,6 +771,7 @@ function App() {
           : 'Appointment rescheduled successfully.',
       )
       setAvailabilityByService((current) => ({ ...current, [serviceId]: [] }))
+      setRescheduleAppointmentId('')
       const refreshed = await apiRequest('/api/v1/appointments/mine')
       setMyAppointments(refreshed.appointments ?? [])
       setCanCancelAppointments(Boolean(refreshed.canCancel))
@@ -1679,12 +1682,12 @@ function App() {
                                 <button
                                   className="button button-outline"
                                   type="button"
-                                  onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id)}
+                                  onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id, appointment.id)}
                                   disabled={availabilityLoading === appointment.doctor_clinic_service_id}
                                 >
                                   {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
                                 </button>
-                                {(availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
+                                {rescheduleAppointmentId === appointment.id && (availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
                                   <div className="slot-list appointment-slot-list">
                                     {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
                                       <button
