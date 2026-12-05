@@ -245,7 +245,7 @@ export function createAppointmentsRouter({
         .select(
           "id,booking_reference,scheduled_start_at,scheduled_end_at,clinic_timezone,status,confirmation_mode_snapshot,pending_expires_at,cancelled_at,completed_at,no_show_at,doctor_clinic_service_id,patient:patients(full_name,phone_e164),service:doctor_clinic_services(id,display_name,duration_minutes,consultation_fee,doctor_clinic:doctor_clinics(clinic:clinics(id,name,city,address_line1,timezone),doctor:doctors(professional_title,profile:profiles(id,full_name))))"
         )
-        .order("scheduled_start_at", { ascending: false })
+        .order("scheduled_start_at", { ascending: true })
         .limit(100);
 
       // Patients see only their own appointments; doctor/admin views are
