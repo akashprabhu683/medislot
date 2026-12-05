@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./lib/api.js";
 
 const WEEKDAYS = [
-  "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+  { value: "1", label: "Monday" },
+  { value: "2", label: "Tuesday" },
+  { value: "3", label: "Wednesday" },
+  { value: "4", label: "Thursday" },
+  { value: "5", label: "Friday" },
+  { value: "6", label: "Saturday" },
+  { value: "7", label: "Sunday" },
 ];
 
 function localToday() {
@@ -13,6 +19,7 @@ function localToday() {
 function editableSessions(rows = [], today = localToday()) {
   return rows.map((row) => ({
     weekday: String(row.weekday),
+    custom_weekdays: [],
     starts_at_local: row.starts_at_local,
     ends_at_local: row.ends_at_local,
     effective_from: row.effective_from < today ? today : row.effective_from,
@@ -145,7 +152,8 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
 
   function addSession() {
     setSessions((current) => [...current, {
-      weekday: "1",
+      weekday: resolvedTab === "doctor" ? "custom" : "1",
+      custom_weekdays: resolvedTab === "doctor" ? ["1", "3", "5"] : [],
       starts_at_local: "09:00",
       ends_at_local: "17:00",
       effective_from: selectedTarget?.local_today || localToday(),
@@ -194,10 +202,14 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     event.preventDefault();
     if (!selectedTarget || saveLoading) return;
 
-    // Validate breaks client-side
+    // Validate doctor day selections and breaks client-side.
     if (resolvedTab === "doctor") {
       for (let i = 0; i < sessions.length; i++) {
         const s = sessions[i];
+        if (s.weekday === "custom" && (!s.custom_weekdays || s.custom_weekdays.length === 0)) {
+          setMessage(`Select at least one weekday for Custom session ${i + 1}.`);
+          return;
+        }
         if (s.starts_at_local >= s.ends_at_local) {
           setMessage(`Session ${i + 1} opening time must be earlier than closing time.`);
           return;
@@ -220,20 +232,25 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
     setMessage("");
     setConflicts([]);
 
-    const payload = sessions.map((session) => ({
-      weekday: Number(session.weekday),
-      starts_at_local: session.starts_at_local,
-      ends_at_local: session.ends_at_local,
-      effective_from: session.effective_from,
-      effective_to: session.effective_to || null,
-      ...(resolvedTab === "doctor" && {
-        breaks: (session.breaks || []).map((b) => ({
-          starts_at_local: b.starts_at_local,
-          ends_at_local: b.ends_at_local,
-          label: b.label ? b.label.trim() : null,
-        })),
-      }),
-    }));
+    const payload = sessions.flatMap((session) => {
+      const weekdays = resolvedTab === "doctor" && session.weekday === "custom"
+        ? session.custom_weekdays
+        : [session.weekday];
+      return weekdays.map((weekday) => ({
+        weekday: Number(weekday),
+        starts_at_local: session.starts_at_local,
+        ends_at_local: session.ends_at_local,
+        effective_from: session.effective_from,
+        effective_to: session.effective_to || null,
+        ...(resolvedTab === "doctor" && {
+          breaks: (session.breaks || []).map((b) => ({
+            starts_at_local: b.starts_at_local,
+            ends_at_local: b.ends_at_local,
+            label: b.label ? b.label.trim() : null,
+          })),
+        }),
+      }));
+    });
 
     try {
       const path = resolvedTab === "clinic"
@@ -365,10 +382,37 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                   <div className="schedule-session-card" key={index}>
                     <div className="schedule-session-row">
                       <label>Day
-                        <select value={session.weekday} onChange={(event) => updateSession(index, "weekday", event.target.value)}>
-                          {WEEKDAYS.map((day, dayIndex) => <option key={day} value={String(dayIndex + 1)}>{day}</option>)}
+                        <select
+                          value={session.weekday}
+                          onChange={(event) => updateSession(index, "weekday", event.target.value)}
+                        >
+                          {WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
+                          {resolvedTab === "doctor" && <option value="custom">Custom</option>}
                         </select>
                       </label>
+                      {resolvedTab === "doctor" && session.weekday === "custom" && (
+                        <fieldset className="schedule-custom-days">
+                          <legend>Select working days</legend>
+                          <div className="schedule-custom-days-grid">
+                            {WEEKDAYS.map((day) => (
+                              <label key={day.value}>
+                                <input
+                                  type="checkbox"
+                                  checked={(session.custom_weekdays || []).includes(day.value)}
+                                  onChange={(event) => {
+                                    const currentDays = session.custom_weekdays || [];
+                                    const nextDays = event.target.checked
+                                      ? [...currentDays, day.value]
+                                      : currentDays.filter((value) => value !== day.value);
+                                    updateSession(index, "custom_weekdays", nextDays);
+                                  }}
+                                />
+                                {day.label}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      )}
                       <label>Opens
                         <input type="time" required value={session.starts_at_local} onChange={(event) => updateSession(index, "starts_at_local", event.target.value)} />
                       </label>
