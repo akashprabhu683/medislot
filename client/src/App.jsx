@@ -320,7 +320,17 @@ function App() {
       setUser(data.session?.user ?? null)
     })
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      setUser(session?.user ?? null)
+      const nextUser = session?.user ?? null
+      setUser((prevUser) => {
+        if (prevUser?.id !== nextUser?.id) {
+          setAppointmentActor({ isPatient: false, isDoctor: false, isClinicAdmin: false })
+          setPendingAffiliations([])
+          setMyAppointments([])
+          setDoctorProfile(null)
+          setDoctorAffiliations([])
+        }
+        return nextUser
+      })
       if (event === 'PASSWORD_RECOVERY') {
         setAuthMode('update-password')
         setAuthEmail(session?.user?.email ?? '')
@@ -502,6 +512,8 @@ function App() {
   async function handleSignOut() {
     if (!supabase) return
     setAuthError('')
+    setAppointmentActor({ isPatient: false, isDoctor: false, isClinicAdmin: false })
+    setPendingAffiliations([])
     setDoctorProfile(null)
     setDoctorAffiliations([])
     setMyAppointments([])

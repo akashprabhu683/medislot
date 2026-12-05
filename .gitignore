@@ -16,3 +16,6 @@ supabase/.temp/
 .auth_recovery.json.*.tmp
 *.auth_recovery.json
 
+# Local-only Demo Credentials
+.demo_credentials.json
+

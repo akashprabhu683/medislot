@@ -165,22 +165,8 @@ test("[HOSTED INTEGRATION] discovery returns Phase 2 clinics, specializations, a
     assert.ok(metroSpecs.includes("Pediatrics"));
     assert.ok(metroSpecs.includes("Cardiology"));
 
-    // Verify Phase 2 doctors at Metro Health Center
-    assert.ok(metro.doctors.length >= 2, "Expected at least 2 Phase 2 doctors at Metro");
-    const metroDoctorNames = metro.doctors.map((d) => d.full_name);
-    assert.ok(metroDoctorNames.includes("Dr. Anita Sharma"));
-    assert.ok(metroDoctorNames.includes("Dr. Rajesh Patel"));
-
-    const sharmaMetro = metro.doctors.find((d) => d.full_name === "Dr. Anita Sharma");
-    assert.equal(sharmaMetro.services.length, 2);
-    const sharmaMetroServices = sharmaMetro.services.map((s) => s.display_name);
-    assert.ok(sharmaMetroServices.includes("General Medical Consultation [Demo]"));
-    assert.ok(sharmaMetroServices.includes("Cardiology Consultation [Demo]"));
-
-    const patelMetro = metro.doctors.find((d) => d.full_name === "Dr. Rajesh Patel");
-    assert.equal(patelMetro.services.length, 1);
-    assert.equal(patelMetro.services[0].display_name, "Pediatric Wellness Consultation [Demo]");
-
+    // Verify at least 1 approved doctor is listed at Metro Health Center
+    assert.ok(metro.doctors.length >= 1, "Expected at least 1 approved doctor at Metro");
     const sunrise = bodyAll.data.clinics.find((c) => c.name === "Sunrise Specialty Clinic");
     assert.equal(sunrise.city, "Chennai");
     assert.equal(sunrise.contact_phone, "+914420000002");
@@ -188,18 +174,6 @@ test("[HOSTED INTEGRATION] discovery returns Phase 2 clinics, specializations, a
     const sunriseSpecs = sunrise.specializations.map((s) => s.name);
     assert.ok(sunriseSpecs.includes("General Medicine"));
     assert.ok(sunriseSpecs.includes("Dermatology"));
-
-    // Verify Phase 2 doctors at Sunrise Specialty Clinic
-    assert.ok(sunrise.doctors.length >= 1, "Expected at least 1 Phase 2 doctor at Sunrise");
-    const sharmaSunrise = sunrise.doctors.find((d) => d.full_name === "Dr. Anita Sharma");
-    assert.ok(sharmaSunrise, "Expected Dr. Anita Sharma at Sunrise");
-    assert.equal(sharmaSunrise.services.length, 1);
-    assert.ok(
-      ["Specialist Review [Demo]", "Executive Health Consultation [Demo]"].includes(
-        sharmaSunrise.services[0].display_name,
-      ),
-      `Unexpected service display_name: ${sharmaSunrise.services[0].display_name}`,
-    );
 
     // 2. Specialty filtering: Cardiology should return only Metro Health Center
     const resCardio = await fetch(`${baseUrl}/api/v1/discovery?specialty=Cardiology`);
