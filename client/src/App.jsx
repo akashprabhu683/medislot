@@ -814,6 +814,21 @@ function App() {
       setBookingMessage(
         `Booking ${result.booking_reference}: ${result.appointment_status === 'pending' ? 'awaiting clinic/doctor approval' : 'confirmed'}.`,
       )
+
+      // The booking is already successful; refresh the dashboard independently so
+      // a transient list-fetch failure cannot misreport the booking as failed.
+      try {
+        const refreshed = await apiRequest('/api/v1/appointments/mine')
+        setMyAppointments(refreshed.appointments ?? [])
+        setCanCancelAppointments(Boolean(refreshed.canCancel))
+        setAppointmentActor(refreshed.actor ?? { isPatient: true, isDoctor: false, isClinicAdmin: false })
+        setAppointmentsError('')
+      } catch (refreshError) {
+        setAppointmentsError(
+          refreshError.message || 'Your booking succeeded, but the appointment list could not be refreshed. Reload to see the latest details.',
+        )
+      }
+
       await handleCheckSlots(serviceId)
     } catch (error) {
       if (error.code === 'PATIENT_PROFILE_REQUIRED') {
