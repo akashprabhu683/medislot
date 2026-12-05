@@ -8,11 +8,14 @@ import AuthenticatedDashboardHeader from './AuthenticatedDashboardHeader.jsx'
 import RoleProfilePage from './RoleProfilePage.jsx'
 import { getProfileHashForRole, parseProfileRoute, resolveUserRole } from './lib/profileHelpers.js'
 import NotificationsDropdown from './NotificationsDropdown.jsx'
+import CustomDropdown from './components/CustomDropdown.jsx'
+import CustomDatePicker from './components/CustomDatePicker.jsx'
+import TimeSlotPicker from './components/TimeSlotPicker.jsx'
+import { broadcastCloseAllMenus } from './components/menuCoordinator.js'
 import {
   ArrowCounterClockwise,
   ArrowRight,
   CalendarCheck,
-  CaretDown,
   EnvelopeSimple,
   FirstAidKit,
   Heartbeat,
@@ -140,6 +143,7 @@ function App() {
     window.history.pushState(null, '', hash)
     setRouteHash(hash)
     setMobileNavOpen(false)
+    broadcastCloseAllMenus()
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -147,6 +151,7 @@ function App() {
     window.history.pushState(null, '', sectionHash)
     setRouteHash(sectionHash)
     setMobileNavOpen(false)
+    broadcastCloseAllMenus()
     window.setTimeout(() => {
       const id = sectionHash.replace(/^#/, '')
       if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
@@ -1203,15 +1208,26 @@ function App() {
               </div>
               <form onSubmit={handleSearch}>
                 <label htmlFor="specialty">Medical speciality</label>
-                <div className="field-wrap">
-                  <Stethoscope size={19} />
-                  <select id="specialty" value={specialty} onChange={(event) => setSpecialty(event.target.value)}>
-                    <option value="">All specialities</option>
-                    {availableSpecializations.map((spec) => (
-                      <option key={spec.id} value={spec.name}>{spec.name}</option>
-                    ))}
-                  </select>
-                  <CaretDown className="field-caret" size={16} />
+                <div className="field-wrap field-wrap-custom">
+                  <CustomDropdown
+                    id="specialty"
+                    value={specialty}
+                    onChange={(val) => setSpecialty(val)}
+                    placeholder="All specialities"
+                    searchable
+                    clearable
+                    searchPlaceholder="Search specialities…"
+                    ariaLabel="Medical speciality"
+                    options={[
+                      { value: '', label: 'All specialities', description: 'Show all medical departments', icon: <Stethoscope size={16} /> },
+                      ...availableSpecializations.map((spec) => ({
+                        value: spec.name,
+                        label: spec.name,
+                        description: spec.description || 'Medical department',
+                        icon: <Stethoscope size={16} />,
+                      })),
+                    ]}
+                  />
                 </div>
                 <label htmlFor="location">City</label>
                 <div className="field-wrap">
@@ -1262,17 +1278,16 @@ function App() {
               <p>Participating clinics and doctors from the directory.</p>
               <div className="directory-date-filter">
                 <label htmlFor="directory-appointment-date">Appointment date</label>
-                <div className="field-wrap date-field-wrap">
-                  <CalendarCheck size={19} aria-hidden="true" />
-                  <input
+                <div className="field-wrap field-wrap-custom">
+                  <CustomDatePicker
                     id="directory-appointment-date"
-                    type="date"
                     min={getLocalDateValue()}
                     value={searchDate}
-                    onChange={(event) => {
-                      setSearchDate(event.target.value);
-                      setAvailabilityByService({});
-                      setBookingMessage('');
+                    ariaLabel="Appointment date"
+                    onChange={(nextDate) => {
+                      setSearchDate(nextDate)
+                      setAvailabilityByService({})
+                      setBookingMessage('')
                     }}
                   />
                 </div>
@@ -1457,30 +1472,23 @@ function App() {
                                         >
                                           {availabilityLoading === service.id ? 'Checking…' : 'View slots'}
                                         </button>
-                                        {availabilityByService[service.id] && (
-                                          <div className="slot-list">
-                                            {availabilityByService[service.id].length === 0 ? (
-                                              <span className="empty-slots">No open slots on selected date.</span>
-                                            ) : (
-                                              availabilityByService[service.id].map((slot) => (
-                                                <button
-                                                  className="slot-button"
-                                                  type="button"
-                                                  key={slot.slot_start_at}
-                                                  onClick={() => handleBookSlot(service.id, slot)}
-                                                  disabled={bookingLoading === `${service.id}:${slot.slot_start_at}`}
-                                                  title={`Book slot at ${new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}`}
-                                                >
-                                                  <span className="slot-time">
-                                                    {new Intl.DateTimeFormat('en-IN', { timeZone: clinic.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.slot_start_at))}
-                                                  </span>
-                                                  <span className="slot-action-label">
-                                                    {bookingLoading === `${service.id}:${slot.slot_start_at}` ? ' · Booking…' : ' · Book'}
-                                                  </span>
-                                                </button>
-                                              ))
-                                            )}
-                                          </div>
+                                        {(availabilityByService[service.id] || availabilityLoading === service.id) && (
+                                          <TimeSlotPicker
+                                            slots={availabilityByService[service.id] ?? []}
+                                            loading={availabilityLoading === service.id}
+                                            timeZone={clinic.timezone}
+                                            actionLabel={bookingLoading ? 'Booking…' : 'Book'}
+                                            disabled={Boolean(bookingLoading)}
+                                            onSelectSlot={(slot) => handleBookSlot(service.id, slot)}
+                                            formatSlotLabel={(iso, tz) =>
+                                              new Intl.DateTimeFormat('en-IN', {
+                                                timeZone: tz,
+                                                hour: 'numeric',
+                                                minute: '2-digit',
+                                                timeZoneName: 'short',
+                                              }).format(new Date(iso))
+                                            }
+                                          />
                                         )}
                                       </div>
                                     ))}
@@ -1717,43 +1725,35 @@ function App() {
                                 </button>
                                 {rescheduleAppointmentId === appointment.id && (
                                   <div className="appointment-reschedule-panel">
-                                    <label className="reschedule-date-label">
-                                      Choose a date for your new appointment
-                                      <input
-                                        type="date"
+                                    <div className="reschedule-date-label">
+                                      <span>Choose a date for your new appointment</span>
+                                      <CustomDatePicker
                                         min={getLocalDateValue()}
                                         value={rescheduleDates[appointment.id] || getDateValueInTimeZone(appointment.scheduled_start_at, appointment.clinic_timezone)}
-                                        onChange={(event) => {
-                                          const date = event.target.value
+                                        ariaLabel="Reschedule appointment date"
+                                        onChange={(date) => {
                                           setRescheduleDates((current) => ({ ...current, [appointment.id]: date }))
                                           handleCheckSlots(appointment.doctor_clinic_service_id, appointment.id, date)
                                         }}
                                       />
-                                    </label>
-                                    {rescheduleErrors[appointment.id] && <p className="empty-slots" role="alert">{rescheduleErrors[appointment.id]}</p>}
-                                    {!rescheduleErrors[appointment.id] && availabilityLoading !== appointment.id && (availabilityByService[appointment.doctor_clinic_service_id] ?? []).length === 0 && (
-                                      <p className="empty-slots" role="status">No available times on this date. Choose another date.</p>
-                                    )}
-                                  </div>
-                                )}
-                                {rescheduleAppointmentId === appointment.id && (availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
-                                  <div className="slot-list appointment-slot-list">
-                                    {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
-                                      <button
-                                        className="slot-button"
-                                        type="button"
-                                        key={slot.slot_start_at}
-                                        onClick={() => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
-                                        disabled={appointmentActionLoading === appointment.id}
-                                      >
-                                        {new Intl.DateTimeFormat('en-IN', {
-                                          timeZone: appointment.clinic_timezone,
+                                    </div>
+                                    <TimeSlotPicker
+                                      slots={availabilityByService[appointment.doctor_clinic_service_id] ?? []}
+                                      loading={availabilityLoading === appointment.id}
+                                      error={rescheduleErrors[appointment.id] || ''}
+                                      emptyMessage="No available times on this date. Choose another date."
+                                      timeZone={appointment.clinic_timezone}
+                                      actionLabel={appointmentActionLoading === appointment.id ? 'Updating…' : 'Reschedule'}
+                                      disabled={appointmentActionLoading === appointment.id}
+                                      onSelectSlot={(slot) => handleRescheduleAppointment(appointment.id, appointment.doctor_clinic_service_id, slot)}
+                                      formatSlotLabel={(iso, tz) =>
+                                        new Intl.DateTimeFormat('en-IN', {
+                                          timeZone: tz,
                                           dateStyle: 'medium',
                                           timeStyle: 'short',
-                                        }).format(new Date(slot.slot_start_at))}
-                                        {appointmentActionLoading === appointment.id ? ' · Updating…' : ' · Reschedule'}
-                                      </button>
-                                    ))}
+                                        }).format(new Date(iso))
+                                      }
+                                    />
                                   </div>
                                 )}
                               </>

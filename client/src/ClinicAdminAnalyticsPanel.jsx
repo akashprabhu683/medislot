@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "./lib/api.js";
+import CustomDropdown from "./components/CustomDropdown.jsx";
+import CustomDatePicker from "./components/CustomDatePicker.jsx";
 import {
   CalendarCheck,
   CheckCircle,
@@ -155,49 +157,45 @@ export default function ClinicAdminAnalyticsPanel({ adminClinics = [] }) {
 
       {/* Date Range & Primary Filters */}
       <form className="analytics-filter" onSubmit={handleFilterSubmit}>
-        <label>
-          From
-          <input
-            type="date"
-            required
+        <div>
+          <span className="ms-field-label">From</span>
+          <CustomDatePicker
             value={fromDate}
             max={toDate}
-            onChange={(e) => {
-              setFromDate(e.target.value);
+            ariaLabel="Analytics start date"
+            onChange={(val) => {
+              setFromDate(val);
               setCurrentPage(1);
             }}
           />
-        </label>
-        <label>
-          To
-          <input
-            type="date"
-            required
+        </div>
+        <div>
+          <span className="ms-field-label">To</span>
+          <CustomDatePicker
             value={toDate}
             min={fromDate}
-            onChange={(e) => {
-              setToDate(e.target.value);
+            ariaLabel="Analytics end date"
+            onChange={(val) => {
+              setToDate(val);
               setCurrentPage(1);
             }}
           />
-        </label>
-        <label>
-          Clinic Scope
-          <select
+        </div>
+        <div>
+          <span className="ms-field-label">Clinic Scope</span>
+          <CustomDropdown
             value={selectedClinicFilter}
-            onChange={(e) => {
-              setSelectedClinicFilter(e.target.value);
+            ariaLabel="Clinic Scope"
+            onChange={(val) => {
+              setSelectedClinicFilter(val);
               setCurrentPage(1);
             }}
-          >
-            <option value="all">All Administered Clinics</option>
-            {adminClinics.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={[
+              { value: "all", label: "All Administered Clinics" },
+              ...adminClinics.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+        </div>
         <button className="button button-primary button-small" type="submit" disabled={loading}>
           {loading ? "Refreshing…" : "Update Range"}
         </button>
@@ -409,22 +407,24 @@ export default function ClinicAdminAnalyticsPanel({ adminClinics = [] }) {
           </div>
 
           <div className="doctor-controls-group">
-            <label className="control-label">
+            <span className="control-label">
               <Funnel size={14} /> Sort By:
-              <select
-                value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="analytics-select-compact"
-              >
-                <option value="appointments_desc">Appointments (High to Low)</option>
-                <option value="appointments_asc">Appointments (Low to High)</option>
-                <option value="name_asc">Doctor Name (A to Z)</option>
-                <option value="name_desc">Doctor Name (Z to A)</option>
-              </select>
-            </label>
+            </span>
+            <CustomDropdown
+              value={sortBy}
+              ariaLabel="Sort doctors by"
+              className="analytics-select-compact"
+              onChange={(val) => {
+                setSortBy(val);
+                setCurrentPage(1);
+              }}
+              options={[
+                { value: "appointments_desc", label: "Appointments (High to Low)" },
+                { value: "appointments_asc", label: "Appointments (Low to High)" },
+                { value: "name_asc", label: "Doctor Name (A to Z)" },
+                { value: "name_desc", label: "Doctor Name (Z to A)" },
+              ]}
+            />
           </div>
         </div>
 

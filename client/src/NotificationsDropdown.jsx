@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useId, useRef, useState, useCallback } from 'react'
 import { Bell, Check, Checks, Clock, X } from '@phosphor-icons/react'
 import { apiRequest } from './lib/api.js'
+import { broadcastMenuOpen, useDismissibleMenu } from './components/menuCoordinator.js'
 
 export default function NotificationsDropdown({ user }) {
+  const menuId = useId()
   const [open, setOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -45,27 +47,12 @@ export default function NotificationsDropdown({ user }) {
     }
   }, [user])
 
-  // Close on click outside or escape
-  useEffect(() => {
-    function handleClickOutside(e) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setOpen(false)
-      }
-    }
-    function handleKeyDown(e) {
-      if (e.key === 'Escape') {
-        setOpen(false)
-      }
-    }
-    if (open) {
-      document.addEventListener('mousedown', handleClickOutside)
-      document.addEventListener('keydown', handleKeyDown)
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open])
+  useDismissibleMenu({
+    isOpen: open,
+    onClose: () => setOpen(false),
+    containerRef: dropdownRef,
+    menuId,
+  })
 
   async function handleMarkAsRead(id, isRead) {
     if (isRead) return
@@ -120,8 +107,12 @@ export default function NotificationsDropdown({ user }) {
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => {
-          setOpen((prev) => !prev)
-          if (!open) reloadNotifications()
+          const next = !open
+          if (next) {
+            broadcastMenuOpen(menuId)
+            reloadNotifications()
+          }
+          setOpen(next)
         }}
       >
         <Bell size={20} weight={unreadCount > 0 ? 'fill' : 'regular'} />
