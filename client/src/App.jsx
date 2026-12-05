@@ -41,6 +41,19 @@ function getLocalDateValue() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
+function getDateValueInTimeZone(dateStr, tz) {
+  if (!dateStr) return getLocalDateValue()
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz || 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date(dateStr))
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+    return `${values.year}-${values.month}-${values.day}`
+  } catch {
+    return getLocalDateValue()
+  }
+}
+
 function formatApptTime(dateStr, tz, options) {
   if (!dateStr) return ''
   try {
@@ -71,6 +84,8 @@ function App() {
   const [searchLoading, setSearchLoading] = useState(false)
   const [availabilityByService, setAvailabilityByService] = useState({})
   const [rescheduleAppointmentId, setRescheduleAppointmentId] = useState('')
+  const [rescheduleDates, setRescheduleDates] = useState({})
+  const [rescheduleErrors, setRescheduleErrors] = useState({})
   const [availabilityLoading, setAvailabilityLoading] = useState('')
   const [bookingLoading, setBookingLoading] = useState('')
   const [bookingMessage, setBookingMessage] = useState('')
@@ -570,15 +585,23 @@ function App() {
     performSearch('', '')
   }
 
-  async function handleCheckSlots(serviceId, appointmentId = '') {
-    if (appointmentId) setRescheduleAppointmentId(appointmentId)
-    setAvailabilityLoading(serviceId)
+  async function handleCheckSlots(serviceId, appointmentId = '', requestedDate = searchDate) {
+    if (appointmentId) {
+      setRescheduleAppointmentId(appointmentId)
+      setRescheduleErrors((current) => ({ ...current, [appointmentId]: '' }))
+      setAvailabilityByService((current) => ({ ...current, [serviceId]: [] }))
+    }
+    setAvailabilityLoading(appointmentId || serviceId)
     try {
-      const params = new URLSearchParams({ serviceId, date: searchDate })
+      const params = new URLSearchParams({ serviceId, date: requestedDate })
       const result = await publicApiRequest(`/api/v1/availability?${params.toString()}`)
       setAvailabilityByService((current) => ({ ...current, [serviceId]: result.slots ?? [] }))
     } catch (error) {
-      setBookingMessage(error.message || 'Availability could not be loaded.')
+      if (appointmentId) {
+        setRescheduleErrors((current) => ({ ...current, [appointmentId]: error.message || 'Availability could not be loaded. Please try another date.' }))
+      } else {
+        setBookingMessage(error.message || 'Availability could not be loaded.')
+      }
     } finally {
       setAvailabilityLoading('')
     }
@@ -772,6 +795,7 @@ function App() {
       )
       setAvailabilityByService((current) => ({ ...current, [serviceId]: [] }))
       setRescheduleAppointmentId('')
+      setRescheduleErrors((current) => ({ ...current, [appointmentId]: '' }))
       const refreshed = await apiRequest('/api/v1/appointments/mine')
       setMyAppointments(refreshed.appointments ?? [])
       setCanCancelAppointments(Boolean(refreshed.canCancel))
@@ -1682,11 +1706,36 @@ function App() {
                                 <button
                                   className="button button-outline"
                                   type="button"
-                                  onClick={() => handleCheckSlots(appointment.doctor_clinic_service_id, appointment.id)}
-                                  disabled={availabilityLoading === appointment.doctor_clinic_service_id}
+                                  onClick={() => {
+                                    const date = rescheduleDates[appointment.id] || getDateValueInTimeZone(appointment.scheduled_start_at, appointment.clinic_timezone)
+                                    setRescheduleDates((current) => ({ ...current, [appointment.id]: date }))
+                                    handleCheckSlots(appointment.doctor_clinic_service_id, appointment.id, date)
+                                  }}
+                                  disabled={availabilityLoading === appointment.id}
                                 >
-                                  {availabilityLoading === appointment.doctor_clinic_service_id ? 'Checking…' : 'Find a new time'}
+                                  {availabilityLoading === appointment.id ? 'Checking…' : 'Find a new time'}
                                 </button>
+                                {rescheduleAppointmentId === appointment.id && (
+                                  <div className="appointment-reschedule-panel">
+                                    <label className="reschedule-date-label">
+                                      Choose a date for your new appointment
+                                      <input
+                                        type="date"
+                                        min={getLocalDateValue()}
+                                        value={rescheduleDates[appointment.id] || getDateValueInTimeZone(appointment.scheduled_start_at, appointment.clinic_timezone)}
+                                        onChange={(event) => {
+                                          const date = event.target.value
+                                          setRescheduleDates((current) => ({ ...current, [appointment.id]: date }))
+                                          handleCheckSlots(appointment.doctor_clinic_service_id, appointment.id, date)
+                                        }}
+                                      />
+                                    </label>
+                                    {rescheduleErrors[appointment.id] && <p className="empty-slots" role="alert">{rescheduleErrors[appointment.id]}</p>}
+                                    {!rescheduleErrors[appointment.id] && availabilityLoading !== appointment.id && (availabilityByService[appointment.doctor_clinic_service_id] ?? []).length === 0 && (
+                                      <p className="empty-slots" role="status">No available times on this date. Choose another date.</p>
+                                    )}
+                                  </div>
+                                )}
                                 {rescheduleAppointmentId === appointment.id && (availabilityByService[appointment.doctor_clinic_service_id] ?? []).length > 0 && (
                                   <div className="slot-list appointment-slot-list">
                                     {availabilityByService[appointment.doctor_clinic_service_id].map((slot) => (
