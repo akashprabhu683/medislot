@@ -6,6 +6,7 @@ import {
   Stethoscope,
   User,
 } from "@phosphor-icons/react";
+import CustomDropdown from "./components/CustomDropdown.jsx";
 
 export default function DoctorOnboardingPage({
   user,
@@ -191,13 +192,16 @@ export default function DoctorOnboardingPage({
             />
           </label>
 
-          <label>
-            Target clinic *
-            <select
-              required
+          <div className="onboarding-field-group">
+            <span className="onboarding-field-label">Target clinic *</span>
+            <CustomDropdown
               value={form.clinicId}
-              onChange={(e) => {
-                const newClinicId = e.target.value;
+              placeholder="Choose a clinic"
+              searchable
+              searchPlaceholder="Search clinics…"
+              ariaLabel="Target clinic"
+              invalid={!form.clinicId}
+              onChange={(newClinicId) => {
                 const clinicObj = clinics.find((c) => c.id === newClinicId);
                 const clinicSpecs = clinicObj?.specializations ?? [];
                 const keepsSpec = clinicSpecs.some((s) => s.id === form.specializationId);
@@ -207,31 +211,33 @@ export default function DoctorOnboardingPage({
                   specializationId: keepsSpec ? curr.specializationId : "",
                 }));
               }}
-            >
-              <option value="">Choose a clinic</option>
-              {clinics.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} · {c.city}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={clinics.map((c) => ({
+                value: c.id,
+                label: `${c.name} · ${c.city}`,
+                description: c.locality || c.address_line1 || "",
+                icon: <Buildings size={16} />,
+              }))}
+            />
+          </div>
 
-          <label>
-            Specialization *
-            <select
-              required
+          <div className="onboarding-field-group">
+            <span className="onboarding-field-label">Specialization *</span>
+            <CustomDropdown
               value={form.specializationId}
-              onChange={(e) => setForm((curr) => ({ ...curr, specializationId: e.target.value }))}
-            >
-              <option value="">Choose a specialization</option>
-              {availableSpecializations.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              placeholder="Choose a specialization"
+              searchable
+              searchPlaceholder="Search specializations…"
+              ariaLabel="Specialization"
+              invalid={!form.specializationId}
+              onChange={(val) => setForm((curr) => ({ ...curr, specializationId: val }))}
+              options={availableSpecializations.map((s) => ({
+                value: s.id,
+                label: s.name,
+                description: s.description || "",
+                icon: <Stethoscope size={16} />,
+              }))}
+            />
+          </div>
 
           <label>
             Consultation service name *

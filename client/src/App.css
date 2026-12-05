@@ -5242,3 +5242,567 @@ textarea:focus-visible {
     flex: 1 1 180px;
   }
 }
+
+/* ============================================================================
+   MEDISLOT Site-Wide Custom Controls & Responsive Popovers
+   ============================================================================ */
+
+.ms-field-label,
+.onboarding-field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-bottom: 5px;
+}
+
+.onboarding-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.field-wrap-custom {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.ms-dropdown,
+.ms-datepicker,
+.ms-timepicker {
+  position: relative;
+  width: 100%;
+}
+
+.ms-dropdown-trigger {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface-card, #ffffff);
+  color: var(--text-body, #0f172a);
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: var(--radius-sm, 8px);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.ms-dropdown-trigger:hover:not(:disabled) {
+  border-color: var(--color-primary, #0f4c5c);
+}
+
+.ms-dropdown-trigger:focus-visible {
+  outline: 2px solid var(--color-primary, #0f4c5c);
+  outline-offset: 2px;
+}
+
+.ms-dropdown-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ms-dropdown-trigger.is-invalid {
+  border-color: #d97706;
+}
+
+.ms-dropdown-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ms-dropdown-value > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-dropdown-placeholder {
+  color: var(--text-muted, #64748b);
+}
+
+.ms-dropdown-icon {
+  color: var(--color-primary, #0f4c5c);
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.ms-dropdown-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ms-dropdown-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--text-muted, #64748b);
+}
+
+.ms-dropdown-clear:hover {
+  background: rgba(15, 76, 92, 0.1);
+  color: var(--color-primary, #0f4c5c);
+}
+
+.ms-dropdown-caret {
+  color: var(--text-muted, #64748b);
+  transition: transform 150ms ease;
+}
+
+.ms-dropdown-caret.is-rotated {
+  transform: rotate(180deg);
+}
+
+.ms-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1200;
+  min-width: 100%;
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.ms-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-main, #f8fafc);
+}
+
+.ms-popover-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted, #64748b);
+}
+
+.ms-popover-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+}
+
+.ms-popover-close:hover {
+  background: rgba(15, 76, 92, 0.1);
+  color: var(--color-primary, #0f4c5c);
+}
+
+.ms-dropdown-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.ms-dropdown-search-icon {
+  color: var(--text-muted, #64748b);
+  flex-shrink: 0;
+}
+
+.ms-dropdown-search-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  background: transparent;
+  color: var(--text-body, #0f172a);
+}
+
+.ms-dropdown-search-clear {
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+  padding: 2px;
+}
+
+.ms-dropdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.ms-dropdown-empty {
+  padding: 14px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+
+.ms-dropdown-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-body, #0f172a);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.ms-dropdown-option:hover:not(:disabled),
+.ms-dropdown-option.is-highlighted:not(:disabled) {
+  background: rgba(15, 76, 92, 0.08);
+}
+
+.ms-dropdown-option.is-selected {
+  background: rgba(15, 76, 92, 0.12);
+  color: var(--color-primary, #0f4c5c);
+  font-weight: 600;
+}
+
+.ms-dropdown-option-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ms-dropdown-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ms-dropdown-option-label {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.ms-dropdown-option-desc {
+  font-size: 11.5px;
+  color: var(--text-muted, #64748b);
+  line-height: 1.3;
+}
+
+/* Custom Date Picker */
+.ms-datepicker-popover {
+  width: 304px;
+  max-width: calc(100vw - 24px);
+  padding-bottom: 10px;
+}
+
+.ms-datepicker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-main, #f8fafc);
+}
+
+.ms-cal-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 7px;
+  background: var(--surface-card, #ffffff);
+  color: var(--text-body, #0f172a);
+  cursor: pointer;
+}
+
+.ms-cal-nav:hover {
+  border-color: var(--color-primary, #0f4c5c);
+  color: var(--color-primary, #0f4c5c);
+}
+
+.ms-cal-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-body, #0f172a);
+}
+
+.ms-cal-year-select {
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--surface-card, #ffffff);
+  color: var(--text-body, #0f172a);
+}
+
+.ms-cal-weekdays,
+.ms-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  padding: 8px 10px 0;
+}
+
+.ms-cal-weekday {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted, #64748b);
+  padding: 4px 0;
+}
+
+.ms-cal-day {
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-body, #0f172a);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.ms-cal-day:hover:not(:disabled) {
+  background: rgba(15, 76, 92, 0.1);
+}
+
+.ms-cal-day.is-today:not(.is-selected) {
+  border-color: var(--color-primary, #0f4c5c);
+  color: var(--color-primary, #0f4c5c);
+  font-weight: 700;
+}
+
+.ms-cal-day.is-selected {
+  background: var(--color-primary, #0f4c5c);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.ms-cal-day:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Custom Time Picker */
+.ms-timepicker-popover {
+  width: 310px;
+  max-width: calc(100vw - 24px);
+}
+
+.ms-timepicker-groups {
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ms-timepicker-group-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted, #64748b);
+  margin-bottom: 6px;
+}
+
+.ms-timepicker-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.ms-time-chip {
+  padding: 6px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 7px;
+  background: var(--surface-card, #ffffff);
+  color: var(--text-body, #0f172a);
+  cursor: pointer;
+}
+
+.ms-time-chip:hover:not(:disabled) {
+  border-color: var(--color-primary, #0f4c5c);
+  background: rgba(15, 76, 92, 0.06);
+}
+
+.ms-time-chip.is-selected {
+  background: var(--color-primary, #0f4c5c);
+  border-color: var(--color-primary, #0f4c5c);
+  color: #ffffff;
+}
+
+.ms-time-chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ms-timepicker-exact {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-main, #f8fafc);
+}
+
+.ms-timepicker-exact-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-timepicker-exact-row select {
+  padding: 5px 8px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 6px;
+  font-size: 13px;
+  background: var(--surface-card, #ffffff);
+}
+
+/* TimeSlotPicker */
+.ms-slot-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.ms-slot-group-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted, #64748b);
+  margin-bottom: 6px;
+}
+
+.ms-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-slot-chip.is-selected {
+  background: var(--color-primary, #0f4c5c);
+  color: #ffffff;
+  border-color: var(--color-primary, #0f4c5c);
+}
+
+.ms-slot-skeleton {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ms-skeleton-chip {
+  width: 112px;
+  height: 36px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: ms-shimmer 1.3s infinite;
+}
+
+@keyframes ms-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* WeekdaySelector */
+.ms-weekday-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ms-weekday-chip {
+  min-width: 44px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 999px;
+  background: var(--surface-card, #ffffff);
+  color: var(--text-body, #0f172a);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.ms-weekday-chip:hover:not(:disabled) {
+  border-color: var(--color-primary, #0f4c5c);
+}
+
+.ms-weekday-chip.is-selected {
+  background: var(--color-primary, #0f4c5c);
+  border-color: var(--color-primary, #0f4c5c);
+  color: #ffffff;
+}
+
+/* Mobile Responsive Bottom-Sheet Popovers */
+@media (max-width: 640px) {
+  .ms-popover {
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 16px 16px 0 0;
+    z-index: 1500;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .notifications-dropdown {
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 16px 16px 0 0;
+    z-index: 1500;
+  }
+}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import ScheduleManagementPanel from "./ScheduleManagementPanel.jsx";
+import CustomDropdown from "./components/CustomDropdown.jsx";
 import {
   CalendarCheck,
   CheckCircle,
@@ -223,40 +224,36 @@ export default function DoctorDashboardPanel({
           <form className="doctor-onboarding-form affiliation-request-form" onSubmit={handleNewAffiliationSubmit}>
             <h4>Request Affiliation with a New Clinic</h4>
             <p className="form-subtext">Expand your practice by affiliating with additional participating clinics.</p>
-            <label>
-              Clinic
-              <select
-                required
+            <div>
+              <span className="ms-field-label">Clinic</span>
+              <CustomDropdown
                 value={newAffiliationForm.clinicId}
-                onChange={(e) =>
-                  setNewAffiliationForm((cur) => ({ ...cur, clinicId: e.target.value }))
-                }
-              >
-                <option value="">Select a clinic</option>
-                {clinicDirectoryOptions.clinics.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {c.city}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Specialization
-              <select
-                required
+                placeholder="Select a clinic"
+                searchable
+                ariaLabel="Select clinic for affiliation"
+                invalid={!newAffiliationForm.clinicId}
+                onChange={(val) => setNewAffiliationForm((cur) => ({ ...cur, clinicId: val }))}
+                options={clinicDirectoryOptions.clinics.map((c) => ({
+                  value: c.id,
+                  label: `${c.name} · ${c.city}`,
+                }))}
+              />
+            </div>
+            <div>
+              <span className="ms-field-label">Specialization</span>
+              <CustomDropdown
                 value={newAffiliationForm.specializationId}
-                onChange={(e) =>
-                  setNewAffiliationForm((cur) => ({ ...cur, specializationId: e.target.value }))
-                }
-              >
-                <option value="">Select a specialization</option>
-                {clinicDirectoryOptions.specializations.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                placeholder="Select a specialization"
+                searchable
+                ariaLabel="Select specialization for affiliation"
+                invalid={!newAffiliationForm.specializationId}
+                onChange={(val) => setNewAffiliationForm((cur) => ({ ...cur, specializationId: val }))}
+                options={clinicDirectoryOptions.specializations.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                }))}
+              />
+            </div>
             <label className="doctor-bio-field">
               Consultation Service Name
               <input
@@ -365,18 +362,19 @@ export default function DoctorDashboardPanel({
         <div className="appointments-filter-bar">
           <div className="filter-group">
             <label htmlFor="doctor-clinic-filter">Clinic View:</label>
-            <select
+            <CustomDropdown
               id="doctor-clinic-filter"
               value={selectedClinicFilter}
-              onChange={(e) => setSelectedClinicFilter(e.target.value)}
-            >
-              <option value="all">All Clinics ({appointments.length})</option>
-              {approvedAffiliations.map((aff) => (
-                <option key={aff.clinic_id} value={aff.clinic_id}>
-                  {aff.clinic_name} · {aff.clinic_city}
-                </option>
-              ))}
-            </select>
+              ariaLabel="Filter appointments by clinic"
+              onChange={(val) => setSelectedClinicFilter(val)}
+              options={[
+                { value: "all", label: `All Clinics (${appointments.length})` },
+                ...approvedAffiliations.map((aff) => ({
+                  value: aff.clinic_id,
+                  label: `${aff.clinic_name} · ${aff.clinic_city}`,
+                })),
+              ]}
+            />
           </div>
 
           <div className="appointment-tabs">

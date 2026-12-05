@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "./lib/api.js";
 import ClinicAdminAnalyticsPanel from "./ClinicAdminAnalyticsPanel.jsx";
+import CustomDropdown from "./components/CustomDropdown.jsx";
+import CustomDatePicker from "./components/CustomDatePicker.jsx";
+import CustomTimePicker from "./components/CustomTimePicker.jsx";
 import {
   ArrowsClockwise,
   Buildings,
@@ -1455,20 +1458,19 @@ export default function ClinicAdminDashboardPanel({
 
           {scheduleTargets.clinics.length > 1 && (
             <div className="appointments-filter-bar">
-              <label className="clinic-spec-label">
-                Select Clinic to Configure:
-                <select
+              <div className="clinic-spec-label">
+                <span className="ms-field-label">Select Clinic to Configure:</span>
+                <CustomDropdown
                   className="clinic-filter-select"
                   value={configClinicId}
-                  onChange={(e) => setConfigClinicId(e.target.value)}
-                >
-                  {scheduleTargets.clinics.map((c) => (
-                    <option key={c.clinic_id} value={c.clinic_id}>
-                      {c.clinic_name} ({c.timezone})
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  ariaLabel="Select clinic to configure"
+                  onChange={(val) => setConfigClinicId(val)}
+                  options={scheduleTargets.clinics.map((c) => ({
+                    value: c.clinic_id,
+                    label: `${c.clinic_name} (${c.timezone})`,
+                  }))}
+                />
+              </div>
             </div>
           )}
 
@@ -1483,18 +1485,20 @@ export default function ClinicAdminDashboardPanel({
                   </p>
                 </div>
 
-                <label>
-                  Confirmation Mode
-                  <select
+                <div>
+                  <span className="ms-field-label">Confirmation Mode</span>
+                  <CustomDropdown
                     value={policyForm.confirmationMode}
-                    onChange={(e) =>
-                      setPolicyForm((cur) => ({ ...cur, confirmationMode: e.target.value }))
+                    ariaLabel="Confirmation Mode"
+                    onChange={(val) =>
+                      setPolicyForm((cur) => ({ ...cur, confirmationMode: val }))
                     }
-                  >
-                    <option value="instant">Instant Confirmation (Automated)</option>
-                    <option value="doctor_approval">Doctor / Staff Approval Required</option>
-                  </select>
-                </label>
+                    options={[
+                      { value: "instant", label: "Instant Confirmation (Automated)" },
+                      { value: "doctor_approval", label: "Doctor / Staff Approval Required" },
+                    ]}
+                  />
+                </div>
 
                 <label>
                   Patient Cancellation Cutoff (Minutes)
@@ -1559,88 +1563,85 @@ export default function ClinicAdminDashboardPanel({
                 <div className="schedule-session-list">
                   {clinicSessions.map((session, idx) => (
                     <div className="schedule-session-row" key={idx}>
-                      <label>
-                        Day
-                        <select
+                      <div>
+                        <span className="ms-field-label">Day</span>
+                        <CustomDropdown
                           value={session.weekday}
-                          onChange={(e) =>
+                          ariaLabel="Clinic operating day"
+                          onChange={(val) =>
                             setClinicSessions((cur) =>
-                              cur.map((s, i) => (i === idx ? { ...s, weekday: e.target.value } : s)),
+                              cur.map((s, i) => (i === idx ? { ...s, weekday: val } : s)),
                             )
                           }
-                        >
-                          {WEEKDAYS.map((d, dIdx) => (
-                            <option key={d} value={String(dIdx + 1)}>
-                              {d}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                          options={WEEKDAYS.map((d, dIdx) => ({
+                            value: String(dIdx + 1),
+                            label: d,
+                          }))}
+                        />
+                      </div>
 
-                      <label>
-                        Opens
-                        <input
-                          type="time"
-                          required
+                      <div>
+                        <span className="ms-field-label">Opens</span>
+                        <CustomTimePicker
                           value={session.starts_at_local}
-                          onChange={(e) =>
+                          ariaLabel="Clinic opening time"
+                          onChange={(val) =>
                             setClinicSessions((cur) =>
                               cur.map((s, i) =>
-                                i === idx ? { ...s, starts_at_local: e.target.value } : s,
+                                i === idx ? { ...s, starts_at_local: val } : s,
                               ),
                             )
                           }
                         />
-                      </label>
+                      </div>
 
-                      <label>
-                        Closes
-                        <input
-                          type="time"
-                          required
+                      <div>
+                        <span className="ms-field-label">Closes</span>
+                        <CustomTimePicker
                           value={session.ends_at_local}
-                          onChange={(e) =>
+                          ariaLabel="Clinic closing time"
+                          onChange={(val) =>
                             setClinicSessions((cur) =>
                               cur.map((s, i) =>
-                                i === idx ? { ...s, ends_at_local: e.target.value } : s,
+                                i === idx ? { ...s, ends_at_local: val } : s,
                               ),
                             )
                           }
                         />
-                      </label>
+                      </div>
 
-                      <label>
-                        Effective From
-                        <input
-                          type="date"
-                          required
+                      <div>
+                        <span className="ms-field-label">Effective From</span>
+                        <CustomDatePicker
                           min={activeConfigClinic.local_today || localToday()}
                           value={session.effective_from}
-                          onChange={(e) =>
+                          ariaLabel="Clinic effective from date"
+                          onChange={(val) =>
                             setClinicSessions((cur) =>
                               cur.map((s, i) =>
-                                i === idx ? { ...s, effective_from: e.target.value } : s,
+                                i === idx ? { ...s, effective_from: val } : s,
                               ),
                             )
                           }
                         />
-                      </label>
+                      </div>
 
-                      <label>
-                        Effective To (Optional)
-                        <input
-                          type="date"
+                      <div>
+                        <span className="ms-field-label">Effective To (Optional)</span>
+                        <CustomDatePicker
                           min={session.effective_from || activeConfigClinic.local_today || localToday()}
                           value={session.effective_to}
-                          onChange={(e) =>
+                          clearable
+                          ariaLabel="Clinic effective to date"
+                          onChange={(val) =>
                             setClinicSessions((cur) =>
                               cur.map((s, i) =>
-                                i === idx ? { ...s, effective_to: e.target.value } : s,
+                                i === idx ? { ...s, effective_to: val } : s,
                               ),
                             )
                           }
                         />
-                      </label>
+                      </div>
 
                       <button
                         className="button button-outline schedule-remove"
@@ -1704,19 +1705,19 @@ export default function ClinicAdminDashboardPanel({
             <p className="appointment-state">No approved doctor affiliations exist for your clinics yet.</p>
           ) : (
             <>
-              <label className="schedule-target">
-                Select Affiliated Doctor:
-                <select
+              <div className="schedule-target">
+                <span className="ms-field-label">Select Affiliated Doctor:</span>
+                <CustomDropdown
                   value={selectedDoctorAffiliationId}
-                  onChange={(e) => setSelectedDoctorAffiliationId(e.target.value)}
-                >
-                  {scheduleTargets.doctor_affiliations.map((a) => (
-                    <option key={a.doctor_clinic_id} value={a.doctor_clinic_id}>
-                      {a.doctor_name} · {a.clinic_name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  searchable
+                  ariaLabel="Select affiliated doctor"
+                  onChange={(val) => setSelectedDoctorAffiliationId(val)}
+                  options={scheduleTargets.doctor_affiliations.map((a) => ({
+                    value: a.doctor_clinic_id,
+                    label: `${a.doctor_name} · ${a.clinic_name}`,
+                  }))}
+                />
+              </div>
 
               {activeDoctorAffiliation && (
                 <form onSubmit={handleSaveDoctorSchedule}>
@@ -1726,90 +1727,87 @@ export default function ClinicAdminDashboardPanel({
                   <div className="schedule-session-list">
                     {doctorSessions.map((session, idx) => (
                       <div className="schedule-session-row" key={idx}>
-                        <label>
-                          Weekday
-                          <select
+                        <div>
+                          <span className="ms-field-label">Weekday</span>
+                          <CustomDropdown
                             value={session.weekday}
-                            onChange={(e) =>
+                            ariaLabel="Doctor schedule weekday"
+                            onChange={(val) =>
                               setDoctorSessions((cur) =>
                                 cur.map((s, i) =>
-                                  i === idx ? { ...s, weekday: e.target.value } : s,
+                                  i === idx ? { ...s, weekday: val } : s,
                                 ),
                               )
                             }
-                          >
-                            {WEEKDAYS.map((d, dIdx) => (
-                              <option key={d} value={String(dIdx + 1)}>
-                                {d}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                            options={WEEKDAYS.map((d, dIdx) => ({
+                              value: String(dIdx + 1),
+                              label: d,
+                            }))}
+                          />
+                        </div>
 
-                        <label>
-                          Starts
-                          <input
-                            type="time"
-                            required
+                        <div>
+                          <span className="ms-field-label">Starts</span>
+                          <CustomTimePicker
                             value={session.starts_at_local}
-                            onChange={(e) =>
+                            ariaLabel="Doctor session start time"
+                            onChange={(val) =>
                               setDoctorSessions((cur) =>
                                 cur.map((s, i) =>
-                                  i === idx ? { ...s, starts_at_local: e.target.value } : s,
+                                  i === idx ? { ...s, starts_at_local: val } : s,
                                 ),
                               )
                             }
                           />
-                        </label>
+                        </div>
 
-                        <label>
-                          Ends
-                          <input
-                            type="time"
-                            required
+                        <div>
+                          <span className="ms-field-label">Ends</span>
+                          <CustomTimePicker
                             value={session.ends_at_local}
-                            onChange={(e) =>
+                            ariaLabel="Doctor session end time"
+                            onChange={(val) =>
                               setDoctorSessions((cur) =>
                                 cur.map((s, i) =>
-                                  i === idx ? { ...s, ends_at_local: e.target.value } : s,
+                                  i === idx ? { ...s, ends_at_local: val } : s,
                                 ),
                               )
                             }
                           />
-                        </label>
+                        </div>
 
-                        <label>
-                          Effective From
-                          <input
-                            type="date"
-                            required
+                        <div>
+                          <span className="ms-field-label">Effective From</span>
+                          <CustomDatePicker
                             min={activeDoctorAffiliation.local_today || localToday()}
                             value={session.effective_from}
-                            onChange={(e) =>
+                            ariaLabel="Doctor session effective from"
+                            onChange={(val) =>
                               setDoctorSessions((cur) =>
                                 cur.map((s, i) =>
-                                  i === idx ? { ...s, effective_from: e.target.value } : s,
+                                  i === idx ? { ...s, effective_from: val } : s,
                                 ),
                               )
                             }
                           />
-                        </label>
+                        </div>
 
-                        <label>
-                          Effective To (Optional)
-                          <input
-                            type="date"
+                        <div>
+                          <span className="ms-field-label">Effective To (Optional)</span>
+                          <CustomDatePicker
                             min={session.effective_from || activeDoctorAffiliation.local_today || localToday()}
                             value={session.effective_to}
-                            onChange={(e) =>
+                            clearable
+                            ariaLabel="Doctor session effective to"
+                            onChange={(val) =>
                               setDoctorSessions((cur) =>
                                 cur.map((s, i) =>
-                                  i === idx ? { ...s, effective_to: e.target.value } : s,
+                                  i === idx ? { ...s, effective_to: val } : s,
                                 ),
                               )
                             }
                           />
-                        </label>
+                        </div>
 
                         <button
                           className="button button-outline schedule-remove"
@@ -1890,27 +1888,27 @@ export default function ClinicAdminDashboardPanel({
           {/* Clinic selector and Add Specialization form */}
           <div className="appointments-filter-bar" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "16px" }}>
             {adminClinics.length > 1 && (
-              <label className="clinic-spec-label" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <div className="clinic-spec-label" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span>Select Clinic:</span>
-                <select
+                <CustomDropdown
                   className="clinic-filter-select"
                   value={selectedClinicId}
-                  onChange={(e) => {
-                    const nextClinic = e.target.value;
+                  ariaLabel="Select clinic for specializations"
+                  onChange={(nextClinic) => {
                     setSelectedClinicId(nextClinic);
                     setSpecsMessage("");
                     setSpecsError("");
                     void loadSpecializations(nextClinic);
                   }}
-                >
-                  <option value="all">All Administered Clinics</option>
-                  {adminClinics.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} · {c.city}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[
+                    { value: "all", label: "All Administered Clinics" },
+                    ...adminClinics.map((c) => ({
+                      value: c.id,
+                      label: `${c.name} · ${c.city}`,
+                    })),
+                  ]}
+                />
+              </div>
             )}
 
             {/* Form to associate an unassociated global specialization */}
@@ -1918,21 +1916,22 @@ export default function ClinicAdminDashboardPanel({
               onSubmit={handleAddSpecialization}
               style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}
             >
-              <select
-                className="clinic-filter-select"
-                value={selectedAddSpecId}
-                onChange={(e) => setSelectedAddSpecId(e.target.value)}
-                style={{ minWidth: "220px" }}
-              >
-                <option value="">Select a specialization to add…</option>
-                {availableGlobalSpecializations
-                  .filter((s) => !clinicSpecializations.some((cs) => cs.specializationId === s.id && (selectedClinicId === "all" || cs.clinicId === selectedClinicId)))
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-              </select>
+              <div style={{ minWidth: "240px" }}>
+                <CustomDropdown
+                  className="clinic-filter-select"
+                  value={selectedAddSpecId}
+                  placeholder="Select a specialization to add…"
+                  searchable
+                  ariaLabel="Select specialization to add"
+                  onChange={(val) => setSelectedAddSpecId(val)}
+                  options={availableGlobalSpecializations
+                    .filter((s) => !clinicSpecializations.some((cs) => cs.specializationId === s.id && (selectedClinicId === "all" || cs.clinicId === selectedClinicId)))
+                    .map((s) => ({
+                      value: s.id,
+                      label: s.name,
+                    }))}
+                />
+              </div>
               <button
                 className="button button-small button-primary"
                 type="submit"
@@ -2053,21 +2052,22 @@ export default function ClinicAdminDashboardPanel({
 
           {adminClinics.length > 1 && (
             <div className="appointments-filter-bar">
-              <label className="clinic-spec-label">
-                Filter by Clinic:
-                <select
+              <div className="clinic-spec-label">
+                <span className="ms-field-label">Filter by Clinic:</span>
+                <CustomDropdown
                   className="clinic-filter-select"
                   value={selectedClinicId}
-                  onChange={(e) => setSelectedClinicId(e.target.value)}
-                >
-                  <option value="all">All Administered Clinics</option>
-                  {adminClinics.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} · {c.city}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  ariaLabel="Filter appointments by clinic"
+                  onChange={(val) => setSelectedClinicId(val)}
+                  options={[
+                    { value: "all", label: "All Administered Clinics" },
+                    ...adminClinics.map((c) => ({
+                      value: c.id,
+                      label: `${c.name} · ${c.city}`,
+                    })),
+                  ]}
+                />
+              </div>
             </div>
           )}
 
@@ -2361,21 +2361,19 @@ export default function ClinicAdminDashboardPanel({
                     <label htmlFor="reassign-doc-select" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
                       Target Doctor
                     </label>
-                    <select
+                    <CustomDropdown
                       id="reassign-doc-select"
                       value={reassignDoctorId}
-                      onChange={(e) => setReassignDoctorId(e.target.value)}
-                      style={{ width: "100%" }}
-                      required
-                    >
-                      {roster
+                      searchable
+                      ariaLabel="Select target doctor for reassignment"
+                      onChange={(val) => setReassignDoctorId(val)}
+                      options={roster
                         .filter((d) => d.is_active && d.verification_status === "approved" && (selectedClinicId === "all" || d.clinic_id === selectedClinicId))
-                        .map((d) => (
-                          <option key={d.doctor_id} value={d.doctor_id}>
-                            {d.doctor_full_name} ({d.professional_title || "Practitioner"}) · {d.clinic_name}
-                          </option>
-                        ))}
-                    </select>
+                        .map((d) => ({
+                          value: d.doctor_id,
+                          label: `${d.doctor_full_name} (${d.professional_title || "Practitioner"}) · ${d.clinic_name}`,
+                        }))}
+                    />
                   </div>
 
                   <div>
@@ -2485,26 +2483,26 @@ export default function ClinicAdminDashboardPanel({
             </form>
 
             {adminClinics.length > 1 && (
-              <label className="clinic-spec-label" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <div className="clinic-spec-label" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span>Clinic:</span>
-                <select
+                <CustomDropdown
                   className="clinic-filter-select"
                   value={selectedClinicId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
+                  ariaLabel="Filter patients by clinic"
+                  onChange={(nextId) => {
                     setSelectedClinicId(nextId);
                     setPatientsPage(1);
                     void loadPatients(1, patientsSearchInput, nextId);
                   }}
-                >
-                  <option value="all">All Administered Clinics</option>
-                  {adminClinics.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} · {c.city}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[
+                    { value: "all", label: "All Administered Clinics" },
+                    ...adminClinics.map((c) => ({
+                      value: c.id,
+                      label: `${c.name} · ${c.city}`,
+                    })),
+                  ]}
+                />
+              </div>
             )}
           </div>
 

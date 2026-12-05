@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./lib/api.js";
+import CustomDropdown from "./components/CustomDropdown.jsx";
+import CustomDatePicker from "./components/CustomDatePicker.jsx";
+import CustomTimePicker from "./components/CustomTimePicker.jsx";
+import WeekdaySelector from "./components/WeekdaySelector.jsx";
 
 const WEEKDAYS = [
   { value: "1", label: "Monday" },
@@ -365,18 +369,34 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
           </div>
 
           {activeTab === "clinic" && canEditClinic && (
-            <label className="schedule-target">Clinic
-              <select value={selectedClinic} onChange={(event) => setSelectedClinic(event.target.value)}>
-                {targets.clinics.map((item) => <option key={item.clinic_id} value={item.clinic_id}>{item.clinic_name} · {item.timezone}</option>)}
-              </select>
-            </label>
+            <div className="schedule-target">
+              <span className="ms-field-label">Clinic</span>
+              <CustomDropdown
+                value={selectedClinic}
+                onChange={(val) => setSelectedClinic(val)}
+                searchable
+                ariaLabel="Select clinic"
+                options={targets.clinics.map((item) => ({
+                  value: item.clinic_id,
+                  label: `${item.clinic_name} · ${item.timezone}`,
+                }))}
+              />
+            </div>
           )}
           {activeTab === "doctor" && canEditDoctor && (
-            <label className="schedule-target">Doctor affiliation
-              <select value={selectedAffiliation} onChange={(event) => setSelectedAffiliation(event.target.value)}>
-                {targets.doctor_affiliations.map((item) => <option key={item.doctor_clinic_id} value={item.doctor_clinic_id}>{item.doctor_name} · {item.clinic_name}</option>)}
-              </select>
-            </label>
+            <div className="schedule-target">
+              <span className="ms-field-label">Doctor affiliation</span>
+              <CustomDropdown
+                value={selectedAffiliation}
+                onChange={(val) => setSelectedAffiliation(val)}
+                searchable
+                ariaLabel="Select doctor affiliation"
+                options={targets.doctor_affiliations.map((item) => ({
+                  value: item.doctor_clinic_id,
+                  label: `${item.doctor_name} · ${item.clinic_name}`,
+                }))}
+              />
+            </div>
           )}
 
           {resolvedTab === "clinic" && clinic && (
@@ -385,12 +405,18 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                 <strong>Booking policy</strong>
                 <p>Policy changes apply to new bookings only. Existing appointments keep their original policy snapshot.</p>
               </div>
-              <label>Booking confirmation
-                <select value={policyForm.confirmationMode} onChange={(event) => setPolicyForm((current) => ({ ...current, confirmationMode: event.target.value }))}>
-                  <option value="instant">Instant confirmation</option>
-                  <option value="doctor_approval">Doctor approval required</option>
-                </select>
-              </label>
+              <div>
+                <span className="ms-field-label">Booking confirmation</span>
+                <CustomDropdown
+                  value={policyForm.confirmationMode}
+                  onChange={(val) => setPolicyForm((current) => ({ ...current, confirmationMode: val }))}
+                  ariaLabel="Booking confirmation"
+                  options={[
+                    { value: "instant", label: "Instant confirmation" },
+                    { value: "doctor_approval", label: "Doctor approval required" },
+                  ]}
+                />
+              </div>
               <label>Patient cancellation cutoff (minutes)
                 <input type="number" min="0" max="10080" step="1" required value={policyForm.cancellationCutoff} onChange={(event) => setPolicyForm((current) => ({ ...current, cancellationCutoff: event.target.value }))} />
               </label>
@@ -409,51 +435,65 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                 {sessions.map((session, index) => (
                   <div className="schedule-session-card" key={index}>
                     <div className="schedule-session-row">
-                      <label>Day
-                        <select
+                      <div>
+                        <span className="ms-field-label">Day</span>
+                        <CustomDropdown
                           value={session.weekday}
-                          onChange={(event) => updateSession(index, "weekday", event.target.value)}
-                        >
-                          {WEEKDAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
-                          {resolvedTab === "doctor" && <option value="custom">Custom</option>}
-                        </select>
-                      </label>
+                          ariaLabel="Session weekday"
+                          onChange={(val) => updateSession(index, "weekday", val)}
+                          options={[
+                            ...WEEKDAYS.map((day) => ({ value: day.value, label: day.label })),
+                            ...(resolvedTab === "doctor" ? [{ value: "custom", label: "Custom" }] : []),
+                          ]}
+                        />
+                      </div>
                       {resolvedTab === "doctor" && session.weekday === "custom" && (
                         <fieldset className="schedule-custom-days">
                           <legend>Select working days</legend>
                           <p className="section-description">You can change this selection any time. Changes apply to every selected weekday in this session.</p>
-                          <div className="schedule-custom-days-grid">
-                            {WEEKDAYS.map((day) => (
-                              <label key={day.value}>
-                                <input
-                                  type="checkbox"
-                                  checked={(session.custom_weekdays || []).includes(day.value)}
-                                  onChange={(event) => {
-                                    const currentDays = session.custom_weekdays || [];
-                                    const nextDays = event.target.checked
-                                      ? [...currentDays, day.value]
-                                      : currentDays.filter((value) => value !== day.value);
-                                    updateSession(index, "custom_weekdays", nextDays);
-                                  }}
-                                />
-                                {day.label}
-                              </label>
-                            ))}
-                          </div>
+                          <WeekdaySelector
+                            selectedDays={session.custom_weekdays || []}
+                            sundayValue={7}
+                            asString
+                            onChange={(nextDays) => updateSession(index, "custom_weekdays", nextDays)}
+                          />
                         </fieldset>
                       )}
-                      <label>Opens
-                        <input type="time" required value={session.starts_at_local} onChange={(event) => updateSession(index, "starts_at_local", event.target.value)} />
-                      </label>
-                      <label>Closes
-                        <input type="time" required value={session.ends_at_local} onChange={(event) => updateSession(index, "ends_at_local", event.target.value)} />
-                      </label>
-                      <label>Effective from
-                        <input type="date" required min={selectedTarget.local_today || localToday()} value={session.effective_from} onChange={(event) => updateSession(index, "effective_from", event.target.value)} />
-                      </label>
-                      <label>Effective to
-                        <input type="date" min={session.effective_from || selectedTarget.local_today || localToday()} value={session.effective_to} onChange={(event) => updateSession(index, "effective_to", event.target.value)} />
-                      </label>
+                      <div>
+                        <span className="ms-field-label">Opens</span>
+                        <CustomTimePicker
+                          value={session.starts_at_local}
+                          ariaLabel="Session opening time"
+                          onChange={(val) => updateSession(index, "starts_at_local", val)}
+                        />
+                      </div>
+                      <div>
+                        <span className="ms-field-label">Closes</span>
+                        <CustomTimePicker
+                          value={session.ends_at_local}
+                          ariaLabel="Session closing time"
+                          onChange={(val) => updateSession(index, "ends_at_local", val)}
+                        />
+                      </div>
+                      <div>
+                        <span className="ms-field-label">Effective from</span>
+                        <CustomDatePicker
+                          min={selectedTarget.local_today || localToday()}
+                          value={session.effective_from}
+                          ariaLabel="Effective from date"
+                          onChange={(val) => updateSession(index, "effective_from", val)}
+                        />
+                      </div>
+                      <div>
+                        <span className="ms-field-label">Effective to</span>
+                        <CustomDatePicker
+                          min={session.effective_from || selectedTarget.local_today || localToday()}
+                          value={session.effective_to}
+                          clearable
+                          ariaLabel="Effective to date"
+                          onChange={(val) => updateSession(index, "effective_to", val)}
+                        />
+                      </div>
                       <button className="button button-outline schedule-remove" type="button" onClick={() => setSessions((current) => current.filter((_, rowIndex) => rowIndex !== index))}>Remove session</button>
                     </div>
 
@@ -474,22 +514,22 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
                           <div className="session-breaks-list">
                             {session.breaks.map((brk, bIndex) => (
                               <div className="session-break-row" key={bIndex}>
-                                <label>Break start
-                                  <input
-                                    type="time"
-                                    required
+                                <div>
+                                  <span className="ms-field-label">Break start</span>
+                                  <CustomTimePicker
                                     value={brk.starts_at_local}
-                                    onChange={(event) => updateBreak(index, bIndex, "starts_at_local", event.target.value)}
+                                    ariaLabel="Break start time"
+                                    onChange={(val) => updateBreak(index, bIndex, "starts_at_local", val)}
                                   />
-                                </label>
-                                <label>Break end
-                                  <input
-                                    type="time"
-                                    required
+                                </div>
+                                <div>
+                                  <span className="ms-field-label">Break end</span>
+                                  <CustomTimePicker
                                     value={brk.ends_at_local}
-                                    onChange={(event) => updateBreak(index, bIndex, "ends_at_local", event.target.value)}
+                                    ariaLabel="Break end time"
+                                    onChange={(val) => updateBreak(index, bIndex, "ends_at_local", val)}
                                   />
-                                </label>
+                                </div>
                                 <label>Label (optional)
                                   <input
                                     type="text"
@@ -539,15 +579,15 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
               </p>
 
               <form className="unavailable-date-form" onSubmit={handleAddUnavailableDate}>
-                <label>Date
-                  <input
-                    type="date"
-                    required
+                <div>
+                  <span className="ms-field-label">Date</span>
+                  <CustomDatePicker
                     min={affiliation.local_today || localToday()}
                     value={newUnavailableDate}
-                    onChange={(e) => setNewUnavailableDate(e.target.value)}
+                    ariaLabel="Unavailable date"
+                    onChange={(val) => setNewUnavailableDate(val)}
                   />
-                </label>
+                </div>
                 <label>Reason (optional)
                   <input
                     type="text"
