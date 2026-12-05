@@ -884,6 +884,53 @@ html, body {
   margin: 0;
 }
 
+.directory-booking-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex: 1;
+}
+
+.directory-date-filter {
+  width: min(100%, 260px);
+  flex: 0 0 260px;
+}
+
+.directory-date-filter > label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.directory-date-filter .field-wrap {
+  margin-bottom: 4px;
+}
+
+.directory-date-hint {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-width: 900px) {
+  .directory-booking-controls {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .directory-date-filter {
+    width: 100%;
+    flex-basis: auto;
+    max-width: 320px;
+  }
+}
+
 /* ==========================================================================
    DEPARTMENT & DOCTOR DIRECTORY
    ========================================================================== */

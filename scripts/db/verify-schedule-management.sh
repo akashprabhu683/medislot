@@ -18,7 +18,13 @@ begin
      or has_function_privilege('anon', 'public.update_clinic_booking_policy(uuid,text,integer)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.update_clinic_booking_policy(uuid,text,integer)', 'EXECUTE')
      or has_function_privilege('anon', 'public.get_clinic_admin_analytics(date,date,uuid)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.get_clinic_admin_analytics(date,date,uuid)', 'EXECUTE') then
+     or not has_function_privilege('authenticated', 'public.get_clinic_admin_analytics(date,date,uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.add_doctor_unavailable_date(uuid,date,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.add_doctor_unavailable_date(uuid,date,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.remove_doctor_unavailable_date(uuid,date)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.remove_doctor_unavailable_date(uuid,date)', 'EXECUTE')
+     or has_table_privilege('anon', 'public.notifications', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.notifications', 'SELECT') then
     raise exception 'Schedule context and mutation RPCs must be authenticated-only';
   end if;
 end

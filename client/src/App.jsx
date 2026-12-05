@@ -1181,11 +1181,6 @@ function App() {
                   <User size={19} />
                   <input id="doctor-name" value={doctorNameQuery} onChange={(event) => setDoctorNameQuery(event.target.value)} placeholder="e.g. Dr. Anita Sharma" />
                 </div>
-                <label htmlFor="appointment-date">Appointment date</label>
-                <div className="field-wrap date-field-wrap">
-                  <CalendarCheck size={19} />
-                  <input id="appointment-date" type="date" min={getLocalDateValue()} value={searchDate} onChange={(event) => { setSearchDate(event.target.value); setAvailabilityByService({}); }} />
-                </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button className="button button-primary search-button" type="submit" disabled={searchLoading}>
                     {searchLoading ? 'Searching…' : 'Find appointments'} <ArrowRight size={18} />
@@ -1221,7 +1216,27 @@ function App() {
               <span className="section-kicker">PRACTITIONER & CLINIC DIRECTORY</span>
               <h2 id="live-results-title">Available care options</h2>
             </div>
-            <p>Participating clinics and doctors from the directory.</p>
+            <div className="directory-booking-controls">
+              <p>Participating clinics and doctors from the directory.</p>
+              <div className="directory-date-filter">
+                <label htmlFor="directory-appointment-date">Appointment date</label>
+                <div className="field-wrap date-field-wrap">
+                  <CalendarCheck size={19} aria-hidden="true" />
+                  <input
+                    id="directory-appointment-date"
+                    type="date"
+                    min={getLocalDateValue()}
+                    value={searchDate}
+                    onChange={(event) => {
+                      setSearchDate(event.target.value);
+                      setAvailabilityByService({});
+                      setBookingMessage('');
+                    }}
+                  />
+                </div>
+                <span className="directory-date-hint">Slots are shown in the clinic's local time.</span>
+              </div>
+            </div>
           </div>
 
           {initialLoading && <p className="appointment-state">Loading clinics and care options…</p>}
