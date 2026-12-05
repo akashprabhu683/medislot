@@ -5106,3 +5106,139 @@ textarea:focus-visible {
     padding: 16px;
   }
 }
+
+
+/* Compact, responsive weekly schedule editor */
+.schedule-management-panel {
+  min-width: 0;
+  padding: clamp(14px, 2vw, 22px);
+}
+
+.schedule-session-card {
+  min-width: 0;
+  padding: 14px;
+}
+
+.schedule-session-card .schedule-session-row {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.schedule-session-row > label {
+  min-width: 0;
+}
+
+.schedule-session-row > label select,
+.schedule-session-row > label input {
+  min-width: 0;
+  width: 100%;
+}
+
+.schedule-custom-days {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+}
+
+.schedule-custom-days legend {
+  padding: 0 6px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.schedule-custom-days .section-description {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.schedule-custom-days-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.schedule-custom-days-grid label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-main);
+  color: var(--text-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schedule-custom-days-grid input[type="checkbox"] {
+  flex: 0 0 16px;
+  width: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--color-primary);
+}
+
+@media (max-width: 900px) {
+  .schedule-session-card .schedule-session-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .schedule-custom-days {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .schedule-management-panel {
+    margin: 16px 0;
+    padding: 12px;
+  }
+
+  .schedule-session-card {
+    padding: 12px;
+  }
+
+  .schedule-session-card .schedule-session-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .schedule-custom-days {
+    grid-column: 1;
+    padding: 9px;
+  }
+
+  .schedule-custom-days-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .schedule-custom-days-grid label {
+    padding: 8px;
+  }
+
+  .schedule-editor-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .schedule-editor-actions > button {
+    flex: 1 1 180px;
+  }
+}
