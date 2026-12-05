@@ -24,6 +24,7 @@ export async function apiRequest(path, options = {}) {
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
+    cache: options.cache ?? "no-store",
     headers,
   });
   const payload = await response.json().catch(() => null);
@@ -52,6 +53,7 @@ export async function publicApiRequest(path, options = {}) {
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
+    cache: options.cache ?? "no-store",
     headers,
   });
   const payload = await response.json().catch(() => null);

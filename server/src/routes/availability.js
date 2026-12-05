@@ -10,6 +10,17 @@ export function createAvailabilityRouter({ createRpcClient }) {
   const router = Router();
 
   router.get("/", async (req, res, next) => {
+    // Availability changes as schedules and bookings change. Never answer a
+    // conditional request with a stale browser/proxy cache entry.
+    delete req.headers["if-none-match"];
+    delete req.headers["if-modified-since"];
+    res.set({
+      "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+      Pragma: "no-cache",
+      Expires: "0",
+      "Surrogate-Control": "no-store",
+    });
+
     const parsed = querySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
