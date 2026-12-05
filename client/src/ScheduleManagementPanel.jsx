@@ -153,7 +153,7 @@ export default function ScheduleManagementPanel({ isClinicAdmin, isDoctor }) {
   function addSession() {
     setSessions((current) => [...current, {
       weekday: resolvedTab === "doctor" ? "custom" : "1",
-      custom_weekdays: resolvedTab === "doctor" ? ["1", "3", "5"] : [],
+      custom_weekdays: [],
       starts_at_local: "09:00",
       ends_at_local: "17:00",
       effective_from: selectedTarget?.local_today || localToday(),
