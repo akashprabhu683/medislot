@@ -1,7 +1,22 @@
 import { env } from "./config/env.js";
+import { lookup } from "node:dns";
 import { createApp } from "./app.js";
 import { createSupabaseAuthVerifier, createSupabaseServiceClient } from "./lib/supabase.js";
 import { createEmailService } from "./services/emailService.js";
+
+// Temporary production diagnostic: verify DNS resolution from the Render runtime.
+if (env.SUPABASE_URL) {
+  const supabaseHostname = new URL(env.SUPABASE_URL).hostname;
+  lookup(supabaseHostname, { all: true }, (error, addresses) => {
+    console.log("[DNS DIAGNOSTIC] Supabase hostname lookup", {
+      hostname: supabaseHostname,
+      error: error ? { code: error.code, message: error.message } : null,
+      addresses: addresses ?? [],
+    });
+  });
+} else {
+  console.warn("[DNS DIAGNOSTIC] SUPABASE_URL is not configured.");
+}
 
 const verifyAccessToken = createSupabaseAuthVerifier({
   url: env.SUPABASE_URL,
